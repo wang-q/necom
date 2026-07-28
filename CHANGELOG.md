@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+## 0.4.2 - 2026-07-28
+
 ### Changed
 
 *   Restored the pre-0.4.1 `nwk replace` calling convention: the TSV file is
