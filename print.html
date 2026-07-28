@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-0e2e87f1.js";
+            window.path_to_searchindex_js = "searchindex-bd408c15.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-57acacb7.js"></script>
+        <script src="toc-d187ab97.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -222,7 +222,7 @@ output and composable subcommands.</li>
 <li><code>necom pl</code> — <code>condense</code></li>
 </ul>
 <h2 id="install"><a class="header" href="#install">Install</a></h2>
-<p>Current release: 0.4.1</p>
+<p>Current release: 0.4.2</p>
 <p><code>necom</code> requires the Rust nightly toolchain (pinned by <code>rust-toolchain.toml</code> for <code>portable_simd</code>),
 auto-installed by <code>cargo</code> on first use:</p>
 <pre><code class="language-bash">cargo install --path . --force
@@ -1738,6 +1738,9 @@ topological edge counts for all pairs.</li>
 <li><code>match</code>, <code>ed</code>, <code>duration</code>: Mapped from <code>newick_utils</code> but not yet implemented in
 <code>necom nwk</code>; no concrete plan at this time. <code>gen</code> (random tree generation) is decided
 not to be implemented — see <a href="../notes/design/nwk-planned.html"><code>notes/design/nwk-planned.md</code></a>.</li>
+</ul>
+<h2 id="history--migrated-commands"><a class="header" href="#history--migrated-commands">History / Migrated Commands</a></h2>
+<ul>
 <li>Tree evaluation (geometric, taxonomic, phylogenetic, trait consistency) is planned as a top-level
 command <code>necom eval</code>. <code>nwk compare</code> and <code>nwk support</code> have been migrated to <code>necom eval compare</code>
 and <code>necom eval replicate</code>; see <a href="#necom-eval"><code>docs/eval.md</code></a>. The <code>eval tree</code> subcommand remains in
@@ -3022,6 +3025,64 @@ lengths. See <a href="#necom-nwk"><code>docs/nwk.md</code></a> for the full spec
 </li>
 </ol>
 <div style="break-before: page; page-break-before: always;"></div>
+<h1 id="scan-dbscan"><a href="#scan-dbscan" class="header">scan-dbscan</a></h1>
+<p>Scan DBSCAN epsilon values and report internal clustering metrics. Runs DBSCAN over a range of <code>eps</code> values while keeping <code>min-points</code> fixed, outputs a TSV summary table with cluster count, noise count, Silhouette score, and Davies-Bouldin Index for each epsilon, or use <code>--opt-eps</code> to select the best epsilon and output the corresponding partition.</p>
+<p>Input:</p>
+<ul>
+<li>A pairwise distance TSV file (<code>name1\tname2\tdistance</code>). Lower distances indicate higher similarity.</li>
+</ul>
+<p>Output:</p>
+<ul>
+<li>Without <code>--opt-eps</code>: a TSV table with columns <code>Epsilon</code>, <code>Clusters</code>, <code>Noise</code>, <code>Silhouette</code>, <code>DBIndex</code>.</li>
+<li>With <code>--opt-eps</code>: a clustering partition in <code>--format cluster</code> (default) or <code>--format pair</code>.</li>
+</ul>
+<p>Notes:</p>
+<ul>
+<li><code>--scan &lt;start,end,step&gt;</code>: required. Epsilon scan range. All values must be positive finite numbers and <code>start &lt;= end</code>. The explicit <code>end</code> value is always included.</li>
+<li><code>--min-points &lt;N&gt;</code>: minimum number of points (including the point itself) to form a dense region (default: <code>4</code>).</li>
+<li><code>--min-pct &lt;P&gt;</code>: alternative to <code>--min-points</code>; specify the minimum as a fraction of the total number of samples (range <code>(0, 1]</code>). The effective value is <code>ceil(P * n_samples)</code>. Mutually exclusive with <code>--min-points</code>.</li>
+<li><code>--same &lt;V&gt;</code>: default score of identical element pairs (default: <code>0.0</code>).</li>
+<li><code>--missing &lt;V&gt;</code>: default score of missing pairs (default: <code>1.0</code>).</li>
+<li><code>--opt-eps &lt;criterion&gt;</code>: select the best epsilon and output that partition instead of the summary.
+<ul>
+<li><code>silhouette</code>: maximize the Silhouette score.</li>
+<li><code>max-clusters</code>: maximize the number of non-noise clusters.</li>
+<li><code>min-noise</code>: minimize the number of noise points.</li>
+<li>Ties are resolved by choosing the smaller epsilon.</li>
+</ul>
+</li>
+<li>The representative point for the output partition is selected by <code>--rep</code>:
+<ul>
+<li><code>medoid</code> (default): point with minimum sum of distances to other cluster members.</li>
+<li><code>first</code>: alphabetically first member.</li>
+</ul>
+</li>
+<li>In <code>cluster</code> format, the representative is placed first; in <code>pair</code> format, it is the first column.</li>
+<li>Noise points (points not assigned to any density cluster) are emitted as single-member clusters.</li>
+<li>Metrics are computed on the emitted partition, where each noise point forms its own singleton cluster. Non-finite metric values are emitted as <code>NA</code>.</li>
+<li>Silhouette and Davies-Bouldin are computed using the distance-matrix definitions from <code>necom eval partition --matrix</code>. See <code>docs/eval-partition.md</code> for detailed metric definitions.</li>
+<li>Performance: scanning costs <code>steps × O(N²)</code>. Reduce the range or step count for large matrices.</li>
+</ul>
+<p>Examples:</p>
+<ol>
+<li>
+<p>Scan eps from 0.05 to 0.5 with 50 steps
+<code>necom clust scan-dbscan pairs.tsv --scan 0.05,0.5,0.01</code></p>
+</li>
+<li>
+<p>Scan and select the epsilon with the highest Silhouette
+<code>necom clust scan-dbscan pairs.tsv --scan 0.05,0.5,0.01 --opt-eps silhouette</code></p>
+</li>
+<li>
+<p>Use –min-pct instead of –min-points
+<code>necom clust scan-dbscan pairs.tsv --scan 0.05,0.5,0.01 --min-pct 0.1</code></p>
+</li>
+<li>
+<p>Output the best partition as pairs
+<code>necom clust scan-dbscan pairs.tsv --scan 0.05,0.5,0.01 --opt-eps max-clusters --format pair</code></p>
+</li>
+</ol>
+<div style="break-before: page; page-break-before: always;"></div>
 <h1 id="upgma-1"><a href="#upgma-1" class="header">upgma</a></h1>
 <p>Construct a phylogenetic tree using UPGMA.</p>
 <p>Input:</p>
@@ -3708,8 +3769,8 @@ Each step fully reorders the children of every internal node, so later steps ove
 <p>Replace node names or append annotations in a Newick file using a TSV file.</p>
 <p>Input:</p>
 <ul>
-<li>A Newick tree file.</li>
-<li>A TSV file with 2 or more columns: <code>&lt;original_name&gt; &lt;replacement&gt; [additional_annotations...]</code>.</li>
+<li>A Newick tree file (first positional argument).</li>
+<li>A TSV file with 2 or more columns: <code>&lt;original_name&gt; &lt;replacement&gt; [additional_annotations...]</code> (second positional argument).</li>
 </ul>
 <p>Notes:</p>
 <ul>
@@ -3729,15 +3790,15 @@ Each step fully reorders the children of every internal node, so later steps ove
 <ol>
 <li>
 <p>Basic renaming of nodes
-<code>necom nwk replace input.nwk --replace-tsv names.tsv &gt; output.nwk</code></p>
+<code>necom nwk replace input.nwk names.tsv &gt; output.nwk</code></p>
 </li>
 <li>
 <p>Add species and color annotations
-<code>necom nwk replace input.nwk --replace-tsv annotations.tsv --mode species</code></p>
+<code>necom nwk replace input.nwk annotations.tsv --mode species</code></p>
 </li>
 <li>
 <p>Remove node names (2nd column is empty)
-<code>necom nwk replace input.nwk --replace-tsv remove.tsv</code></p>
+<code>necom nwk replace input.nwk remove.tsv</code></p>
 </li>
 </ol>
 <div style="break-before: page; page-break-before: always;"></div>

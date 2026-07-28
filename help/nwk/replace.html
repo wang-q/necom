@@ -35,10 +35,10 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-0e2e87f1.js";
+            window.path_to_searchindex_js = "../../searchindex-bd408c15.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../../toc-57acacb7.js"></script>
+        <script src="../../toc-d187ab97.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -183,8 +183,8 @@
                         <p>Replace node names or append annotations in a Newick file using a TSV file.</p>
 <p>Input:</p>
 <ul>
-<li>A Newick tree file.</li>
-<li>A TSV file with 2 or more columns: <code>&lt;original_name&gt; &lt;replacement&gt; [additional_annotations...]</code>.</li>
+<li>A Newick tree file (first positional argument).</li>
+<li>A TSV file with 2 or more columns: <code>&lt;original_name&gt; &lt;replacement&gt; [additional_annotations...]</code> (second positional argument).</li>
 </ul>
 <p>Notes:</p>
 <ul>
@@ -204,15 +204,15 @@
 <ol>
 <li>
 <p>Basic renaming of nodes
-<code>necom nwk replace input.nwk --replace-tsv names.tsv &gt; output.nwk</code></p>
+<code>necom nwk replace input.nwk names.tsv &gt; output.nwk</code></p>
 </li>
 <li>
 <p>Add species and color annotations
-<code>necom nwk replace input.nwk --replace-tsv annotations.tsv --mode species</code></p>
+<code>necom nwk replace input.nwk annotations.tsv --mode species</code></p>
 </li>
 <li>
 <p>Remove node names (2nd column is empty)
-<code>necom nwk replace input.nwk --replace-tsv remove.tsv</code></p>
+<code>necom nwk replace input.nwk remove.tsv</code></p>
 </li>
 </ol>
 
