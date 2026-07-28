@@ -2,8 +2,8 @@ Replace node names or append annotations in a Newick file using a TSV file.
 
 Input:
 
-* A Newick tree file.
-* A TSV file with 2 or more columns: `<original_name> <replacement> [additional_annotations...]`.
+* A Newick tree file (first positional argument).
+* A TSV file with 2 or more columns: `<original_name> <replacement> [additional_annotations...]` (second positional argument).
 
 Notes:
 
@@ -19,10 +19,10 @@ Notes:
 Examples:
 
 1. Basic renaming of nodes
-   `necom nwk replace input.nwk --replace-tsv names.tsv > output.nwk`
+   `necom nwk replace input.nwk names.tsv > output.nwk`
 
 2. Add species and color annotations
-   `necom nwk replace input.nwk --replace-tsv annotations.tsv --mode species`
+   `necom nwk replace input.nwk annotations.tsv --mode species`
 
 3. Remove node names (2nd column is empty)
-   `necom nwk replace input.nwk --replace-tsv remove.tsv`
+   `necom nwk replace input.nwk remove.tsv`

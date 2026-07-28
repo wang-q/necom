@@ -34,6 +34,7 @@
 - [k-medoids](help/clust/k-medoids.md)
 - [mcl](help/clust/mcl.md)
 - [nj](help/clust/nj.md)
+- [scan-dbscan](help/clust/scan-dbscan.md)
 - [upgma](help/clust/upgma.md)
 
 ## Matrix
