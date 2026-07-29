@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-d79c0bfb.js";
+            window.path_to_searchindex_js = "searchindex-168a493d.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-fda2defa.js"></script>
@@ -222,7 +222,7 @@ output and composable subcommands.</li>
 <li><code>necom pl</code> — <code>condense</code></li>
 </ul>
 <h2 id="install"><a class="header" href="#install">Install</a></h2>
-<p>Current release: 0.4.2</p>
+<p>Current release: 0.4.3</p>
 <p><code>necom</code> requires the Rust nightly toolchain (pinned by <code>rust-toolchain.toml</code> for <code>portable_simd</code>),
 auto-installed by <code>cargo</code> on first use:</p>
 <pre><code class="language-bash">cargo install --path . --force
@@ -3482,7 +3482,7 @@ lengths. See <a href="#necom-nwk"><code>docs/nwk.md</code></a> for the full spec
 <ul>
 <li>Comments are stored in an NHX-like format (<code>:key=value</code>).</li>
 <li>For named nodes, use <code>--node</code>.</li>
-<li>For unnamed internal nodes, use <code>--lca</code> with two comma-separated names, e.g. <code>--lca A,B</code>.</li>
+<li>For unnamed internal nodes, use <code>--lca</code> with two or more comma-separated names, e.g. <code>--lca A,B</code> or <code>--lca A,B,C</code>.</li>
 <li>Use <code>--string</code> / <code>-s</code> to add a free-form string stored under the <code>string</code> property.</li>
 <li>Visualization options:
 <ul>
@@ -3773,7 +3773,7 @@ Each step fully reorders the children of every internal node, so later steps ove
 <p>Notes:</p>
 <ul>
 <li>For nodes with names, use <code>--node</code>.</li>
-<li>For unnamed internal nodes, use <code>--lca</code> with two comma-separated names.</li>
+<li>For unnamed internal nodes, use <code>--lca</code> with two or more comma-separated names.</li>
 <li>The total number of <code>--node</code> and <code>--lca</code> arguments must equal the number of <code>--rename</code> (<code>-r</code>) arguments.</li>
 <li>Matching order: the first N <code>--rename</code> values are applied to the N <code>--node</code> arguments in order, and the remaining <code>--rename</code> values are applied to the <code>--lca</code> arguments in order. The order in which <code>--node</code>, <code>--lca</code>, and <code>--rename</code> arguments appear on the command line does not affect this matching.</li>
 <li>This command is designed for small edits, not batch replacement. For batch replacement, use <code>necom nwk replace</code> or external tools such as <code>sed</code> or <code>perl</code>.</li>
