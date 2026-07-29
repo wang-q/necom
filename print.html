@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-bd408c15.js";
+            window.path_to_searchindex_js = "searchindex-d79c0bfb.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-d187ab97.js"></script>
+        <script src="toc-fda2defa.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -216,7 +216,7 @@ output and composable subcommands.</li>
 <ul>
 <li>Information: <code>stat</code>, <code>label</code>, <code>distance</code></li>
 <li>Manipulation: <code>order</code>, <code>prune</code>, <code>rename</code>, <code>replace</code>, <code>reroot</code>, <code>subtree</code>, <code>topo</code></li>
-<li>Visualization: <code>comment</code>, <code>indent</code>, <code>to-dot</code>, <code>to-forest</code>, <code>to-svg</code>, <code>to-tex</code></li>
+<li>Visualization: <code>comment</code>, <code>indent</code>, <code>to-dot</code>, <code>to-svg</code>, <code>to-tex</code></li>
 </ul>
 </li>
 <li><code>necom pl</code> — <code>condense</code></li>
@@ -280,7 +280,7 @@ necom pl condense --taxon tests/pipeline/strains.taxon.tsv \
 <li><a href="#necom-eval-partition"><code>docs/eval-partition.md</code></a> — partition evaluation deep dive</li>
 <li><a href="#necom-mat"><code>docs/mat.md</code></a> — matrix utilities</li>
 <li><a href="#necom-nwk"><code>docs/nwk.md</code></a> — Newick tree operations</li>
-<li><a href="#latex-forest-output"><code>docs/nwk-tex.md</code></a> — LaTeX Forest tree export</li>
+<li><a href="nwk-tex.html"><code>docs/nwk-tex.md</code></a> — LaTeX Forest tree export</li>
 <li><a href="#necom-pl"><code>docs/pl.md</code></a> — integrated pipelines</li>
 <li><a href="#necom-file-formats"><code>docs/formats.md</code></a> — shared file format conventions</li>
 </ul>
@@ -1640,7 +1640,6 @@ covering information extraction, structural manipulation, and visualization.</p>
 <li><code>comment</code>: Add visualization comments.</li>
 <li><code>indent</code>: Format Newick with indentation.</li>
 <li><code>to-dot</code>: Convert to Graphviz DOT format.</li>
-<li><code>to-forest</code>: Convert to LaTeX Forest code.</li>
 <li><code>to-svg</code>: Convert to SVG format.</li>
 <li><code>to-tex</code>: Generate a complete LaTeX document.</li>
 </ul>
@@ -1682,8 +1681,6 @@ edge leading to the LCA of the specified nodes.</p>
 <p>Format a Newick tree with indentation or compact output.</p>
 <h3 id="to-dot"><a class="header" href="#to-dot">to-dot</a></h3>
 <p>Convert to Graphviz DOT format.</p>
-<h3 id="to-forest"><a class="header" href="#to-forest">to-forest</a></h3>
-<p>Convert to LaTeX Forest code.</p>
 <h3 id="to-svg"><a class="header" href="#to-svg">to-svg</a></h3>
 <p>Convert to SVG format. Draws a phylogram when branch lengths exist; otherwise draws a cladogram.</p>
 <h3 id="to-tex"><a class="header" href="#to-tex">to-tex</a></h3>
@@ -1714,7 +1711,7 @@ cladograms remain unannotated. This applies to:</p>
 <ul>
 <li>Statistics (<code>stat</code>) and distance calculations (<code>distance</code>).</li>
 <li>Tree operations such as <code>reroot</code>, collapse, and insert_parent.</li>
-<li>Visualization (<code>to-svg</code>, <code>to-dot</code>, <code>to-forest</code>, <code>to-tex</code>).</li>
+<li>Visualization (<code>to-svg</code>, <code>to-dot</code>, <code>to-tex</code>).</li>
 </ul>
 <p>This normalization prevents invalid values from polluting sums, maxima, or distance computations.
 Note that input files themselves are not modified; normalization occurs only during internal
@@ -1747,39 +1744,43 @@ and <code>necom eval replicate</code>; see <a href="#necom-eval"><code>docs/eval
 design — see <a href="../notes/design/eval-planned.html"><code>notes/design/eval-planned.md</code></a>.</li>
 </ul>
 <div style="break-before: page; page-break-before: always;"></div>
-<h1 id="latex-forest-output"><a class="header" href="#latex-forest-output">LaTeX Forest Output</a></h1>
-<p><code>necom nwk to-forest</code> and <code>necom nwk to-tex</code> convert Newick trees into LaTeX code using the
-<a href="https://ctan.org/pkg/forest">Forest</a> package. This is useful for producing publication-quality
-phylogenetic trees directly from the command line.</p>
+<h1 id="tree-visualization"><a class="header" href="#tree-visualization">Tree Visualization</a></h1>
+<p><code>necom nwk</code> can render Newick trees as publication-quality LaTeX (via the
+<a href="https://ctan.org/pkg/forest">Forest</a> package) or as self-contained SVG images. Both outputs share
+the same style system, so NHX annotations produce consistent visual results whether you compile a
+<code>.tex</code> document or open an <code>.svg</code> file in a browser.</p>
 <ul>
-<li><code>to-forest</code> emits raw Forest code that can be embedded into an existing LaTeX document.</li>
-<li><code>to-tex</code> generates a complete <code>.tex</code> document by merging the Forest code with a built-in template,
+<li><code>to-tex</code> generates a complete <code>.tex</code> document by merging Forest code with a built-in template,
 ready for compilation with <code>xelatex</code> or <code>tectonic</code>.</li>
+<li><code>to-svg</code> generates a self-contained SVG image with embedded CSS.</li>
 </ul>
+<p>Example files used below are in <a href="data"><code>docs/data/</code></a>.</p>
 <hr>
 <h2 id="core-commands"><a class="header" href="#core-commands">Core Commands</a></h2>
-<h3 id="necom-nwk-to-forest"><a class="header" href="#necom-nwk-to-forest"><code>necom nwk to-forest</code></a></h3>
-<p>Generates raw LaTeX Forest code.</p>
-<pre><code class="language-bash">necom nwk to-forest tree.nwk
-</code></pre>
-<p>Use <code>--bl</code> to draw a phylogram with branch lengths instead of a cladogram:</p>
-<pre><code class="language-bash">necom nwk to-forest tree.nwk --bl
-</code></pre>
 <h3 id="necom-nwk-to-tex"><a class="header" href="#necom-nwk-to-tex"><code>necom nwk to-tex</code></a></h3>
 <p>Generates a complete LaTeX document.</p>
-<pre><code class="language-bash">necom nwk to-tex tree.nwk -o tree.tex
+<pre><code class="language-bash">necom nwk to-tex docs/data/catarrhini.nwk -o catarrhini.tex
 </code></pre>
 <p>Compile the output:</p>
-<pre><code class="language-bash">tectonic tree.tex
+<pre><code class="language-bash">tectonic catarrhini.tex
 # or
-latexmk -xelatex tree.tex
+latexmk -xelatex catarrhini.tex
 </code></pre>
 <p>Use <code>--forest</code> to pass through an existing Forest code file instead of a Newick tree:</p>
 <pre><code class="language-bash">necom nwk to-tex forest.tex --forest -o document.tex
 </code></pre>
+<h3 id="necom-nwk-to-svg"><a class="header" href="#necom-nwk-to-svg"><code>necom nwk to-svg</code></a></h3>
+<p>Generates a self-contained SVG image.</p>
+<pre><code class="language-bash">necom nwk to-svg docs/data/catarrhini.nwk -o catarrhini.svg
+</code></pre>
+<p>By default <code>to-svg</code> auto-detects phylogram mode when branch lengths are present. Use <code>-w</code> and <code>-v</code>
+to adjust the canvas width and vertical leaf spacing:</p>
+<pre><code class="language-bash">necom nwk to-svg docs/data/catarrhini.nwk -w 1200 -v 30 -o catarrhini.svg
+</code></pre>
 <hr>
 <h2 id="style-system"><a class="header" href="#style-system">Style System</a></h2>
-<p>Styles are attached to nodes as NHX annotations. The template defines four core visual attributes:</p>
+<p>Styles are attached to nodes as NHX annotations. The same properties are interpreted consistently
+by <code>to-tex</code> and <code>to-svg</code>.</p>
 <h3 id="dot"><a class="header" href="#dot"><code>dot</code></a></h3>
 <p>Draws a filled circle at the node.</p>
 <pre><code class="language-text">[&amp;&amp;NHX:dot=red]
@@ -1794,62 +1795,87 @@ events or character-state changes.</p>
 <p>Draws a background rectangle behind the entire clade rooted at the node.</p>
 <pre><code class="language-text">[&amp;&amp;NHX:rec=LemonChiffon]
 </code></pre>
-<p>This is often combined with the soft palette defined in the template.</p>
+<p>This is often combined with the soft palette defined in the LaTeX template.</p>
 <h3 id="tri"><a class="header" href="#tri"><code>tri</code></a></h3>
 <p>Draws a triangle to the right of the node, commonly used for collapsed clades or to emphasize a
 leaf.</p>
 <pre><code class="language-text">[&amp;&amp;NHX:tri=green]
 </code></pre>
+<h3 id="color-label-and-comment"><a class="header" href="#color-label-and-comment"><code>color</code>, <code>label</code>, and <code>comment</code></a></h3>
+<ul>
+<li><code>color</code> sets the text color of the node name and labels.</li>
+<li><code>label</code> adds an explicit label beside the node.</li>
+<li><code>comment</code> adds a small note below a leaf label (joined with <code>T</code>, <code>S</code>, <code>rank</code>, and <code>member</code> if
+present).</li>
+</ul>
+<pre><code class="language-text">[&amp;&amp;NHX:color=red:label=important:comment=note]
+</code></pre>
 <hr>
 <h2 id="colors-and-global-settings"><a class="header" href="#colors-and-global-settings">Colors and Global Settings</a></h2>
-<p>The built-in template provides a soft, muted palette (for example <code>ChampagnePink</code>, <code>TeaRose</code>, and
-<code>Celadon</code>). By default:</p>
+<p>The built-in LaTeX template provides a soft, muted palette (for example <code>ChampagnePink</code>, <code>TeaRose</code>,
+and <code>Celadon</code>). SVG output uses the same default colors:</p>
 <ul>
-<li><code>tier=word</code> is enabled, aligning all leaf nodes at the same level (cladogram style).</li>
-<li>Branch lines are gray (1 pt).</li>
-<li>Nodes are drawn as small black circles (2 pt).</li>
+<li>Branch lines are gray (<code>rgb(129,130,132)</code>, 1 pt).</li>
+<li>Node dots are small black circles (<code>class="dot"</code>, default fill <code>rgb(26,25,25)</code>, 2.5 px radius).</li>
 <li>A sans-serif font is used.</li>
 </ul>
-<p>Font behavior:</p>
+<p>LaTeX-specific font behavior:</p>
 <ul>
 <li>By default, the template uses <code>Noto Sans</code>, which is widely available.</li>
 <li>Use <code>--no-default-style</code> to keep the template’s original <code>Fira Sans</code> / <code>Source Han Sans SC</code> setup
 instead of injecting the default <code>Noto Sans</code> configuration.</li>
 </ul>
 <hr>
+<h2 id="svg-notes"><a class="header" href="#svg-notes">SVG Notes</a></h2>
+<ul>
+<li>SVG output escapes XML special characters (<code>&amp; &lt; &gt; " '</code>) in attribute values and text content.</li>
+<li>Underscores (<code>_</code>) in names and annotation values are replaced with spaces, matching the LaTeX
+output.</li>
+<li>Visual layers are drawn in this order: subtree rectangles (<code>rec</code>), triangles (<code>tri</code>), branch
+lines, bars (<code>bar</code>), dots (<code>dot</code>), and finally text labels/comments.</li>
+</ul>
+<hr>
 <h2 id="advanced-features"><a class="header" href="#advanced-features">Advanced Features</a></h2>
 <h3 id="phylogram-mode---bl"><a class="header" href="#phylogram-mode---bl">Phylogram Mode (<code>--bl</code>)</a></h3>
-<p>When the input tree contains branch lengths, <code>--bl</code> produces a phylogram with a automatically
+<p>When the input tree contains branch lengths, <code>--bl</code> produces a phylogram with an automatically
 computed scale bar. The scale values (e.g., <code>0.01</code>, <code>0.05</code>, <code>1.0</code>) are chosen based on the tree
-height and rendered in the lower-right corner.</p>
+height and rendered in the lower-right corner in both LaTeX and SVG output.</p>
 <h3 id="forest-pass-through---forest"><a class="header" href="#forest-pass-through---forest">Forest Pass-Through (<code>--forest</code>)</a></h3>
 <p><code>to-tex --forest</code> allows an externally generated Forest code file to be wrapped in the template.
-This is useful when the Forest code has been produced by <code>to-forest</code> and then manually adjusted.</p>
+This is useful when you have manually adjusted Forest code and want to embed it in the document.</p>
 <h3 id="special-character-handling"><a class="header" href="#special-character-handling">Special Character Handling</a></h3>
-<p>LaTeX special characters and Newick conventions are normalized automatically:</p>
+<p>LaTeX/XML special characters and Newick conventions are normalized automatically:</p>
 <ul>
 <li>Underscores (<code>_</code>) in node names are replaced with spaces.</li>
 <li>LaTeX special characters (<code>{ } \ # $ % &amp; ~ ^</code>) in node names, labels, comments, and visualization
-attributes are escaped.</li>
+attributes are escaped for Forest output.</li>
+<li>XML special characters (<code>&amp; &lt; &gt; " '</code>) are escaped for SVG output.</li>
 </ul>
-<p>This ensures that the generated Forest code compiles without manual cleanup.</p>
+<p>This ensures that the generated files compile or render without manual cleanup.</p>
 <hr>
 <h2 id="workflow-example"><a class="header" href="#workflow-example">Workflow Example</a></h2>
 <ol>
 <li>Annotate the tree with visualization attributes:</li>
 </ol>
-<pre><code class="language-bash">necom nwk comment input.nwk --lca A,B --rec TeaRose --label Group1 &gt; annotated.nwk
+<pre><code class="language-bash">necom nwk comment docs/data/catarrhini.nwk --lca Gorilla,Pan,Homo \
+ --rec TeaRose --label Hominidae &gt; annotated.nwk
 </code></pre>
+<p>A pre-annotated example is provided in
+<a href="data/catarrhini_annotated.nwk"><code>docs/data/catarrhini_annotated.nwk</code></a>.</p>
 <ol start="2">
-<li>Generate the LaTeX document:</li>
+<li>Generate the outputs:</li>
 </ol>
-<pre><code class="language-bash">necom nwk to-tex annotated.nwk -o output.tex
+<pre><code class="language-bash">necom nwk to-tex docs/data/catarrhini_annotated.nwk -o catarrhini.tex
+necom nwk to-svg docs/data/catarrhini_annotated.nwk -o catarrhini.svg
 </code></pre>
 <ol start="3">
-<li>Compile:</li>
-</ol>
-<pre><code class="language-bash">tectonic output.tex
+<li>
+<p>Compile the LaTeX document:</p>
+<pre><code class="language-bash">tectonic catarrhini.tex
 </code></pre>
+<p>The SVG can be opened directly in any modern web browser.</p>
+</li>
+</ol>
 <hr>
 <h2 id="requirements"><a class="header" href="#requirements">Requirements</a></h2>
 <p>Compiling <code>to-tex</code> output requires a LaTeX installation that includes:</p>
@@ -1860,6 +1886,9 @@ attributes are escaped.</li>
 </ul>
 <p><a href="https://tectonic-typesetting.github.io/">Tectonic</a> is the recommended compiler, but
 <code>latexmk -xelatex</code> also works.</p>
+<p>SVG output has no external dependencies.</p>
+<pre><code>
+</code></pre>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="necom-eval"><a class="header" href="#necom-eval">necom eval</a></h1>
 <p><code>necom eval</code> provides evaluation metrics for clustering partitions and phylogenetic trees. It is
@@ -3431,7 +3460,7 @@ lengths. See <a href="#necom-nwk"><code>docs/nwk.md</code></a> for the full spec
 <ul>
 <li>Information: <code>stat</code>, <code>label</code>, <code>distance</code></li>
 <li>Manipulation: <code>order</code>, <code>prune</code>, <code>rename</code>, <code>replace</code>, <code>reroot</code>, <code>subtree</code>, <code>topo</code></li>
-<li>Visualization: <code>comment</code>, <code>indent</code>, <code>to-dot</code>, <code>to-forest</code>, <code>to-svg</code>, <code>to-tex</code></li>
+<li>Visualization: <code>comment</code>, <code>indent</code>, <code>to-dot</code>, <code>to-svg</code>, <code>to-tex</code></li>
 </ul>
 </li>
 <li>Run <code>necom nwk &lt;subcommand&gt; --help</code> for command-specific options.</li>
@@ -3938,36 +3967,6 @@ Each step fully reorders the children of every internal node, so later steps ove
 </li>
 </ol>
 <div style="break-before: page; page-break-before: always;"></div>
-<h1 id="to-forest-1"><a href="#to-forest-1" class="header">to-forest</a></h1>
-<p>Convert a Newick tree to raw LaTeX Forest code.</p>
-<p>Input:</p>
-<ul>
-<li>A Newick tree file.</li>
-<li>If the file contains multiple trees, only the first tree is processed.</li>
-</ul>
-<p>Notes:</p>
-<ul>
-<li>Styles are stored in the comments of each node.</li>
-<li>Draws a cladogram by default.</li>
-<li>Use <code>--bl</code> to draw a phylogram with branch lengths.</li>
-<li>LaTeX special characters (<code>{ } \ # $ % &amp; ~ ^</code>) and underscores in node names, labels, comments, and visualization attributes (<code>dot</code>, <code>bar</code>, <code>rec</code>, <code>tri</code>) are escaped or normalized for safe Forest output.</li>
-</ul>
-<p>Examples:</p>
-<ol>
-<li>
-<p>Convert to Forest code
-<code>necom nwk to-forest tree.nwk</code></p>
-</li>
-<li>
-<p>Convert with branch lengths
-<code>necom nwk to-forest tree.nwk --bl</code></p>
-</li>
-<li>
-<p>Save to file
-<code>necom nwk to-forest tree.nwk -o forest.tex</code></p>
-</li>
-</ol>
-<div style="break-before: page; page-break-before: always;"></div>
 <h1 id="to-svg-1"><a href="#to-svg-1" class="header">to-svg</a></h1>
 <p>Convert a Newick tree to SVG format for visualization.</p>
 <p>Input:</p>
@@ -3979,10 +3978,12 @@ Each step fully reorders the children of every internal node, so later steps ove
 <ul>
 <li>Automatically draws a phylogram if branch lengths are present; otherwise draws a cladogram.</li>
 <li>Underscores (<code>_</code>) in names are replaced with spaces.</li>
-<li>Default styles match the LaTeX Forest template: grey branch lines (1 pt), black node dots (2 pt), sans-serif font.</li>
+<li>Default styles match the LaTeX Forest template: grey branch lines (1 pt), black node dots (2.5 px), sans-serif font.</li>
+<li>Node visual annotations stored in NHX comments are rendered: <code>color</code> (text color), <code>label</code> (extra label), <code>dot</code>, <code>bar</code>, <code>rec</code> (subtree background), <code>tri</code> (triangle), and <code>comment</code> (leaf note). <code>comment</code>, <code>T</code>, <code>S</code>, <code>rank</code>, and <code>member</code> are joined into a single leaf comment.</li>
+<li>Underscores (<code>_</code>) in annotation values are replaced with spaces, matching <code>to-tex</code> behavior.</li>
 <li>A scale bar is drawn in phylogram mode, using a 1×/2×/5× dynamic tick algorithm.</li>
-<li><code>--width</code> / <code>-w</code>: SVG canvas width in pixels (default: <code>800</code>). Must be a positive finite number.</li>
-<li><code>--vskip</code> / <code>-v</code>: vertical spacing between leaf nodes in pixels (default: <code>20</code>). Must be a positive finite number.</li>
+<li><code>--width</code> / <code>-w</code>: SVG canvas width in pixels (default: <code>750</code>). Must be a positive finite number.</li>
+<li><code>--vskip</code> / <code>-v</code>: vertical spacing between leaf nodes in pixels (default: <code>30</code>). Must be a positive finite number.</li>
 </ul>
 <p>Examples:</p>
 <ol>

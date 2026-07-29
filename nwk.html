@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-bd408c15.js";
+            window.path_to_searchindex_js = "searchindex-d79c0bfb.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-d187ab97.js"></script>
+        <script src="toc-fda2defa.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -209,7 +209,6 @@ covering information extraction, structural manipulation, and visualization.</p>
 <li><code>comment</code>: Add visualization comments.</li>
 <li><code>indent</code>: Format Newick with indentation.</li>
 <li><code>to-dot</code>: Convert to Graphviz DOT format.</li>
-<li><code>to-forest</code>: Convert to LaTeX Forest code.</li>
 <li><code>to-svg</code>: Convert to SVG format.</li>
 <li><code>to-tex</code>: Generate a complete LaTeX document.</li>
 </ul>
@@ -251,8 +250,6 @@ edge leading to the LCA of the specified nodes.</p>
 <p>Format a Newick tree with indentation or compact output.</p>
 <h3 id="to-dot"><a class="header" href="#to-dot">to-dot</a></h3>
 <p>Convert to Graphviz DOT format.</p>
-<h3 id="to-forest"><a class="header" href="#to-forest">to-forest</a></h3>
-<p>Convert to LaTeX Forest code.</p>
 <h3 id="to-svg"><a class="header" href="#to-svg">to-svg</a></h3>
 <p>Convert to SVG format. Draws a phylogram when branch lengths exist; otherwise draws a cladogram.</p>
 <h3 id="to-tex"><a class="header" href="#to-tex">to-tex</a></h3>
@@ -283,7 +280,7 @@ cladograms remain unannotated. This applies to:</p>
 <ul>
 <li>Statistics (<code>stat</code>) and distance calculations (<code>distance</code>).</li>
 <li>Tree operations such as <code>reroot</code>, collapse, and insert_parent.</li>
-<li>Visualization (<code>to-svg</code>, <code>to-dot</code>, <code>to-forest</code>, <code>to-tex</code>).</li>
+<li>Visualization (<code>to-svg</code>, <code>to-dot</code>, <code>to-tex</code>).</li>
 </ul>
 <p>This normalization prevents invalid values from polluting sums, maxima, or distance computations.
 Note that input files themselves are not modified; normalization occurs only during internal
@@ -324,7 +321,7 @@ design — see <a href="../notes/design/eval-planned.html"><code>notes/design/ev
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="nwk-tex.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="nwk-viz.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -338,7 +335,7 @@ design — see <a href="../notes/design/eval-planned.html"><code>notes/design/ev
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="nwk-tex.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="nwk-viz.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>
