@@ -29,7 +29,7 @@ between clusters, matrix entries, and tree nodes.
 
 ## Install
 
-Current release: 0.4.0
+Current release: 0.4.2
 
 `necom` uses unstable Rust features (notably `portable_simd`), so a **nightly** toolchain is required. The exact nightly is pinned by `rust-toolchain.toml` (`nightly-2026-01-26`); install it once, then use plain `cargo`:
 
@@ -92,6 +92,7 @@ Extended documentation for each command is available in `docs/`:
 - [`docs/eval.md`](eval.md) — evaluation overview (partition & tree comparison)
 - [`docs/eval-partition.md`](eval-partition.md) — partition evaluation deep dive
 - [`docs/pl.md`](pl.md) — integrated pipelines
+- [`docs/nwk-viz.md`](nwk-viz.md) — tree visualization (LaTeX/SVG)
 - [`docs/formats.md`](formats.md) — shared file format conventions
 
 ## Author

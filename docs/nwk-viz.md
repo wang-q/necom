@@ -113,7 +113,7 @@ The built-in LaTeX template provides a soft, muted palette (for example `Champag
 and `Celadon`). SVG output uses the same default colors:
 
 - Branch lines are gray (`rgb(129,130,132)`, 1 pt).
-- Node dots are small black circles (`rgb(26,25,25)`, 2 pt).
+- Node dots are small black circles (`class="dot"`, default fill `rgb(26,25,25)`, 2.5 px radius).
 - A sans-serif font is used.
 
 LaTeX-specific font behavior:
@@ -129,7 +129,7 @@ LaTeX-specific font behavior:
 - Underscores (`_`) in names and annotation values are replaced with spaces, matching the LaTeX
   output.
 - Visual layers are drawn in this order: subtree rectangles (`rec`), triangles (`tri`), branch
-  lines,bars (`bar`), dots (`dot`), and finally text labels/comments.
+  lines, bars (`bar`), dots (`dot`), and finally text labels/comments.
 
 ---
 ## Advanced Features
@@ -138,7 +138,7 @@ LaTeX-specific font behavior:
 
 When the input tree contains branch lengths, `--bl` produces a phylogram with an automatically
 computed scale bar. The scale values (e.g., `0.01`, `0.05`, `1.0`) are chosen based on the tree
-height and rendered in the lower-right corner (LaTeX) or lower-left corner (SVG).
+height and rendered in the lower-right corner in both LaTeX and SVG output.
 
 ### Forest Pass-Through (`--forest`)
 
@@ -177,12 +177,9 @@ A pre-annotated example is provided in
 
 3. Compile the LaTeX document:
 
-  ```bash
-  ```
-
-tectonic catarrhini.tex
-
-```
+   ```bash
+   tectonic catarrhini.tex
+   ```
 
    The SVG can be opened directly in any modern web browser.
 
