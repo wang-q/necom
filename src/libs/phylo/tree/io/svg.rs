@@ -11,6 +11,33 @@ const DEFAULT_BLACK: &str = "rgb(26,25,25)";
 const DEFAULT_GREY: &str = "rgb(129,130,132)";
 const DEFAULT_REC: &str = "Thistle";
 
+/// Map TeX template color names to SVG-compatible RGB values.
+///
+/// SVG/CSS does not recognize the custom names defined in the LaTeX template,
+/// so they must be converted before use as fill/stroke attributes.
+fn map_color(name: &str) -> &str {
+    match name {
+        "black" => "rgb(26,25,25)",
+        "grey" => "rgb(129,130,132)",
+        "red" => "rgb(188,36,46)",
+        "brown" => "rgb(121,37,0)",
+        "green" => "rgb(32,128,108)",
+        "purple" => "rgb(160,90,150)",
+        "blue" => "rgb(0,103,149)",
+        "LemonChiffon" => "rgb(251,248,204)",
+        "ChampagnePink" => "rgb(253,228,207)",
+        "TeaRose" => "rgb(255,207,210)",
+        "PinkLavender" => "rgb(241,192,232)",
+        "Mauve" => "rgb(207,186,240)",
+        "JordyBlue" => "rgb(163,196,243)",
+        "NonPhotoBlue" => "rgb(144,219,244)",
+        "ElectricBlue" => "rgb(142,236,245)",
+        "Aquamarine" => "rgb(152,245,225)",
+        "Celadon" => "rgb(185,251,192)",
+        _ => name,
+    }
+}
+
 /// Serialize tree to SVG format.
 pub fn to_svg(tree: &Tree, height: f64, vskip: f64, width: f64) -> String {
     let root = match tree.get_root() {
@@ -28,7 +55,7 @@ pub fn to_svg(tree: &Tree, height: f64, vskip: f64, width: f64) -> String {
         max_y = max_y.max(*y);
     }
 
-    // Estimate the longest leaf label width (rough: ~7px per char at 12px sans-serif)
+    // Estimate the longest leaf label width (rough: ~9px per char at 16px sans-serif)
     let nodes = tree.preorder(root);
     let max_label_width = nodes
         .iter()
@@ -36,15 +63,15 @@ pub fn to_svg(tree: &Tree, height: f64, vskip: f64, width: f64) -> String {
             tree.get_node(id)
                 .filter(|n| n.is_leaf())
                 .and_then(|n| n.name.as_ref())
-                .map(|name| name.len() as f64 * 7.0 + 6.0)
+                .map(|name| name.len() as f64 * 9.0 + 10.0)
         })
         .fold(0.0_f64, f64::max);
 
     // Add margins for labels
     let margin_left = 20.0;
-    let margin_right = max_label_width.max(60.0); // at least 60px for short labels
+    let margin_right = max_label_width.max(80.0); // at least 80px for short labels
     let margin_top = 10.0;
-    let margin_bottom = 30.0; // space for scale bar
+    let margin_bottom = 35.0; // space for scale bar
 
     let svg_width = max_x + margin_left + margin_right;
     let svg_height = max_y + margin_top + margin_bottom;
@@ -60,14 +87,17 @@ pub fn to_svg(tree: &Tree, height: f64, vskip: f64, width: f64) -> String {
         svg_width, svg_height, svg_width, svg_height
     );
 
-    // Embedded styles matching template.tex
+    // Embedded styles matching template.tex.
+    // Leaf names and node labels share the same font size (Forest renders
+    // labels in the body font). The scale bar uses a smaller size matching
+    // LaTeX \scriptsize (~0.6x of body text).
     s.push_str(
         "<style>\n\
          \tline { stroke: rgb(129,130,132); stroke-width: 1pt; stroke-linecap: round; }\n\
-         \ttext { font-family: sans-serif; font-size: 12px; fill: rgb(26,25,25); }\n\
-         \t.label { font-size: 10px; }\n\
+         \ttext { font-family: \"Fira Sans Light\", \"Fira Sans\", \"Noto Sans\", sans-serif; font-size: 16px; font-weight: 300; fill: rgb(26,25,25); }\n\
+         \t.label { font-size: 16px; }\n\
          \t.scale-text { font-size: 10px; }\n\
-         \t.comment-text { font-size: 9px; fill: rgb(129,130,132); }\n\
+         \t.comment-text { font-size: 14px; fill: rgb(129,130,132); }\n\
          </style>\n",
     );
 
@@ -96,9 +126,11 @@ pub fn to_svg(tree: &Tree, height: f64, vskip: f64, width: f64) -> String {
         let props = parse_visual_props(node);
 
         if let Some(rec_color) = props.rec {
-            let color = rec_color.unwrap_or(DEFAULT_REC);
+            let color = map_color(rec_color.unwrap_or(DEFAULT_REC));
             if let Some(&(min_x, min_y, max_x, max_y)) = subtree_bboxes.get(&id) {
-                let padding = 4.0;
+                // Match Forest's `inner sep=-2pt`: shrink the rectangle by
+                // ~2pt on each side so it sits just inside the subtree.
+                let padding = -2.7;
                 let x = min_x - padding;
                 let y = min_y - padding;
                 let w = max_x - min_x + 2.0 * padding;
@@ -115,11 +147,13 @@ pub fn to_svg(tree: &Tree, height: f64, vskip: f64, width: f64) -> String {
             }
         }
 
-        // Triangles (tri) are drawn on top of rec but behind edges/dots
+        // Triangles (tri) are drawn on top of rec but behind edges/dots.
+        // Size matches Forest's template: base at least 1.212em to the left
+        // of the node, total height 1.4em.
         if let Some(tri_color) = props.tri {
-            let color = tri_color.unwrap_or("white");
-            let w = 10.0;
-            let h = 7.0;
+            let color = map_color(tri_color.unwrap_or("white"));
+            let w = 19.4;
+            let h = 11.2;
             let _ = writeln!(
                 s,
                 "\t<polygon points=\"{},{} {},{} {},{}\" fill=\"{}\" stroke=\"{}\"/>",
@@ -200,12 +234,13 @@ pub fn to_svg(tree: &Tree, height: f64, vskip: f64, width: f64) -> String {
             continue;
         };
 
-        let color = bar_color.unwrap_or(DEFAULT_BLACK);
+        let color = map_color(bar_color.unwrap_or(DEFAULT_BLACK));
         let mid_x = (px + nx) / 2.0;
-        let half_h = 6.0;
+        // Bar height matches Forest's 1em vertical span.
+        let half_h = 8.0;
         let _ = writeln!(
             s,
-            "\t<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"{}\" stroke-width=\"2\" stroke-linecap=\"round\"/>",
+            "\t<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"{}\" stroke-width=\"2pt\" stroke-linecap=\"round\"/>",
             ox + mid_x,
             oy + ny - half_h,
             ox + mid_x,
@@ -227,10 +262,10 @@ pub fn to_svg(tree: &Tree, height: f64, vskip: f64, width: f64) -> String {
 
         let draw_dot = props.dot.is_some() || (!node.is_leaf() && node.name.is_some());
         if draw_dot {
-            let color = props.dot.and_then(|c| c).unwrap_or(DEFAULT_BLACK);
+            let color = map_color(props.dot.and_then(|c| c).unwrap_or(DEFAULT_BLACK));
             let _ = writeln!(
                 s,
-                "\t<circle class=\"dot\" cx=\"{}\" cy=\"{}\" r=\"2\" fill=\"{}\"/>",
+                "\t<circle class=\"dot\" cx=\"{}\" cy=\"{}\" r=\"2.5\" fill=\"{}\"/>",
                 ox + nx,
                 oy + ny,
                 xml_attr_value(color),
@@ -250,7 +285,7 @@ pub fn to_svg(tree: &Tree, height: f64, vskip: f64, width: f64) -> String {
         let props = parse_visual_props(node);
         let fill_attr = props
             .color
-            .map(|c| format!(" fill=\"{}\"", xml_attr_value(c)))
+            .map(|c| format!(" fill=\"{}\"", xml_attr_value(map_color(c))))
             .unwrap_or_default();
 
         if node.is_leaf() {
@@ -259,7 +294,7 @@ pub fn to_svg(tree: &Tree, height: f64, vskip: f64, width: f64) -> String {
                 let _ = write!(
                     s,
                     "\t<text x=\"{}\" y=\"{}\" text-anchor=\"start\" dominant-baseline=\"middle\"{}>",
-                    ox + nx + 6.0,
+                    ox + nx + 8.0,
                     oy + ny,
                     fill_attr,
                 );
@@ -272,32 +307,30 @@ pub fn to_svg(tree: &Tree, height: f64, vskip: f64, width: f64) -> String {
                 let _ = write!(
                     s,
                     "\t<text x=\"{}\" y=\"{}\" text-anchor=\"start\" dominant-baseline=\"middle\" class=\"comment-text\">",
-                    ox + nx + 6.0,
-                    oy + ny + 12.0,
+                    ox + nx + 8.0,
+                    oy + ny + 16.0,
                 );
                 let _ = write_xml_escaped(&mut s, &comment);
                 let _ = writeln!(s, "</text>");
             }
-        } else if let Some(name) = node.name.as_deref().filter(|n| !n.is_empty()) {
-            // Internal node label: left of node
-            let _ = write!(
-                s,
-                "\t<text x=\"{}\" y=\"{}\" text-anchor=\"end\" dominant-baseline=\"middle\" class=\"label\"{}>",
-                ox + nx - 6.0,
-                oy + ny,
-                fill_attr,
-            );
-            let _ = write_label_content(&mut s, name);
-            let _ = writeln!(s, "</text>");
         }
 
-        // Explicit label property: rendered below-left of the node
-        if let Some(label) = props.label {
+        // Internal node name and explicit labels are rendered below-left of
+        // the node to match Forest's `label position=below left` with the
+        // default `label distance=.1em`.  In Forest the label's north-east
+        // corner sits just below-left of the node anchor, so in SVG we align
+        // the text's top-right corner to the same spot using
+        // `text-anchor="end"` and `dominant-baseline="hanging"`.
+        if let Some(label) = if !node.is_leaf() {
+            node.name.as_deref().filter(|n| !n.is_empty())
+        } else {
+            props.label
+        } {
             let _ = write!(
                 s,
-                "\t<text x=\"{}\" y=\"{}\" text-anchor=\"end\" dominant-baseline=\"middle\" class=\"label\"{}>",
-                ox + nx - 4.0,
-                oy + ny + 12.0,
+                "\t<text x=\"{}\" y=\"{}\" text-anchor=\"end\" dominant-baseline=\"hanging\" class=\"label\"{}>",
+                ox + nx - 2.0,
+                oy + ny + 2.0,
                 fill_attr,
             );
             let _ = write_label_content(&mut s, label);
@@ -305,12 +338,16 @@ pub fn to_svg(tree: &Tree, height: f64, vskip: f64, width: f64) -> String {
         }
     }
 
-    // Scale bar (phylogram mode only)
+    // Scale bar (phylogram mode only). It is aligned with the right edge of
+    // the image (with a small margin), matching the placement in the LaTeX
+    // Forest template where the bar is drawn just inside the bounding box.
     if height > 0.0 {
         let (scale, _) = compute_scale_bar(height);
         let scale_px = scale * (max_x / height);
 
-        let bar_x = ox;
+        let right_margin = 20.0;
+        let bar_x_end = svg_width - right_margin;
+        let bar_x = (bar_x_end - scale_px).max(ox);
         let bar_y = svg_height - 20.0;
 
         let _ = writeln!(
@@ -620,9 +657,10 @@ mod tests {
         }
 
         let svg = to_svg(&tree, 0.0, 20.0, 800.0);
+        // Named colors are mapped to their LaTeX template RGB equivalents.
         assert!(
-            svg.contains(r#"fill="red""#),
-            "expected colored leaf, got: {}",
+            svg.contains(r#"fill="rgb(188,36,46)""#),
+            "expected mapped red color, got: {}",
             svg
         );
         assert!(svg.contains("Leaf A"));
@@ -642,8 +680,8 @@ mod tests {
 
         let svg = to_svg(&tree, 0.0, 20.0, 800.0);
         assert!(
-            svg.contains(r#"fill="blue""#),
-            "expected colored dot, got: {}",
+            svg.contains(r#"fill="rgb(0,103,149)""#),
+            "expected mapped blue color, got: {}",
             svg
         );
         assert!(svg.contains("<circle"));
@@ -665,11 +703,11 @@ mod tests {
 
         let svg = to_svg(&tree, 0.0, 20.0, 800.0);
         assert!(
-            svg.contains(r#"stroke="purple""#),
-            "expected colored bar, got: {}",
+            svg.contains(r#"stroke="rgb(160,90,150)""#),
+            "expected mapped purple color, got: {}",
             svg
         );
-        assert!(svg.contains("stroke-width=\"2\""));
+        assert!(svg.contains("stroke-width=\"2pt\""));
     }
 
     #[test]
@@ -691,8 +729,8 @@ mod tests {
         let svg = to_svg(&tree, 0.0, 20.0, 800.0);
         assert!(svg.contains("<rect"), "expected rect for rec, got: {}", svg);
         assert!(
-            svg.contains(r#"fill="LemonChiffon""#),
-            "expected rec color, got: {}",
+            svg.contains(r#"fill="rgb(251,248,204)""#),
+            "expected mapped LemonChiffon color, got: {}",
             svg
         );
     }
@@ -717,8 +755,8 @@ mod tests {
             svg
         );
         assert!(
-            svg.contains(r#"fill="green""#),
-            "expected tri color, got: {}",
+            svg.contains(r#"fill="rgb(32,128,108)""#),
+            "expected mapped green color, got: {}",
             svg
         );
     }

@@ -14,7 +14,7 @@ pub fn make_subcommand() -> Command {
                 .short('w')
                 .long("width")
                 .num_args(1)
-                .default_value("800")
+                .default_value("750")
                 .value_parser(clap::value_parser!(f64))
                 .help("SVG width in pixels"),
         )
@@ -23,7 +23,7 @@ pub fn make_subcommand() -> Command {
                 .short('v')
                 .long("vskip")
                 .num_args(1)
-                .default_value("20")
+                .default_value("30")
                 .value_parser(clap::value_parser!(f64))
                 .help("Vertical spacing between leaf nodes in pixels"),
         )

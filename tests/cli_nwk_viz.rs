@@ -472,18 +472,31 @@ fn command_to_svg_visual_props() {
         .stdin(newick)
         .run();
 
-    assert!(stdout.contains(r#"fill="red""#), "expected red leaf color");
-    assert!(stdout.contains(r#"fill="blue""#), "expected blue dot");
-    assert!(stdout.contains(r#"stroke="purple""#), "expected purple bar");
+    // Named colors are mapped to the LaTeX template RGB values in SVG.
     assert!(
-        stdout.contains(r#"fill="green""#),
-        "expected green triangle"
+        stdout.contains(r#"fill="rgb(188,36,46)""#),
+        "expected mapped red leaf color"
     );
     assert!(
-        stdout.contains(r#"fill="LemonChiffon""#),
-        "expected rec background"
+        stdout.contains(r#"fill="rgb(0,103,149)""#),
+        "expected mapped blue dot"
     );
-    assert!(stdout.contains("clade"), "expected internal label");
+    assert!(
+        stdout.contains(r#"stroke="rgb(160,90,150)""#),
+        "expected mapped purple bar"
+    );
+    assert!(
+        stdout.contains(r#"fill="rgb(32,128,108)""#),
+        "expected mapped green triangle"
+    );
+    assert!(
+        stdout.contains(r#"fill="rgb(251,248,204)""#),
+        "expected mapped LemonChiffon rec background"
+    );
+    assert!(
+        stdout.contains("Root"),
+        "expected internal node name as label"
+    );
     assert!(stdout.contains("note"), "expected leaf comment");
 }
 
