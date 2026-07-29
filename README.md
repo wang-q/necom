@@ -39,7 +39,7 @@ toolkit's focus on connections between clusters, matrix entries, and tree nodes.
 - `necom nwk`
     - Information: `stat`, `label`, `distance`
     - Manipulation: `order`, `prune`, `rename`, `replace`, `reroot`, `subtree`, `topo`
-    - Visualization: `comment`, `indent`, `to-dot`, `to-forest`, `to-svg`, `to-tex`
+    - Visualization: `comment`, `indent`, `to-dot`, `to-svg`, `to-tex`
 - `necom pl` — `condense`
 
 ## Install

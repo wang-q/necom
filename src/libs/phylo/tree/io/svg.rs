@@ -2,9 +2,14 @@
 
 use super::super::Tree;
 use super::util::compute_scale_bar;
+use super::visual::{format_display_text, parse_visual_props};
 use crate::libs::phylo::node::NodeId;
 use std::collections::HashMap;
 use std::fmt::Write as _;
+
+const DEFAULT_BLACK: &str = "rgb(26,25,25)";
+const DEFAULT_GREY: &str = "rgb(129,130,132)";
+const DEFAULT_REC: &str = "Thistle";
 
 /// Serialize tree to SVG format.
 pub fn to_svg(tree: &Tree, height: f64, vskip: f64, width: f64) -> String {
@@ -60,14 +65,75 @@ pub fn to_svg(tree: &Tree, height: f64, vskip: f64, width: f64) -> String {
         "<style>\n\
          \tline { stroke: rgb(129,130,132); stroke-width: 1pt; stroke-linecap: round; }\n\
          \ttext { font-family: sans-serif; font-size: 12px; fill: rgb(26,25,25); }\n\
-         \t.dot { fill: rgb(26,25,25); }\n\
          \t.label { font-size: 10px; }\n\
          \t.scale-text { font-size: 10px; }\n\
+         \t.comment-text { font-size: 9px; fill: rgb(129,130,132); }\n\
          </style>\n",
+    );
+
+    // White background so the image looks correct on non-white surfaces
+    let _ = writeln!(
+        s,
+        "\t<rect x=\"0\" y=\"0\" width=\"{}\" height=\"{}\" fill=\"rgb(255,255,255)\"/>",
+        svg_width, svg_height
     );
 
     let ox = margin_left;
     let oy = margin_top;
+
+    let postorder = tree.postorder(root);
+    let subtree_bboxes = compute_subtree_bboxes(tree, &positions, &postorder);
+
+    // Layer 0: Background rectangles (rec) behind everything
+    for &id in &nodes {
+        let node = match tree.get_node(id) {
+            Some(n) => n,
+            None => continue,
+        };
+        let Some(&(nx, ny)) = positions.get(&id) else {
+            continue;
+        };
+        let props = parse_visual_props(node);
+
+        if let Some(rec_color) = props.rec {
+            let color = rec_color.unwrap_or(DEFAULT_REC);
+            if let Some(&(min_x, min_y, max_x, max_y)) = subtree_bboxes.get(&id) {
+                let padding = 4.0;
+                let x = min_x - padding;
+                let y = min_y - padding;
+                let w = max_x - min_x + 2.0 * padding;
+                let h = max_y - min_y + 2.0 * padding;
+                let _ = writeln!(
+                    s,
+                    "\t<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"/>",
+                    ox + x,
+                    oy + y,
+                    w,
+                    h,
+                    xml_attr_value(color),
+                );
+            }
+        }
+
+        // Triangles (tri) are drawn on top of rec but behind edges/dots
+        if let Some(tri_color) = props.tri {
+            let color = tri_color.unwrap_or("white");
+            let w = 10.0;
+            let h = 7.0;
+            let _ = writeln!(
+                s,
+                "\t<polygon points=\"{},{} {},{} {},{}\" fill=\"{}\" stroke=\"{}\"/>",
+                ox + nx - w,
+                oy + ny,
+                ox + nx,
+                oy + ny - h,
+                ox + nx,
+                oy + ny + h,
+                xml_attr_value(color),
+                xml_attr_value(DEFAULT_GREY),
+            );
+        }
+    }
 
     // Layer 1: Draw all edges first (so labels render on top)
     for &id in &nodes {
@@ -114,7 +180,41 @@ pub fn to_svg(tree: &Tree, height: f64, vskip: f64, width: f64) -> String {
         }
     }
 
-    // Layer 2: Draw dots and shapes
+    // Layer 2: Draw bars (on top of edges)
+    for &id in &nodes {
+        let node = match tree.get_node(id) {
+            Some(n) => n,
+            None => continue,
+        };
+        let props = parse_visual_props(node);
+        let Some(bar_color) = props.bar else {
+            continue;
+        };
+        let Some(parent_id) = node.parent else {
+            continue;
+        };
+        let Some(&(nx, ny)) = positions.get(&id) else {
+            continue;
+        };
+        let Some(&(px, _)) = positions.get(&parent_id) else {
+            continue;
+        };
+
+        let color = bar_color.unwrap_or(DEFAULT_BLACK);
+        let mid_x = (px + nx) / 2.0;
+        let half_h = 6.0;
+        let _ = writeln!(
+            s,
+            "\t<line x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\" stroke=\"{}\" stroke-width=\"2\" stroke-linecap=\"round\"/>",
+            ox + mid_x,
+            oy + ny - half_h,
+            ox + mid_x,
+            oy + ny + half_h,
+            xml_attr_value(color),
+        );
+    }
+
+    // Layer 3: Draw dots and shapes
     for &id in &nodes {
         let node = match tree.get_node(id) {
             Some(n) => n,
@@ -123,21 +223,22 @@ pub fn to_svg(tree: &Tree, height: f64, vskip: f64, width: f64) -> String {
         let Some(&(nx, ny)) = positions.get(&id) else {
             continue;
         };
+        let props = parse_visual_props(node);
 
-        if !node.is_leaf() {
-            // Only draw dot if node has a name (matching Forest behavior)
-            if node.name.is_some() {
-                let _ = writeln!(
-                    s,
-                    "\t<circle cx=\"{}\" cy=\"{}\" r=\"2\" class=\"dot\"/>",
-                    ox + nx,
-                    oy + ny
-                );
-            }
+        let draw_dot = props.dot.is_some() || (!node.is_leaf() && node.name.is_some());
+        if draw_dot {
+            let color = props.dot.and_then(|c| c).unwrap_or(DEFAULT_BLACK);
+            let _ = writeln!(
+                s,
+                "\t<circle class=\"dot\" cx=\"{}\" cy=\"{}\" r=\"2\" fill=\"{}\"/>",
+                ox + nx,
+                oy + ny,
+                xml_attr_value(color),
+            );
         }
     }
 
-    // Layer 3: Draw all text labels
+    // Layer 4: Draw all text labels and comments
     for &id in &nodes {
         let node = match tree.get_node(id) {
             Some(n) => n,
@@ -146,28 +247,60 @@ pub fn to_svg(tree: &Tree, height: f64, vskip: f64, width: f64) -> String {
         let Some(&(nx, ny)) = positions.get(&id) else {
             continue;
         };
+        let props = parse_visual_props(node);
+        let fill_attr = props
+            .color
+            .map(|c| format!(" fill=\"{}\"", xml_attr_value(c)))
+            .unwrap_or_default();
 
         if node.is_leaf() {
             // Leaf label: right of node
             if let Some(name) = node.name.as_deref().filter(|n| !n.is_empty()) {
                 let _ = write!(
                     s,
-                    "\t<text x=\"{}\" y=\"{}\" text-anchor=\"start\" dominant-baseline=\"middle\">",
+                    "\t<text x=\"{}\" y=\"{}\" text-anchor=\"start\" dominant-baseline=\"middle\"{}>",
                     ox + nx + 6.0,
-                    oy + ny
+                    oy + ny,
+                    fill_attr,
                 );
                 let _ = write_label_content(&mut s, name);
+                let _ = writeln!(s, "</text>");
+            }
+
+            // Leaf comment: below the label
+            if let Some(comment) = props.comment {
+                let _ = write!(
+                    s,
+                    "\t<text x=\"{}\" y=\"{}\" text-anchor=\"start\" dominant-baseline=\"middle\" class=\"comment-text\">",
+                    ox + nx + 6.0,
+                    oy + ny + 12.0,
+                );
+                let _ = write_xml_escaped(&mut s, &comment);
                 let _ = writeln!(s, "</text>");
             }
         } else if let Some(name) = node.name.as_deref().filter(|n| !n.is_empty()) {
             // Internal node label: left of node
             let _ = write!(
                 s,
-                "\t<text x=\"{}\" y=\"{}\" text-anchor=\"end\" dominant-baseline=\"middle\" class=\"label\">",
+                "\t<text x=\"{}\" y=\"{}\" text-anchor=\"end\" dominant-baseline=\"middle\" class=\"label\"{}>",
                 ox + nx - 6.0,
-                oy + ny
+                oy + ny,
+                fill_attr,
             );
             let _ = write_label_content(&mut s, name);
+            let _ = writeln!(s, "</text>");
+        }
+
+        // Explicit label property: rendered below-left of the node
+        if let Some(label) = props.label {
+            let _ = write!(
+                s,
+                "\t<text x=\"{}\" y=\"{}\" text-anchor=\"end\" dominant-baseline=\"middle\" class=\"label\"{}>",
+                ox + nx - 4.0,
+                oy + ny + 12.0,
+                fill_attr,
+            );
+            let _ = write_label_content(&mut s, label);
             let _ = writeln!(s, "</text>");
         }
     }
@@ -328,6 +461,41 @@ fn compute_svg_positions(
     positions
 }
 
+/// Compute the bounding box of each node's subtree in layout coordinates.
+fn compute_subtree_bboxes(
+    tree: &Tree,
+    positions: &HashMap<NodeId, (f64, f64)>,
+    postorder: &[NodeId],
+) -> HashMap<NodeId, (f64, f64, f64, f64)> {
+    let mut bboxes = HashMap::new();
+    for &id in postorder {
+        let Some(node) = tree.get_node(id) else {
+            continue;
+        };
+        let Some(&(x, y)) = positions.get(&id) else {
+            continue;
+        };
+        let (mut min_x, mut min_y, mut max_x, mut max_y) = (x, y, x, y);
+        for &child_id in &node.children {
+            if let Some(&(cmin_x, cmin_y, cmax_x, cmax_y)) = bboxes.get(&child_id) {
+                min_x = min_x.min(cmin_x);
+                min_y = min_y.min(cmin_y);
+                max_x = max_x.max(cmax_x);
+                max_y = max_y.max(cmax_y);
+            }
+        }
+        bboxes.insert(id, (min_x, min_y, max_x, max_y));
+    }
+    bboxes
+}
+
+/// Return `s` with XML special characters escaped, suitable for an attribute value.
+fn xml_attr_value(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let _ = write_xml_escaped(&mut out, s);
+    out
+}
+
 /// Push a single XML-escaped character into `s`.
 fn push_xml_escaped(s: &mut String, c: char) {
     match c {
@@ -350,7 +518,7 @@ pub(crate) fn write_xml_escaped(s: &mut String, text: &str) -> std::fmt::Result 
 
 /// Write a label into `s` with underscores replaced by spaces and XML-escaped.
 fn write_label_content(s: &mut String, label: &str) -> std::fmt::Result {
-    write_xml_escaped(s, &label.replace('_', " "))
+    write_xml_escaped(s, &format_display_text(label))
 }
 
 #[cfg(test)]
@@ -420,5 +588,206 @@ mod tests {
         let svg = to_svg(&tree, 0.0, 20.0, 800.0);
         assert!(svg.contains("A&lt;B&amp;C&quot;D"));
         assert!(!svg.contains("A<B"));
+    }
+
+    #[test]
+    fn svg_has_white_background() {
+        let tree = Tree::from_newick("(A,B);").unwrap();
+        let svg = to_svg(&tree, 0.0, 20.0, 800.0);
+        assert!(
+            svg.contains(r#"<rect x="0" y="0""#),
+            "expected white background rect, got: {}",
+            svg
+        );
+        assert!(
+            svg.contains(r#"fill="rgb(255,255,255)""#),
+            "expected white fill, got: {}",
+            svg
+        );
+    }
+
+    #[test]
+    fn svg_renders_colored_leaf() {
+        let mut tree = Tree::new();
+        let root = tree.add_node();
+        let leaf = tree.add_node();
+        let _ = tree.set_root(root);
+        tree.add_child(root, leaf).unwrap();
+
+        if let Some(node) = tree.get_node_mut(leaf) {
+            node.name = Some("Leaf_A".to_string());
+            node.add_property("color", "red");
+        }
+
+        let svg = to_svg(&tree, 0.0, 20.0, 800.0);
+        assert!(
+            svg.contains(r#"fill="red""#),
+            "expected colored leaf, got: {}",
+            svg
+        );
+        assert!(svg.contains("Leaf A"));
+    }
+
+    #[test]
+    fn svg_renders_dot_property() {
+        let mut tree = Tree::new();
+        let root = tree.add_node();
+        let leaf = tree.add_node();
+        let _ = tree.set_root(root);
+        tree.add_child(root, leaf).unwrap();
+
+        if let Some(node) = tree.get_node_mut(leaf) {
+            node.add_property("dot", "blue");
+        }
+
+        let svg = to_svg(&tree, 0.0, 20.0, 800.0);
+        assert!(
+            svg.contains(r#"fill="blue""#),
+            "expected colored dot, got: {}",
+            svg
+        );
+        assert!(svg.contains("<circle"));
+    }
+
+    #[test]
+    fn svg_renders_bar_property() {
+        let mut tree = Tree::new();
+        let root = tree.add_node();
+        let child = tree.add_node();
+        let leaf = tree.add_node();
+        let _ = tree.set_root(root);
+        tree.add_child(root, child).unwrap();
+        tree.add_child(child, leaf).unwrap();
+
+        if let Some(node) = tree.get_node_mut(child) {
+            node.add_property("bar", "purple");
+        }
+
+        let svg = to_svg(&tree, 0.0, 20.0, 800.0);
+        assert!(
+            svg.contains(r#"stroke="purple""#),
+            "expected colored bar, got: {}",
+            svg
+        );
+        assert!(svg.contains("stroke-width=\"2\""));
+    }
+
+    #[test]
+    fn svg_renders_rec_property() {
+        let mut tree = Tree::new();
+        let root = tree.add_node();
+        let child = tree.add_node();
+        let leaf1 = tree.add_node();
+        let leaf2 = tree.add_node();
+        let _ = tree.set_root(root);
+        tree.add_child(root, child).unwrap();
+        tree.add_child(child, leaf1).unwrap();
+        tree.add_child(child, leaf2).unwrap();
+
+        if let Some(node) = tree.get_node_mut(child) {
+            node.add_property("rec", "LemonChiffon");
+        }
+
+        let svg = to_svg(&tree, 0.0, 20.0, 800.0);
+        assert!(svg.contains("<rect"), "expected rect for rec, got: {}", svg);
+        assert!(
+            svg.contains(r#"fill="LemonChiffon""#),
+            "expected rec color, got: {}",
+            svg
+        );
+    }
+
+    #[test]
+    fn svg_renders_tri_property() {
+        let mut tree = Tree::new();
+        let root = tree.add_node();
+        let leaf = tree.add_node();
+        let _ = tree.set_root(root);
+        tree.add_child(root, leaf).unwrap();
+
+        if let Some(node) = tree.get_node_mut(leaf) {
+            node.name = Some("A".to_string());
+            node.add_property("tri", "green");
+        }
+
+        let svg = to_svg(&tree, 0.0, 20.0, 800.0);
+        assert!(
+            svg.contains("<polygon"),
+            "expected polygon for tri, got: {}",
+            svg
+        );
+        assert!(
+            svg.contains(r#"fill="green""#),
+            "expected tri color, got: {}",
+            svg
+        );
+    }
+
+    #[test]
+    fn svg_renders_leaf_comment() {
+        let mut tree = Tree::new();
+        let root = tree.add_node();
+        let leaf = tree.add_node();
+        let _ = tree.set_root(root);
+        tree.add_child(root, leaf).unwrap();
+
+        if let Some(node) = tree.get_node_mut(leaf) {
+            node.name = Some("A".to_string());
+            node.add_property("comment", "hello_world");
+            node.add_property("T", "9606");
+        }
+
+        let svg = to_svg(&tree, 0.0, 20.0, 800.0);
+        assert!(
+            svg.contains("class=\"comment-text\""),
+            "expected comment text element, got: {}",
+            svg
+        );
+        assert!(
+            svg.contains("hello world 9606"),
+            "expected joined comment text, got: {}",
+            svg
+        );
+    }
+
+    #[test]
+    fn svg_escapes_color_value_in_attribute() {
+        let mut tree = Tree::new();
+        let root = tree.add_node();
+        let leaf = tree.add_node();
+        let _ = tree.set_root(root);
+        tree.add_child(root, leaf).unwrap();
+
+        if let Some(node) = tree.get_node_mut(leaf) {
+            node.name = Some("A".to_string());
+            node.add_property("color", "#FF0000");
+        }
+
+        let svg = to_svg(&tree, 0.0, 20.0, 800.0);
+        assert!(
+            svg.contains(r##"fill="#FF0000""##),
+            "expected escaped color value, got: {}",
+            svg
+        );
+    }
+
+    #[test]
+    fn svg_internal_node_name_draws_dot() {
+        let mut tree = Tree::new();
+        let root = tree.add_node();
+        let leaf = tree.add_node();
+        let _ = tree.set_root(root);
+        tree.add_child(root, leaf).unwrap();
+
+        if let Some(node) = tree.get_node_mut(root) {
+            node.name = Some("Root".to_string());
+        }
+
+        let svg = to_svg(&tree, 0.0, 20.0, 800.0);
+        assert!(
+            svg.contains("<circle"),
+            "expected dot for internal named node, got: {}",
+            svg
+        );
     }
 }

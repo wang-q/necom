@@ -2,6 +2,7 @@
 
 use super::super::Tree;
 use super::util::{compute_depths, compute_heights};
+use super::visual::{format_display_text, parse_visual_props};
 use crate::libs::phylo::node::NodeId;
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -27,15 +28,6 @@ fn latex_escape(s: &str) -> String {
         }
     }
     out
-}
-
-/// Convert raw text for LaTeX/Forest display.
-///
-/// Existing underscores are converted to spaces (matching the documented
-/// behavior for `to-forest`/`to-tex`), then LaTeX special characters are
-/// escaped.
-fn display_text(s: &str) -> String {
-    latex_escape(&s.replace('_', " "))
 }
 
 /// Serialize tree to LaTeX Forest format.
@@ -105,11 +97,15 @@ fn to_forest_node_props(
         return Ok(String::new());
     };
 
-    let mut options = String::new();
+    let props = parse_visual_props(node);
+    let mut name = node
+        .name
+        .as_deref()
+        .map(|v| latex_escape(&format_display_text(v)));
+    let color = props.color.map(|v| latex_escape(&format_display_text(v)));
+    let mut label = props.label.map(|v| latex_escape(&format_display_text(v)));
 
-    let mut name = node.name.clone().map(|x| display_text(&x));
-    let mut color: Option<String> = None;
-    let mut label: Option<String> = None;
+    let mut options = String::new();
 
     // internal node's name will be treated as labels and place a dot there
     if !node.is_leaf() && name.is_some() {
@@ -118,29 +114,23 @@ fn to_forest_node_props(
         options += ", dot";
     }
 
-    if let Some(props) = node.properties.as_ref() {
-        if let Some(v) = props.get("color") {
-            color = Some(display_text(v));
+    for (key, value) in [
+        ("dot", props.dot),
+        ("bar", props.bar),
+        ("rec", props.rec),
+        ("tri", props.tri),
+    ] {
+        if let Some(v) = value {
+            let value_str = v
+                .map(|v| latex_escape(&format_display_text(v)))
+                .unwrap_or_default();
+            let _ = write!(options, ", {}={{{}}}", key, value_str);
         }
-        if let Some(v) = props.get("label") {
-            label = Some(display_text(v));
-        }
-        for key in ["dot", "bar", "rec", "tri"] {
-            if let Some(v) = props.get(key) {
-                let _ = write!(options, ", {}={{{}}}", key, display_text(v));
-            }
-        }
-        let mut comment = String::new();
-        for key in ["comment", "T", "S", "rank", "member"] {
-            if let Some(v) = props.get(key) {
-                if !comment.is_empty() {
-                    comment += " ";
-                }
-                comment += &display_text(v);
-            }
-        }
-        if !comment.is_empty() && node.is_leaf() {
-            let _ = write!(options, ", comment={{{}}}", comment);
+    }
+
+    if let Some(comment) = props.comment {
+        if node.is_leaf() {
+            let _ = write!(options, ", comment={{{}}}", latex_escape(&comment));
         }
     }
 
