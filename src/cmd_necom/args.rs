@@ -155,7 +155,7 @@ pub fn lca_arg() -> Arg {
         .short('l')
         .num_args(1)
         .action(ArgAction::Append)
-        .help("Lowest common ancestor of two nodes")
+        .help("Lowest common ancestor of two or more nodes")
 }
 
 // ============================================================================

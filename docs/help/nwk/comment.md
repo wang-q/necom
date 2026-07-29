@@ -8,7 +8,7 @@ Notes:
 
 * Comments are stored in an NHX-like format (`:key=value`).
 * For named nodes, use `--node`.
-* For unnamed internal nodes, use `--lca` with two comma-separated names, e.g. `--lca A,B`.
+* For unnamed internal nodes, use `--lca` with two or more comma-separated names, e.g. `--lca A,B` or `--lca A,B,C`.
 * Use `--string` / `-s` to add a free-form string stored under the `string` property.
 * Visualization options:
     * `--color`, `--label`, and `--comment-text` (`--comment`) each take one argument.

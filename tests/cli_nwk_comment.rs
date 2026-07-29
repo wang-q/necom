@@ -93,6 +93,27 @@ fn command_nwk_comment_no_dot_leaves_node_unchanged() {
 }
 
 #[test]
+fn command_nwk_comment_lca_three_names_targets_common_ancestor() {
+    let mut file = Builder::new().suffix(".nwk").tempfile().unwrap();
+    writeln!(file, "((A,B),(C,D));").unwrap();
+
+    let (stdout, _) = NecomCmd::new()
+        .args(&[
+            "nwk",
+            "comment",
+            file.path().to_str().unwrap(),
+            "--lca",
+            "A,B,C",
+            "--dot",
+            "red",
+        ])
+        .run();
+
+    // The LCA of A, B, and C is the root, so the root comment carries the dot.
+    assert!(stdout.contains("[&&NHX:dot=red]"));
+}
+
+#[test]
 fn command_nwk_comment_short_flags_and_aliases() {
     let mut file = Builder::new().suffix(".nwk").tempfile().unwrap();
     writeln!(file, "(A,B);").unwrap();

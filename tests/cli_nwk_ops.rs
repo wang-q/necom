@@ -109,7 +109,7 @@ fn command_rename_missing_node_warns() {
 
 #[test]
 fn command_rename_missing_lca_warns() {
-    // Missing --lca name pair: warn and continue without renaming.
+    // Missing --lca names: warn and continue without renaming.
     let (stdout, stderr) = NecomCmd::new()
         .args(&[
             "nwk",
@@ -124,8 +124,8 @@ fn command_rename_missing_lca_warns() {
         .run();
 
     assert!(
-        stderr.contains("lca name not found in tree: MissingA / MissingB"),
-        "expected warning for missing lca pair, got stderr: {}",
+        stderr.contains("one or more lca names not found in tree: MissingA,MissingB"),
+        "expected warning for missing lca names, got stderr: {}",
         stderr
     );
     assert_eq!(stdout, "((A,B),C);\n");
