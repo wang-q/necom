@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+## 0.4.3 - 2026-07-29
+
 ### Changed
 
 *   Unified tree visualization: removed `nwk to-forest`; `nwk to-svg` now
