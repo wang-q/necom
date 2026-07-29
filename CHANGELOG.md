@@ -2,6 +2,16 @@
 
 ## Unreleased - ReleaseDate
 
+### Changed
+
+*   Unified tree visualization: removed `nwk to-forest`; `nwk to-svg` now
+    matches the LaTeX Forest template and supports the same NHX visual
+    annotations (`color`, `dot`, `bar`, `tri`, `rec`, `label`, `comment`).
+
+### Added
+
+*   `nwk lca` accepts two or more comma-separated taxon names.
+
 ## 0.4.2 - 2026-07-28
 
 ### Changed
