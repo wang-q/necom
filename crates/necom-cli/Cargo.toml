@@ -1,0 +1,34 @@
+[package]
+name = "necom-cli"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Command-line toolkit for clustering, distance-matrix processing, and phylogenetic-tree manipulation"
+documentation = "https://github.com/wang-q/necom"
+repository = "https://github.com/wang-q/necom"
+homepage = "https://github.com/wang-q/necom"
+categories = ["command-line-utilities", "science"]
+publish = true
+
+[[bin]]
+name = "necom-cli"
+path = "src/necom.rs"
+
+[dependencies]
+necom = { path = "../necom" }
+
+anyhow.workspace = true
+rayon.workspace = true
+log.workspace = true
+regex.workspace = true
+
+clap.workspace = true
+env_logger.workspace = true
+cmd_lib.workspace = true
+tempfile.workspace = true
+
+[dev-dependencies]
+assert_cmd.workspace = true
+rand.workspace = true
