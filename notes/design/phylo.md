@@ -24,7 +24,7 @@
 ### 1.1 模块位置
 
 ```text
-src/libs/phylo/
+crates/necom/src/libs/phylo/
 ├── mod.rs              # 模块导出
 ├── node.rs             # 核心数据结构 (Node)
 ├── tree/               # Tree 结构体及子模块
@@ -49,7 +49,7 @@ src/libs/phylo/
 采用**Arena (Vector-backed)**模式：所有节点存储在 `Vec<Node>` 中，使用 `usize` 索引代替指针。
 
 ```rust
-// src/libs/phylo/node.rs
+// crates/necom/src/libs/phylo/node.rs
 pub type NodeId = usize;
 
 pub struct Node {
@@ -64,7 +64,7 @@ pub struct Node {
 ```
 
 ```rust
-// src/libs/phylo/tree/mod.rs
+// crates/necom/src/libs/phylo/tree/mod.rs
 pub struct Tree {
     pub(super) nodes: Vec<Node>,   // Arena 存储
     pub(super) root: Option<NodeId>, // 根节点 ID

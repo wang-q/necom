@@ -6,6 +6,10 @@
 
 *   Replaced the nightly-only `portable_simd` implementation in `libs::linalg`
     with the `wide` crate, so `necom` builds on stable Rust 1.89+.
+*   Split the project into a Cargo workspace:
+    `crates/necom` (publish=true, core algorithms only) and
+    `crates/necom-cli` (publish=true, command-line toolkit).
+    `libs/pl/` moved to necom-cli (depends on `cmd_lib` and `tempfile`).
 
 ## 0.4.1 - 2026-07-21
 

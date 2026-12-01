@@ -49,7 +49,11 @@ Current release: 0.4.1
 `necom` requires Rust 1.89 or newer (stable), auto-installed by `cargo` on first use:
 
 ```bash
-cargo install --path . --force
+# From crates.io:
+cargo install necom-cli
+
+# Or from this repo:
+cargo install --path crates/necom-cli --force
 ```
 
 ## Quick start

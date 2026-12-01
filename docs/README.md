@@ -29,19 +29,23 @@ between clusters, matrix entries, and tree nodes.
 
 ## Install
 
-Current release: 0.4.0
+Current release: 0.4.1
 
 `necom` builds on stable Rust 1.89 or newer. Install a recent stable toolchain once, then use plain `cargo`:
 
 ```bash
+# From crates.io:
+cargo install necom-cli
+
+# Or from this repo:
 rustup toolchain install stable
-cargo install --path . --force
+cargo install --path crates/necom-cli --force
 ```
 
 ## Test
 
 ```bash
-cargo test
+cargo test --workspace
 ```
 
 ## Quick start

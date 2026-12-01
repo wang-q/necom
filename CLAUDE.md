@@ -87,20 +87,22 @@
 
 ### 分层原则
 
-**复杂逻辑放 `libs/`，`cmd_necom/` 保持薄壳。**
+**复杂逻辑放 `crates/necom/src/libs/`，`crates/necom-cli/src/cmd_necom/` 保持薄壳。**
 
-- `src/libs/` 是复杂逻辑、算法、格式 I/O、共享工具的归宿。
-- `src/cmd_necom/` 仅负责：CLI 参数解析、参数转换、调用 `libs`、输出格式化。
+- `crates/necom/src/libs/` 是复杂逻辑、算法、格式 I/O、共享工具的归宿。
+- `crates/necom-cli/src/cmd_necom/` 仅负责：CLI 参数解析、参数转换、调用 `necom::libs::*`、输出格式化。
 - 单命令专用的复杂逻辑也放 `libs/`，即使当前只有一个消费者。
 - 命令文件中内联的算法/业务逻辑应回迁 `libs/`。
-- CLI 参数构建器（`clap::Arg` 定义）出现两次即应提取到 `src/cmd_necom/args.rs`，以保证跨子命令的选项名称、短标志、帮助文本、默认值一致。
+- CLI 参数构建器（`clap::Arg` 定义）出现两次即应提取到 `crates/necom-cli/src/cmd_necom/args.rs`，以保证跨子命令的选项名称、短标志、帮助文本、默认值一致。
 
 判断标准：涉及算法、数据结构、复杂流程控制的代码属 `libs/`；只是 `clap` 参数 → 调用 → 打印的代码属 `cmd_necom/`。
 
 反例：在 `cmd_necom/foo.rs` 里实现距离计算函数 → 应迁到 `libs/`。
-正例：`cmd_necom/foo.rs` 只做 `let args = parse(matches); let result = libs::foo::run(args); println!("{result}")`。
+正例：`cmd_necom/foo.rs` 只做 `let args = parse(matches); let result = necom::libs::foo::run(args); println!("{result}")`。
 
 > 注："三次相似代码"原则（同一模式出现三次后再抽象）针对的是重复代码的抽象提取，与本节的代码分层无关。
+
+> 注：`libs/pl/` 已搬到 `crates/necom-cli/src/pl/`（依赖 `cmd_lib` 和 `tempfile`，属于 CLI workflow 辅助代码，不属于核心算法库）。
 
 ## 项目概览
 
@@ -137,38 +139,43 @@ cargo test
 
 ## 架构
 
-### 源代码组织
+### 源代码组织 (Workspace)
 
-- **`src/necom.rs`** - 主程序入口，负责命令行解析和分发。
-    - 使用 `clap` 进行参数解析。
-    - 在 `main` 函数中注册所有子命令模块。
-- **`src/lib.rs`** - 库入口，导出模块。
-- **`src/cmd_necom/`** - 命令实现模块。当前仅保留：
+项目是一个 Cargo workspace，根目录 `Cargo.toml` 包含：
+
+- **`crates/necom/`** - 核心算法库 (publish = true)。
+  - **`src/lib.rs`** - 库入口，导出 `pub mod libs;`。下游 `use necom::libs::xxx`。
+  - **`src/libs/`** - 共享工具库和核心逻辑。当前仅保留：
+    - **`clust/`** - 聚类算法实现。
+      - **`hier.rs`**: 层次聚类 (NN-chain 算法)。
+      - **`dbscan.rs`, `mcl.rs`, `k_medoids.rs`**: 其他聚类算法。
+      - **`nj.rs`, `upgma.rs`**: 建树算法 (Neighbor-Joining, UPGMA)。
+      - **`cut/`**: 树切分算法。
+      - **`eval/`**: 聚类评估指标。
+    - **`phylo/`** - 系统发育分析核心库。
+      - **`node.rs`/`parser.rs`/`error.rs`/`taxonomy.rs`**: 树节点定义、Newick 解析、错误类型。
+      - **`cmp.rs`**: 树拓扑比较 (`TreeComparison` trait，Robinson-Foulds 等)。
+      - **`tree/`**: 树算法与操作。
+        - `ops.rs`/`algo.rs`: 节点操作 (add/remove/reroot/prune 等) 与算法。
+        - `traversal.rs`/`query.rs`: 遍历 (pre/post/level-order) 与查询 (LCA/路径/距离/单系性)。
+        - `stat.rs`/`balance.rs`/`distance.rs`/`support.rs`: 统计、平衡性指标、距离、支持值。
+        - `io/`: 格式 I/O — Newick/DOT/SVG/Forest。
+    - **`pairmat/`** - 配对距离矩阵。
+    - **`linalg.rs`** - 线性代数/距离计算辅助。
+    - **`par.rs`** - 并行计算辅助。
+    - **`io.rs`** - I/O 辅助函数。
+- **`crates/necom-cli/`** - 命令行工具 (publish = true)。
+  - **`src/necom.rs`** - bin entry，负责命令行解析和分发。
+  - **`src/cmd_necom/`** - 命令实现模块。当前仅保留：
     - `clust` (Clustering)
     - `cut` (Tree cutting)
+    - `eval` (Evaluation)
     - `mat` (Matrix)
     - `nwk` (Phylogeny/Newick)
     - `pl` (Pipelines，仅 `condense` 子命令)
-- **`src/libs/`** - 共享工具库和核心逻辑。当前仅保留：
-  - **`clust/`** - 聚类算法实现。
-    - **`hier.rs`**: 层次聚类 (NN-chain 算法)。
-    - **`dbscan.rs`, `mcl.rs`, `k_medoids.rs`**: 其他聚类算法。
-    - **`nj.rs`, `upgma.rs`**: 建树算法 (Neighbor-Joining, UPGMA)。
-    - **`cut/`**: 树切分算法。
-    - **`eval/`**: 聚类评估指标。
-  - **`phylo/`** - 系统发育分析核心库。
-    - **`node.rs`/`parser.rs`/`error.rs`**: 树节点定义、Newick 解析、错误类型（位于 `phylo/` 根级）。
-    - **`cmp.rs`**: 树拓扑比较 (`TreeComparison` trait，Robinson-Foulds 等)。
-    - **`tree/`**: 树算法与操作。
-      - `ops.rs`/`algo.rs`: 节点操作 (add/remove/reroot/prune 等) 与算法。
-      - `traversal.rs`/`query.rs`: 遍历 (pre/post/level-order) 与查询 (LCA/路径/距离/单系性)。
-      - `stat.rs`/`balance.rs`/`distance.rs`/`support.rs`: 统计、平衡性指标、距离、支持值。
-      - `io/`: 格式 I/O — Newick/DOT/SVG/Forest。
-  - **`pairmat/`** - 配对距离矩阵。
-  - **`linalg.rs`** - 线性代数/距离计算辅助。
-  - **`par.rs`** - 并行计算辅助。
-  - **`io.rs`** - I/O 辅助函数。
-  - **`pl/`** - `pl condense` 的共享流程上下文。
+  - **`src/pl/`** - `pl condense` 的共享流程上下文（从 `libs/pl/` 迁出，因依赖 CLI 专属依赖）。
+  - **`src/assets/`** - `to_tex` 的 LaTeX template。
+  - **`tests/`** - 集成测试 + 测试数据。
 
 ## 关键设计文档
 
@@ -177,12 +184,12 @@ cargo test
 
 ## 命令结构 (Command Structure)
 
-每个命令在 `src/cmd_necom/` 下作为一个独立的模块实现，通常包含两个公开函数：
+每个命令在 `crates/necom-cli/src/cmd_necom/` 下作为一个独立的模块实现，通常包含两个公开函数：
 
 1.  **`make_subcommand`**: 定义命令行接口。
     -   返回 `clap::Command`。
     -   使用 `.about(...)` 设置简短描述 (第三人称单数)。
-    - 推荐使用 `.after_help(include_str!("../../docs/help/<category>/<cmd>.md"))` 引入详细文档。
+    - 推荐使用 `.after_help(include_str!("../../../../../docs/help/<category>/<cmd>.md"))` 引入详细文档。
 2.  **`execute`**: 命令执行逻辑。
     -   接收 `&clap::ArgMatches`。
     -   返回 `anyhow::Result<()>`。
@@ -203,11 +210,11 @@ cargo test
 
 ### 添加新命令
 
-1.  在 `src/cmd_necom/` 下相应的类别目录中创建新文件 (或新建目录)。
-2.  在 `src/cmd_necom/mod.rs` (或子目录的 `mod.rs`) 中声明该模块。
-3.  在 `src/necom.rs` 中注册该子命令。
+1.  在 `crates/necom-cli/src/cmd_necom/` 下相应的类别目录中创建新文件 (或新建目录)。
+2.  在 `crates/necom-cli/src/cmd_necom/mod.rs` (或子目录的 `mod.rs`) 中声明该模块。
+3.  在 `crates/necom-cli/src/necom.rs` 中注册该子命令。
 4.  实现 `make_subcommand` 和 `execute`。
-5.  添加测试文件 `tests/cli_<command>.rs`。
+5.  添加测试文件 `crates/necom-cli/tests/cli_<command>.rs`。
 
 ### 测试约定
 

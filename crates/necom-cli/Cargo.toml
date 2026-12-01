@@ -13,7 +13,7 @@ categories = ["command-line-utilities", "science"]
 publish = true
 
 [[bin]]
-name = "necom-cli"
+name = "necom"
 path = "src/necom.rs"
 
 [dependencies]

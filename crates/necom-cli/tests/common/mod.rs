@@ -8,7 +8,7 @@ pub struct NecomCmd {
 
 impl NecomCmd {
     pub fn new() -> Self {
-        let mut cmd = Command::cargo_bin("necom-cli").unwrap();
+        let mut cmd = Command::cargo_bin("necom").unwrap();
         cmd.env("RUST_BACKTRACE", "1");
         Self { cmd, stdin: None }
     }
