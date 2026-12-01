@@ -11,13 +11,13 @@
 > `match`/`ed`/`duration`（来自 `newick_utils` 映射，见 §3）；`colless_yule`/`colless_pda`/
 > `sackin_yule`/`sackin_pda` 标准化统计指标；`inorder` 遍历（仅适用二叉树，`necom`
 > 支持多叉树故未实现）；`generate_random_tree`（Yule/Coalescent 模型随机树生成，不计划实现，详见
-> [nwk-planned.md](nwk-planned.md)）。终端可读树形展示可直接使用 `necom nwk indent`。
+> [nwk-frozen.md](nwk-frozen.md)）。终端可读树形展示可直接使用 `necom nwk indent`。
 
 > **关联文档**：
 
 > - [eval-planned.md](eval-planned.md)（`necom eval` 命令的未来工作计划，其中 `eval tree`
   子命令复用本文档描述的 `cmp.rs`/`stat.rs`/`is_monophyletic`）。
-> - [nwk-planned.md](nwk-planned.md)（`necom nwk` 已决策不实现的功能清单）。
+> - [nwk-frozen.md](nwk-frozen.md)（`necom nwk` 已决策不实现的功能清单）。
 
 ## 1. 架构设计
 
@@ -246,7 +246,7 @@ graph LR
     - **状态**: 未实现
 - **`nw_gen`** $\to$ **`necom nwk gen`**
     - **功能**: 生成随机树
-    - **状态**: 不计划实现（即 `generate_random_tree`，见 [nwk-planned.md](nwk-planned.md)）
+    - **状态**: 不计划实现（即 `generate_random_tree`，见 [nwk-frozen.md](nwk-frozen.md)）
 - **`nw_duration`** $\to$ **`necom nwk duration`**
     - **功能**: (通常指时间树相关)
     - **状态**: 未实现
