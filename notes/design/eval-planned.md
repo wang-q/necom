@@ -61,7 +61,7 @@ necom eval <subcommand>
 详细指标定义见 [§4](eval-planned.md#4-eval-tree-%E8%AF%A6%E7%BB%86%E8%AE%BE%E8%AE%A1)。
 
 **与 `eval partition --tree` 的边界**：`eval partition` 子命令已提供 `--tree` 选项
-（[args.rs](../../crates/necom-cli/crates/necom-cli/src/cmd_necom/args.rs)），通过 `TreeDistance` 包装树距离做内部 Silhouette 评估。
+（[args.rs](../../crates/necom-cli/src/cmd_necom/args.rs)），通过 `TreeDistance` 包装树距离做内部 Silhouette 评估。
 `eval tree` 与之差异在于：(1) 单棵树作为**主输入**（位置参数），而非距离来源选项；(2) 对 clade
 分组与任意 partition **分流优化**（前者 O(N)、后者 O(N²)）；(3) 引入 Cophenetic 拟合度、性状纯度、
 参考树对比等多维度评估，这些在 partition 评估中不存在。两者关系互补：partition 评估以分组为中心、
@@ -125,7 +125,7 @@ necom eval <subcommand>
 > 评估比较一棵目标树与一棵权威参考树。`--ref` 在 tree 语境下是新增参数，不与 partition 评估冲突。
 
 > **`--part` vs `--tree` 角色**：`eval tree` 的 `--part`（待评估的分组）与 `eval partition`
-> 的 `--tree`（patristic 距离来源，[args.rs](../../crates/necom-cli/crates/necom-cli/src/cmd_necom/args.rs)）角色相反。
+> 的 `--tree`（patristic 距离来源，[args.rs](../../crates/necom-cli/src/cmd_necom/args.rs)）角色相反。
 > 两者命名差异反映语义差异：partition 评估以分组为主、树为辅；tree 评估以树为主、分组为辅。
 > 用户不应混淆。
 
@@ -247,8 +247,8 @@ clade 走 O(N) 路径，非 clade 走 O(N²) 路径。对大树提供 `--samples
     - 复用 `Tree::is_clade`（[query.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/query.rs)，要求 ≥2
       节点）或 `Tree::is_monophyletic`（[query.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/query.rs)，
       单节点也视为单系）。`is_clade` 是 `is_monophyletic` 的严格包装。
-      CLI 层（[nwk/label.rs](../../crates/necom-cli/crates/necom-cli/src/cmd_necom/nwk/label.rs)、
-      [nwk/subtree.rs](../../crates/necom-cli/crates/necom-cli/src/cmd_necom/nwk/subtree.rs)）当前统一使用 `Tree::is_clade`，
+      CLI 层（[nwk/label.rs](../../crates/necom-cli/src/cmd_necom/nwk/label.rs)、
+      [nwk/subtree.rs](../../crates/necom-cli/src/cmd_necom/nwk/subtree.rs)）当前统一使用 `Tree::is_clade`，
       未直接调用 `is_monophyletic`。
     - 若基因树聚类但物种树分散 -> 可能暗示 HGT 或 LBA（长枝吸引）。
 
@@ -372,13 +372,13 @@ necom eval tree tree.nwk --dist matrix.phy --metrics cophenet > fit.tsv
     - RF 距离：核心逻辑在 [cmp.rs](../../crates/necom/crates/necom/src/libs/phylo/cmp.rs)（`TreeComparison` trait
       提供 `robinson_foulds`/`weighted_robinson_foulds`/`kuhner_felsenstein`），优化入口
       `compute_tree_metrics` 在 [cmp.rs](../../crates/necom/crates/necom/src/libs/phylo/cmp.rs)。
-    - CLI 入口为 [eval/compare.rs](../../crates/necom-cli/crates/necom-cli/src/cmd_necom/eval/compare.rs)，由 `nwk/compare.rs`
+    - CLI 入口为 [eval/compare.rs](../../crates/necom-cli/src/cmd_necom/eval/compare.rs)，由 `nwk/compare.rs`
       迁移而来。
 - **单系性检查**：
     - 复用 `Tree::is_clade`（[query.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/query.rs)，要求 ≥2
       节点）或 `Tree::is_monophyletic`（[query.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/query.rs)，
-      单节点也视为单系）。CLI 层（[nwk/label.rs](../../crates/necom-cli/crates/necom-cli/src/cmd_necom/nwk/label.rs) 和
-      [nwk/subtree.rs](../../crates/necom-cli/crates/necom-cli/src/cmd_necom/nwk/subtree.rs)）当前统一使用 `Tree::is_clade`。
+      单节点也视为单系）。CLI 层（[nwk/label.rs](../../crates/necom-cli/src/cmd_necom/nwk/label.rs) 和
+      [nwk/subtree.rs](../../crates/necom-cli/src/cmd_necom/nwk/subtree.rs)）当前统一使用 `Tree::is_clade`。
 - **Silhouette 复用**：直接复用 `libs/eval/distance.rs::silhouette_score` +
   `TreeDistance`（[distance.rs](../../crates/necom/crates/necom/src/libs/eval/distance.rs)），无需重写。
   `TreeDistance::new(tree)` 包装 `Tree::node_distance` 并实现 `DistanceMatrix` trait。现有实现已遵循

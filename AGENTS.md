@@ -123,18 +123,18 @@
 ### 构建
 
 ```bash
-# 开发构建
-cargo build
+# 开发构建整个 workspace
+cargo build --workspace
 
 # 发布构建 (高性能)
-cargo build --release
+cargo build --workspace --release
 ```
 
 ### 测试
 
 ```bash
-# 运行所有测试
-cargo test
+# 运行 workspace 所有测试
+cargo test --workspace
 ```
 
 ## 架构
@@ -224,14 +224,14 @@ cargo test
 - 测试函数**不需要**返回 `anyhow::Result<()>`，也不需要以 `Ok(())` 结尾。直接在函数体中执行断言即可。
 - 必须使用 `assert_cmd` 来定位二进制文件，以兼容自定义构建目录。
 - **稳定性原则 (Zero Panic)**: 任何用户输入（包括畸形数据、二进制文件）都不应导致程序 Panic。必须捕获所有错误并返回友好的错误信息。
-- **基准测试**: 性能敏感的变更必须伴随 `benches/` 下的基准测试结果（使用 `criterion`）。
+- **基准测试**: 性能敏感的变更必须伴随 `crates/necom/benches/` 下的基准测试结果（使用 `criterion`）。
 
 ## 帮助文本规范 (Help Text Style Guide)
 
 ### Rust 实现规范 (Implementation)
 
 * **`about`**: 使用第三人称单数动词，简要描述操作。
-* **`after_help`**: 使用 `include_str!("../../docs/help/<category>/<cmd>.md")` 引入外部文档。
+* **`after_help`**: 使用 `include_str!("../../../../../docs/help/<category>/<cmd>.md")` 引入外部文档。
 * **Arguments**:
     * **Input**: 命名为 `infile` (单文件) 或 `infiles` (多文件)。
     * **Output**: 命名为 `outfile` (`-o`, `--outfile`)。
