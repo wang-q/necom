@@ -46,8 +46,7 @@ toolkit's focus on connections between clusters, matrix entries, and tree nodes.
 
 Current release: 0.4.1
 
-`necom` requires the Rust nightly toolchain (pinned by `rust-toolchain.toml` for `portable_simd`),
-auto-installed by `cargo` on first use:
+`necom` requires Rust 1.89 or newer (stable), auto-installed by `cargo` on first use:
 
 ```bash
 cargo install --path . --force

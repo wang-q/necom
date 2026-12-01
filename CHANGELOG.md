@@ -2,6 +2,11 @@
 
 ## Unreleased - ReleaseDate
 
+### Changed
+
+*   Replaced the nightly-only `portable_simd` implementation in `libs::linalg`
+    with the `wide` crate, so `necom` builds on stable Rust 1.89+.
+
 ## 0.4.1 - 2026-07-21
 
 ### Added
