@@ -140,6 +140,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 - 测试会写临时文件；CI 用 `--test-threads=1`，本地遇到偶发失败先按单线程复跑确认是否为并发干扰。
 - CI（`.github/workflows/build.yml`）覆盖：三平台（Linux/macOS/Windows）`cargo test --locked -- --test-threads=1`、`cargo fmt --all --check` + `clippy -D warnings`、以及 `1.89` 上的 MSRV 检查。`publish.yml` 在 `v*` tag 上先跑测试再打包三平台二进制。
 - `Cargo.lock` **提交进仓库**（workspace 产出二进制）；本地与 CI 都加 `--locked`，改依赖后必须同步提交 lock，否则 CI 直接失败。
+- CI 的 `setup-rust-toolchain@v2` 默认把 `build.warnings` 设为 `deny`：**任何警告（含 Cargo 自身的清单 lint）都会让 job 失败**，且不失效缓存，所以报错会在几十秒内出现。清单字段重复（如 `homepage` 与 `repository`/`documentation` 同值）属于 `redundant_homepage` lint，本地老版本 cargo 不报、CI 报，改完记得用 `CARGO_BUILD_WARNINGS=deny` 本地复验。
 - 文档：`bash scripts/build-docs.sh` 先把 `README.md` 同步成 `docs/README.md`，再 `mdbook build`；本地预览用 `mdbook serve`。
 - 发版：`release.toml` 由 `cargo-release` 使用；打 tag 触发 `publish.yml` 产出三平台二进制。完整步骤见 `notes/RELEASING.md`。
 
