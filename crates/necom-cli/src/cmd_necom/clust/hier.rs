@@ -11,7 +11,7 @@ pub fn make_subcommand() -> Command {
     Command::new("hier")
         .about("Clusters entries via hierarchical clustering")
         .visible_alias("hclust")
-        .after_help(include_str!("../../../../../docs/help/clust/hier.md"))
+        .after_help(include_str!("../../../help/clust/hier.md"))
         .arg(crate::cmd_necom::args::infile_arg_required_with_help(
             "Input PHYLIP distance matrix file. [stdin] for standard input",
         ))

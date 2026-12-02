@@ -10,7 +10,7 @@ use std::io::Read;
 pub fn make_subcommand() -> Command {
     Command::new("to-tex")
         .about("Converts Newick trees to a full LaTeX document")
-        .after_help(include_str!("../../../../../docs/help/nwk/to-tex.md"))
+        .after_help(include_str!("../../../help/nwk/to-tex.md"))
         .arg(crate::cmd_necom::args::infile_arg_required())
         .arg(crate::cmd_necom::args::bl_arg())
         .arg(

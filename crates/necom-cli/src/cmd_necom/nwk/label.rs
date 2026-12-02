@@ -8,7 +8,7 @@ use std::io::Write;
 pub fn make_subcommand() -> Command {
     Command::new("label")
         .about("Extracts labels from a Newick file")
-        .after_help(include_str!("../../../../../docs/help/nwk/label.md"))
+        .after_help(include_str!("../../../help/nwk/label.md"))
         .arg(crate::cmd_necom::args::infile_arg_required())
         .arg(crate::cmd_necom::args::internal_arg())
         .arg(crate::cmd_necom::args::leaf_arg())

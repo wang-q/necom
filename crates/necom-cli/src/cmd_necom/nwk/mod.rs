@@ -21,7 +21,7 @@ pub mod topo;
 pub fn make_subcommand() -> Command {
     Command::new("nwk")
         .about("Manipulates, analyzes, and visualizes Newick trees")
-        .after_help(include_str!("../../../../../docs/help/nwk.md"))
+        .after_help(include_str!("../../../help/nwk.md"))
         .subcommand_required(true)
         .arg_required_else_help(true)
         .subcommand(comment::make_subcommand())

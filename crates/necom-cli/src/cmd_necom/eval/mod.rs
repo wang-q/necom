@@ -8,7 +8,7 @@ pub mod replicate;
 pub fn make_subcommand() -> Command {
     Command::new("eval")
         .about("Evaluates clustering partitions and phylogenetic trees")
-        .after_help(include_str!("../../../../../docs/help/eval.md"))
+        .after_help(include_str!("../../../help/eval.md"))
         .subcommand_required(true)
         .arg_required_else_help(true)
         .subcommand(compare::make_subcommand())

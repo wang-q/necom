@@ -43,7 +43,7 @@ fn ensure_all_leaves_named(tree: &Tree, label: &str) -> anyhow::Result<()> {
 pub fn make_subcommand() -> Command {
     Command::new("replicate")
         .about("Assigns support values to internal nodes from replicate trees")
-        .after_help(include_str!("../../../../../docs/help/eval/replicate.md"))
+        .after_help(include_str!("../../../help/eval/replicate.md"))
         .arg(crate::cmd_necom::args::target_tree_arg("Target tree file"))
         .arg(
             Arg::new("replicates")

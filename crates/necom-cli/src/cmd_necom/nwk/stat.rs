@@ -7,7 +7,7 @@ use std::io::Write;
 pub fn make_subcommand() -> Command {
     Command::new("stat")
         .about("Prints statistics about trees")
-        .after_help(include_str!("../../../../../docs/help/nwk/stat.md"))
+        .after_help(include_str!("../../../help/nwk/stat.md"))
         .arg(crate::cmd_necom::args::infile_arg_required())
         .arg(crate::cmd_necom::args::outfile_arg())
         .arg(

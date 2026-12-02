@@ -7,7 +7,7 @@ use std::io::Write;
 pub fn make_subcommand() -> Command {
     Command::new("subtree")
         .about("Extracts a subtree")
-        .after_help(include_str!("../../../../../docs/help/nwk/subtree.md"))
+        .after_help(include_str!("../../../help/nwk/subtree.md"))
         .arg(crate::cmd_necom::args::infile_arg_required())
         .arg(crate::cmd_necom::args::node_arg())
         .arg(crate::cmd_necom::args::name_list_arg())

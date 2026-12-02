@@ -7,7 +7,7 @@ use std::io::Write;
 pub fn make_subcommand() -> Command {
     Command::new("topo")
         .about("Manipulates tree topology and attributes")
-        .after_help(include_str!("../../../../../docs/help/nwk/topo.md"))
+        .after_help(include_str!("../../../help/nwk/topo.md"))
         .arg(crate::cmd_necom::args::infile_arg_required())
         .arg(crate::cmd_necom::args::bl_arg())
         .arg(

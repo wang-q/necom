@@ -9,7 +9,7 @@ use crate::cmd_necom::cut::{init_stats_writer, load_tree};
 pub fn make_subcommand() -> Command {
     let mut cmd = Command::new("scan-simple")
         .about("Scans static threshold cut parameters")
-        .after_help(include_str!("../../../../../docs/help/cut/scan-simple.md"))
+        .after_help(include_str!("../../../help/cut/scan-simple.md"))
         .arg(args::infile_arg_required_with_help("Input Newick file"))
         .arg(args::cut_scan_flag_arg(
             "k",

@@ -5,7 +5,7 @@ use std::io::Write;
 pub fn make_subcommand() -> Command {
     Command::new("format")
         .about("Converts between different PHYLIP matrix formats")
-        .after_help(include_str!("../../../../../docs/help/mat/format.md"))
+        .after_help(include_str!("../../../help/mat/format.md"))
         .arg(crate::cmd_necom::args::infile_arg_required_with_help(
             "Input PHYLIP matrix file",
         ))

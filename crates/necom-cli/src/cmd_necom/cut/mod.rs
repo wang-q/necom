@@ -14,7 +14,7 @@ pub mod simple;
 pub fn make_subcommand() -> Command {
     Command::new("cut")
         .about("Cuts a tree into flat partitions")
-        .after_help(include_str!("../../../../../docs/help/cut.md"))
+        .after_help(include_str!("../../../help/cut.md"))
         .subcommand_required(true)
         .arg_required_else_help(true)
         .subcommand(simple::make_subcommand())

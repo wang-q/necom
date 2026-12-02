@@ -9,7 +9,7 @@ use crate::cmd_necom::cut::{init_stats_writer, load_tree};
 pub fn make_subcommand() -> Command {
     Command::new("scan-dynamic")
         .about("Scans dynamic tree cut min cluster sizes")
-        .after_help(include_str!("../../../../../docs/help/cut/scan-dynamic.md"))
+        .after_help(include_str!("../../../help/cut/scan-dynamic.md"))
         .arg(args::infile_arg_required_with_help("Input Newick file"))
         .arg(args::range_arg().required(true))
         .arg(args::deep_split_arg())

@@ -8,7 +8,7 @@ use std::io::Write;
 pub fn make_subcommand() -> Command {
     Command::new("reroot")
         .about("Reroots a tree at a specified node or the longest branch")
-        .after_help(include_str!("../../../../../docs/help/nwk/reroot.md"))
+        .after_help(include_str!("../../../help/nwk/reroot.md"))
         .arg(crate::cmd_necom::args::infile_arg_required())
         .arg(crate::cmd_necom::args::node_arg())
         .arg(crate::cmd_necom::args::outfile_arg())

@@ -6,7 +6,7 @@ use std::io::Write;
 pub fn make_subcommand() -> Command {
     Command::new("cc")
         .about("Clusters entries via connected components")
-        .after_help(include_str!("../../../../../docs/help/clust/cc.md"))
+        .after_help(include_str!("../../../help/clust/cc.md"))
         .arg(crate::cmd_necom::args::infile_arg_required_with_help(
             "Input file containing pairwise relations (weights ignored) in .tsv format. [stdin] for standard input",
         ))

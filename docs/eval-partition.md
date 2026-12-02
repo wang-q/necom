@@ -2,7 +2,7 @@
 
 This document describes the design philosophy, metrics, and selection guidance
 for `necom eval partition`. For command-line options and usage examples, see
-[`docs/help/eval/partition.md`](help/eval/partition.md).
+[`help/eval/partition.md`](help/eval/partition.md).
 
 ## Design Philosophy
 
@@ -296,6 +296,6 @@ geometry/statistics of the data).
 
 - [`necom clust`](clust.md) for command overview, supported algorithms, and
   partition/matrix/coordinate format conventions.
-- [`docs/help/eval/partition.md`](help/eval/partition.md) for the command-line help text, including
+- [`help/eval/partition.md`](help/eval/partition.md) for the command-line help text, including
   available options and usage examples.
 

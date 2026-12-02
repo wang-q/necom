@@ -7,7 +7,7 @@ use std::io::Write;
 pub fn make_subcommand() -> Command {
     Command::new("upgma")
         .about("Constructs a phylogenetic tree using UPGMA")
-        .after_help(include_str!("../../../../../docs/help/clust/upgma.md"))
+        .after_help(include_str!("../../../help/clust/upgma.md"))
         .arg(crate::cmd_necom::args::infile_arg_required_with_help(
             "Input PHYLIP distance matrix file. [stdin] for standard input",
         ))

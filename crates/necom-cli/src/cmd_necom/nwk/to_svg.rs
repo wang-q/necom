@@ -7,7 +7,7 @@ use std::io::Write;
 pub fn make_subcommand() -> Command {
     Command::new("to-svg")
         .about("Converts Newick trees to SVG format")
-        .after_help(include_str!("../../../../../docs/help/nwk/to-svg.md"))
+        .after_help(include_str!("../../../help/nwk/to-svg.md"))
         .arg(crate::cmd_necom::args::infile_arg_required())
         .arg(
             Arg::new("width")

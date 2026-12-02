@@ -252,9 +252,10 @@ graph LR
     - **状态**: 未实现
 
 ---
-## 4. API 参考（necom::phylo）
+## 4. API 参考（necom::libs::phylo）
 
-以下列出 `necom::phylo` 库提供的公开 API。
+以下列出 `necom::libs::phylo` 库提供的公开 API。本节是设计笔记，面向使用者的说明见
+`docs/library.md`；面向机器的完整签名见 `cargo doc -p necom`。
 
 ### 已实现
 
@@ -269,7 +270,7 @@ graph LR
 - **序列化**:
     - `to_newick()`: 紧凑格式输出 (Tree 方法)。
     - `to_newick_with_format()`: 支持缩进的格式化输出 (Tree 方法)。
-    - `to_newick_subtree()`: 序列化指定子树 (自由函数，通过 `io::to_newick_subtree()` 调用)。
+    - `to_newick_subtree()`: 序列化指定子树 (既是 Tree 方法，也通过 `io::to_newick_subtree()` 暴露)。
     - `to_dot()`: 输出 Graphviz DOT 格式 (Tree 方法)。
     - `to_svg()`: 输出 SVG 矢量图格式 (Tree 方法)。
     - `to_forest()`: 输出 LaTeX Forest 代码 (自由函数，通过 `io::to_forest()` 调用)。
@@ -279,7 +280,8 @@ graph LR
 - **查询**:
     - `get_leaves()`: 获取所有叶子节点。
     - `get_path_from_root()`: 获取根到节点的路径。
-    - `get_common_ancestor()` (LCA): 最近公共祖先。
+    - `get_common_ancestor()` (LCA): 两个节点的最近公共祖先。
+    - `get_lca()`: 多个节点的最近公共祖先（`&[NodeId]`），`nwk --lca` 的多名字支持使用它。
     - `get_distance()`: 计算节点间距离 (加权/拓扑)。
     - `node_distance()`: 计算节点间距离；分支长度之和绝对值超过 `1e-9` 时使用加权距离，
       否则回退到拓扑边数。
@@ -335,7 +337,7 @@ DOT（通用图形工具）。
 
 ### 5.1 SVG 输出
 
-SVG 输出的行为、默认样式与参数说明见用户文档 [`help/nwk/to-svg.md`](../../docs/help/nwk/to-svg.md)。
+SVG 输出的行为、默认样式与参数说明见用户文档 [`help/nwk/to-svg.md`](../../crates/necom-cli/help/nwk/to-svg.md)。
 
 ### 5.2 LaTeX Forest 输出
 

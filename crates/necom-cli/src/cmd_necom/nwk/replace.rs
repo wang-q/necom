@@ -7,7 +7,7 @@ use std::io::Write;
 pub fn make_subcommand() -> Command {
     Command::new("replace")
         .about("Replaces node names or comments in a Newick file")
-        .after_help(include_str!("../../../../../docs/help/nwk/replace.md"))
+        .after_help(include_str!("../../../help/nwk/replace.md"))
         .arg(crate::cmd_necom::args::infile_arg_required())
         .arg(crate::cmd_necom::args::replace_tsv_arg())
         .arg(crate::cmd_necom::args::internal_arg())

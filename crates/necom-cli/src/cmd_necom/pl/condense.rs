@@ -10,7 +10,7 @@ use std::io::{Read, Write};
 pub fn make_subcommand() -> Command {
     Command::new("condense")
         .about("Condenses subtrees based on taxonomy")
-        .after_help(include_str!("../../../../../docs/help/pl/condense.md"))
+        .after_help(include_str!("../../../help/pl/condense.md"))
         .arg(
             crate::cmd_necom::args::infile_arg_required_with_help(
                 "Input Newick filename. [stdin] for standard input",

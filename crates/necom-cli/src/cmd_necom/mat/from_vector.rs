@@ -9,7 +9,7 @@ use necom::libs::linalg;
 pub fn make_subcommand() -> Command {
     Command::new("from-vector")
         .about("Calculates similarity/distance between vectors")
-        .after_help(include_str!("../../../../../docs/help/mat/from-vector.md"))
+        .after_help(include_str!("../../../help/mat/from-vector.md"))
         .arg(crate::cmd_necom::args::pair_infiles_arg())
         .arg(crate::cmd_necom::args::mode_arg(
             "euclid",

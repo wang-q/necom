@@ -2,7 +2,7 @@
 
 > **实现状态注记**：本文档为 `necom eval` 命令的**未实现工作计划**。`eval partition`
 > 与 `eval compare` 已实现，用户文档见 [`docs/eval.md`](../../docs/eval.md) 与
-> [`docs/help/eval.md`](../../docs/help/eval.md)。本文档聚焦尚未实现的 `eval tree`（§3.2、§4）
+> [`docs/help/eval.md`](../../crates/necom-cli/help/eval.md)。本文档聚焦尚未实现的 `eval tree`（§3.2、§4）
 > 以及未来候选方向 `eval quartet`（§3.4）。`eval replicate`（§3.5）已实现，迁移自 `nwk support`。
 
 > **代码现状订正（2026-07）**：本文档已根据 `src/` 实际代码核对。关键订正：
@@ -39,7 +39,7 @@ necom eval <subcommand>
 ```
 
 > §3.1（`eval compare`）与 §3.3（`eval partition`）已实现，用户文档见
-> [docs/eval.md](../../docs/eval.md) 与 [docs/help/eval.md](../../docs/help/eval.md)，故本节略过，
+> [docs/eval.md](../../docs/eval.md) 与 [docs/help/eval.md](../../crates/necom-cli/help/eval.md)，故本节略过，
 > 仅保留尚未实现的子命令设计。
 
 ### 3.2 `necom eval tree`
@@ -88,7 +88,7 @@ necom eval <subcommand>
 **定位**：通过 replicate trees（bootstrap/jackknife 重采样结果）为目标树内部节点赋支持值。
 
 **状态**：**已实现**（2026-07 从 `nwk support` 迁移）。用户文档见 [`docs/eval.md`](../../docs/eval.md)
-与 [`docs/help/eval/replicate.md`](../../docs/help/eval/replicate.md)。
+与 [`docs/help/eval/replicate.md`](../../crates/necom-cli/help/eval/replicate.md)。
 
 **命名说明**：选择 `replicate` 而非 `bootstrap`，因命令不预设重采样来源（bootstrap 与 jackknife
 均适用）；未来 quartet-based 支持（§3.4）将作为独立子命令，两者同属"分支支持"类别但方法不同。

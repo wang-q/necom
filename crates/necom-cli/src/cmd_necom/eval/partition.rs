@@ -103,7 +103,7 @@ fn ensure_partitions_align(
 pub fn make_subcommand() -> Command {
     Command::new("partition")
         .about("Evaluates clustering quality")
-        .after_help(include_str!("../../../../../docs/help/eval/partition.md"))
+        .after_help(include_str!("../../../help/eval/partition.md"))
         .arg(
             Arg::new("p1")
                 .required(true)

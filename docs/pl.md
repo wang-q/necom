@@ -7,7 +7,7 @@ Currently, only one pipeline is implemented:
 
 - `condense`: Condense monophyletic subtrees based on a taxonomy TSV file.
 
-For command-line options and usage examples, see [`docs/help/pl/condense.md`](help/pl/condense.md).
+For command-line options and usage examples, see [`help/pl/condense.md`](help/pl/condense.md).
 
 ## Full Example with Test Data
 

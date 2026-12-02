@@ -8,7 +8,7 @@ use std::io::Write;
 pub fn make_subcommand() -> Command {
     Command::new("distance")
         .about("Calculates distances between nodes")
-        .after_help(include_str!("../../../../../docs/help/nwk/distance.md"))
+        .after_help(include_str!("../../../help/nwk/distance.md"))
         .arg(crate::cmd_necom::args::infile_arg_required())
         .arg(
             crate::cmd_necom::args::mode_arg(

@@ -9,7 +9,7 @@ use crate::cmd_necom::cut::{load_tree, write_clusters, DispatchBuilder, OutputOp
 pub fn make_subcommand() -> Command {
     let mut cmd = Command::new("simple")
         .about("Cuts a tree using a static threshold method")
-        .after_help(include_str!("../../../../../docs/help/cut/simple.md"))
+        .after_help(include_str!("../../../help/cut/simple.md"))
         .arg(args::infile_arg_required_with_help("Input Newick file"))
         .arg(args::k_arg())
         .arg(args::cut_threshold_arg(

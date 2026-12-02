@@ -9,7 +9,7 @@ use crate::cmd_necom::cut::{load_tree, write_clusters, DispatchBuilder, OutputOp
 pub fn make_subcommand() -> Command {
     Command::new("dynamic")
         .about("Cuts a tree using dynamic tree cut")
-        .after_help(include_str!("../../../../../docs/help/cut/dynamic.md"))
+        .after_help(include_str!("../../../help/cut/dynamic.md"))
         .arg(args::infile_arg_required_with_help("Input Newick file"))
         .arg(args::min_size_arg().required(true))
         .arg(args::deep_split_arg())

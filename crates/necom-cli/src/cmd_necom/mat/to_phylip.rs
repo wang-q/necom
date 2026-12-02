@@ -5,7 +5,7 @@ use clap::{ArgMatches, Command};
 pub fn make_subcommand() -> Command {
     Command::new("to-phylip")
         .about("Converts pairwise distances to a phylip distance matrix")
-        .after_help(include_str!("../../../../../docs/help/mat/to-phylip.md"))
+        .after_help(include_str!("../../../help/mat/to-phylip.md"))
         .arg(crate::cmd_necom::args::infile_arg_required_with_help(
             "Input file containing pairwise distances",
         ))

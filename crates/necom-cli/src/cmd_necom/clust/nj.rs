@@ -7,7 +7,7 @@ use std::io::Write;
 pub fn make_subcommand() -> Command {
     Command::new("nj")
         .about("Constructs a phylogenetic tree using Neighbor-Joining")
-        .after_help(include_str!("../../../../../docs/help/clust/nj.md"))
+        .after_help(include_str!("../../../help/clust/nj.md"))
         .arg(crate::cmd_necom::args::infile_arg_required_with_help(
             "Input PHYLIP distance matrix file. [stdin] for standard input",
         ))

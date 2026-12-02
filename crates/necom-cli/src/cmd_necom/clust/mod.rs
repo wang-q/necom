@@ -18,7 +18,7 @@ use clap::{ArgMatches, Command};
 pub fn make_subcommand() -> Command {
     Command::new("clust")
         .about("Clusters entries via various algorithms")
-        .after_help(include_str!("../../../../../docs/help/clust.md"))
+        .after_help(include_str!("../../../help/clust.md"))
         .subcommand_required(true)
         .arg_required_else_help(true)
         .subcommand(cc::make_subcommand())

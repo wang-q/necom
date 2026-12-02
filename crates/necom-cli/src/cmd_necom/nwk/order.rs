@@ -8,7 +8,7 @@ use std::io::Write;
 pub fn make_subcommand() -> Command {
     Command::new("order")
         .about("Orders nodes in a Newick file")
-        .after_help(include_str!("../../../../../docs/help/nwk/order.md"))
+        .after_help(include_str!("../../../help/nwk/order.md"))
         .arg(crate::cmd_necom::args::infile_arg_required())
         .arg(
             Arg::new("num_descendants")

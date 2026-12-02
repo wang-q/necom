@@ -10,7 +10,7 @@ const VALID_METHODS: &[&str] =
 pub fn make_subcommand() -> Command {
     Command::new("compare")
         .about("Compares two distance matrices")
-        .after_help(include_str!("../../../../../docs/help/mat/compare.md"))
+        .after_help(include_str!("../../../help/mat/compare.md"))
         .arg(
             Arg::new("matrix1")
                 .required(true)

@@ -8,7 +8,7 @@ use std::io::Write;
 pub fn make_subcommand() -> Command {
     Command::new("rename")
         .about("Renames nodes in a Newick file")
-        .after_help(include_str!("../../../../../docs/help/nwk/rename.md"))
+        .after_help(include_str!("../../../help/nwk/rename.md"))
         .arg(crate::cmd_necom::args::infile_arg_required())
         .arg(crate::cmd_necom::args::node_arg())
         .arg(crate::cmd_necom::args::lca_arg())

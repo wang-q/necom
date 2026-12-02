@@ -7,7 +7,7 @@ use std::io::Write;
 pub fn make_subcommand() -> Command {
     Command::new("indent")
         .about("Formats Newick trees with indentation")
-        .after_help(include_str!("../../../../../docs/help/nwk/indent.md"))
+        .after_help(include_str!("../../../help/nwk/indent.md"))
         .arg(crate::cmd_necom::args::infile_arg_required())
         .arg(
             Arg::new("text")

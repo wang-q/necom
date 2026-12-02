@@ -9,6 +9,8 @@ description = "Command-line toolkit for clustering, distance-matrix processing, 
 documentation = "https://github.com/wang-q/necom"
 repository = "https://github.com/wang-q/necom"
 homepage = "https://github.com/wang-q/necom"
+readme = "README.md"
+keywords = ["phylogenetics", "clustering", "newick", "cli", "bioinformatics"]
 categories = ["command-line-utilities", "science"]
 publish = true
 
@@ -17,7 +19,7 @@ name = "necom"
 path = "src/necom.rs"
 
 [dependencies]
-necom = { path = "../necom" }
+necom.workspace = true
 
 anyhow.workspace = true
 rayon.workspace = true
@@ -32,3 +34,9 @@ tempfile.workspace = true
 [dev-dependencies]
 assert_cmd.workspace = true
 rand.workspace = true
+
+[package.metadata.release]
+# The workspace-level `release.toml` holds the README/CHANGELOG replacements.
+# They are declared once and must run for a single crate only — running them
+# per crate would insert a duplicate version heading into CHANGELOG.md.
+pre-release-replacements = []

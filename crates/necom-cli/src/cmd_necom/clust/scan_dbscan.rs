@@ -11,7 +11,7 @@ use necom::libs::clust::scan_dbscan::{
 pub fn make_subcommand() -> Command {
     Command::new("scan-dbscan")
         .about("Scans DBSCAN epsilon and reports internal metrics")
-        .after_help(include_str!("../../../../../docs/help/clust/scan-dbscan.md"))
+        .after_help(include_str!("../../../help/clust/scan-dbscan.md"))
         .arg(crate::cmd_necom::args::infile_arg_required_with_help(
             "Input file containing pairwise distances in .tsv format. [stdin] for standard input",
         ))

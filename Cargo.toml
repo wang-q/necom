@@ -13,6 +13,9 @@ rust-version = "1.89"
 license = "MIT"
 
 [workspace.dependencies]
+# internal crates
+necom = { path = "crates/necom", version = "0.4.3" }
+
 # shared deps
 anyhow = "1.0.93"
 rayon = "1.10.0"

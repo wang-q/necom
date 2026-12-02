@@ -6,7 +6,7 @@ use std::io::Write;
 pub fn make_subcommand() -> Command {
     Command::new("to-pair")
         .about("Converts a PHYLIP distance matrix to pairwise distances")
-        .after_help(include_str!("../../../../../docs/help/mat/to-pair.md"))
+        .after_help(include_str!("../../../help/mat/to-pair.md"))
         .arg(crate::cmd_necom::args::infile_arg_required_with_help(
             "Input file containing a PHYLIP distance matrix",
         ))

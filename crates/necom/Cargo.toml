@@ -6,9 +6,11 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 description = "Core algorithms for clustering, distance-matrix processing, and phylogenetic-tree manipulation"
-documentation = "https://github.com/wang-q/necom"
+documentation = "https://docs.rs/necom"
 repository = "https://github.com/wang-q/necom"
 homepage = "https://github.com/wang-q/necom"
+readme = "README.md"
+keywords = ["phylogenetics", "clustering", "newick", "distance-matrix", "bioinformatics"]
 categories = ["science", "rust-patterns"]
 publish = true
 

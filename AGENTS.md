@@ -8,7 +8,7 @@
 - **本文件**：中文
 - **代码注释**（`///`、`//!`、`//`）：英文
 - **Git 提交信息**：英文
-- **用户文档正文**（`README.md`、`docs/*.md`、`docs/help/*.md`）：英文
+- **用户文档正文**（`README.md`、`docs/*.md`、`crates/necom-cli/help/*.md`）：英文
 - **开发者笔记**（`notes/*.md`）：中文
 
 ## 命令执行
@@ -161,6 +161,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
   - **`src/cmd_necom/`** — 命令实现：`clust`、`cut`、`eval`、`mat`、`nwk`、`pl`，以及共享参数构建器 `args.rs`。
   - **`src/pl/`** — `pl condense` 的流程上下文（依赖 `cmd_lib` / `tempfile`，属 CLI 层，不放 `libs/`）。
   - **`src/assets/template.tex`** — `nwk to-tex` 的 LaTeX 模板。
+  - **`help/`** — 每个子命令的 `--help` after_help 文本（`include_str!` 内嵌）。**唯一手写源**，随 crate 一起发布；`docs/help/` 是构建时生成的镜像。
   - **`tests/`** — 集成测试与测试数据。
 - **`crates/necom/benches/`** — `criterion` 基准（目前 `hier_benchmark.rs`）。
 
@@ -170,8 +171,8 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 
 1. **`make_subcommand`**：返回 `clap::Command`。
    - 用 `.about(...)` 写第三人称单数的简短描述。
-   - 用 `.after_help(include_str!("../../../../../docs/help/<category>/<cmd>.md"))` 引入详细文档（五层 `..` 到仓库根）。
-   - 分组命令（`clust`、`cut`、`eval`、`mat`、`nwk`、`pl`）的 `mod.rs` 同样在 `cmd_necom/<category>/` 下，深度一致，用 `.after_help(include_str!("../../../../../docs/help/<cmd>.md"))`。
+   - 用 `.after_help(include_str!("../../../help/<category>/<cmd>.md"))` 引入详细文档（三层 `..` 到 crate 根；help 必须在 crate 内，否则 `cargo package` 后编译失败）。
+   - 分组命令（`clust`、`cut`、`eval`、`mat`、`nwk`、`pl`）的 `mod.rs` 同样在 `cmd_necom/<category>/` 下，深度一致，用 `.after_help(include_str!("../../../help/<cmd>.md"))`。
 2. **`execute`**：接收 `&clap::ArgMatches`，返回 `anyhow::Result<()>`。
 
 ## 依赖
@@ -185,14 +186,14 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 ### Rust 实现规范
 
 - **`about`**：第三人称单数动词，简要描述操作。
-- **`after_help`**：`include_str!` 引入 `docs/help/<category>/<cmd>.md`（分组命令为 `docs/help/<cmd>.md`）。
+- **`after_help`**：`include_str!` 引入 `help/<category>/<cmd>.md`（分组命令为 `help/<cmd>.md`）。
 - **Arguments**：
   - **Input**：单文件用 `infile`，多文件用 `infiles`；支持 `stdin` 的命令在帮助里注明。
   - **Output**：`outfile`（`-o`, `--outfile`）。
 
 ### 文档内容规范
 
-所有帮助文档（`docs/help/**/*.md`）遵循统一风格：
+所有帮助文档（`crates/necom-cli/help/**/*.md`）遵循统一风格：
 
 1. **简述**：标题后紧跟功能描述，不超过两行。
 2. **分节结构**（按顺序）：
@@ -212,7 +213,8 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 
 - 新增/删除子命令要同时更新 `docs/SUMMARY.md`，否则 mdBook 目录会漏。
 - `docs/README.md` 是 `README.md` 的同步产物（去掉 `docs/` 链接前缀），**不要手改**；改 `README.md` 后跑 `bash scripts/build-docs.sh`。
-- `docs/<cmd>.md` 是用户向的详细说明（英文），`docs/help/<category>/<cmd>.md` 是 `--help` 的 after_help 文本，两者不重复。
+- `docs/help/` 是 `crates/necom-cli/help/` 在构建 mdBook 时的镜像，已在 `.gitignore` 中，**不要手改**；同时它让 `docs/SUMMARY.md` 的 45 条链接在书里仍然可用。改 help 文本请改 `crates/necom-cli/help/`。
+- `docs/<cmd>.md` 是用户向的详细说明（英文），`crates/necom-cli/help/<category>/<cmd>.md` 是 `--help` 的 after_help 文本，两者不重复。
 
 ## 测试约定
 
@@ -231,7 +233,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 1. 在 `cmd_necom/<category>/<cmd>.rs` 实现 `make_subcommand` + `execute`；复杂逻辑放 `libs/`。
 2. 在 `<category>/mod.rs` 声明模块，并在父命令的 `make_subcommand` 里 `.subcommand(...)` 注册。
 3. 在 `necom.rs` 的 `after_help` 命令清单补一行。
-4. 新增 `docs/help/<category>/<cmd>.md`，并在 `docs/SUMMARY.md` 加条目。
+4. 新增 `crates/necom-cli/help/<category>/<cmd>.md`，并在 `docs/SUMMARY.md` 加条目。
 5. 需要用户向说明时补 `docs/<cmd>.md`。
 6. 新增 `tests/cli_<category>_<subject>.rs` 与 `tests/<category>/` 数据。
 
@@ -245,7 +247,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 - 新增笔记要登记到 `notes/design/README.md` 的对应分区。
 - 引用代码写"文件 + 符号名"，不写行号。
 - 不写会随目录增长的计数（子命令数、测试数、文档篇数）。
-- 改了行为、参数或输出，同步更新对应的 `docs/help/*.md` 与 `docs/*.md`。
+- 改了行为、参数或输出，同步更新对应的 `crates/necom-cli/help/*.md` 与 `docs/*.md`。
 
 ## Git 工作流
 

@@ -7,7 +7,7 @@ use std::io::Write;
 pub fn make_subcommand() -> Command {
     Command::new("dbscan")
         .about("Clusters entries via DBSCAN")
-        .after_help(include_str!("../../../../../docs/help/clust/dbscan.md"))
+        .after_help(include_str!("../../../help/clust/dbscan.md"))
         .arg(crate::cmd_necom::args::infile_arg_required_with_help(
             "Input file containing pairwise distances in .tsv format. [stdin] for standard input",
         ))

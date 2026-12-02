@@ -2,15 +2,25 @@
 
 [![Build](https://github.com/wang-q/necom/actions/workflows/build.yml/badge.svg)](https://github.com/wang-q/necom/actions)
 [![codecov](https://codecov.io/gh/wang-q/necom/branch/master/graph/badge.svg)](https://codecov.io/gh/wang-q/necom)
+[![crates.io](https://img.shields.io/crates/v/necom-cli.svg)](https://crates.io/crates/necom-cli)
+[![docs.rs](https://docs.rs/necom/badge.svg)](https://docs.rs/necom)
 [![license](https://img.shields.io/github/license/wang-q/necom)](https://github.com/wang-q/necom)
+[![MSRV](https://img.shields.io/badge/MSRV-1.89-blue)](https://github.com/wang-q/necom/blob/master/rust-toolchain.toml)
 [![Documentation](https://img.shields.io/badge/docs-online-blue)](https://wang-q.github.io/necom/)
-[![repostats](https://repostats.app/badge/wang-q/necom.svg?metric=loc)](https://repostats.app/r/wang-q/necom)
 
-`necom` is a command-line toolkit for **clustering**, **distance-matrix processing**, and
-**phylogenetic-tree manipulation**.
+`necom` is a toolkit for **clustering**, **distance-matrix processing**, and **phylogenetic-tree
+manipulation**, shipped in two forms:
+
+| Crate | Contents |
+| --- | --- |
+| [`necom-cli`](https://crates.io/crates/necom-cli) | the `necom` command-line program |
+| [`necom`](https://crates.io/crates/necom) | the algorithms, as a library with no CLI dependencies |
+
+Pick the binary if you want to run commands on files; pick the library if you want to call the
+algorithms from your own Rust code.
 
 The name is formed from its three command families — **NWK**, **CLUST**, and **MAT** — with vowels
-inserted in alphabetical order. It also echoes the Latin *nexum*("tie" or "bond"), reflecting the
+inserted in alphabetical order. It also echoes the Latin *nexum* ("tie" or "bond"), reflecting the
 toolkit's focus on connections between clusters, matrix entries, and tree nodes.
 
 ## Features
@@ -29,6 +39,8 @@ toolkit's focus on connections between clusters, matrix entries, and tree nodes.
 - **Pipelines** (`necom pl condense`): integrated workflows such as taxonomic tree condensation.
 - **Pipeline-friendly**: reads from `stdin` / writes to `stdout` where possible, with predictable
   output and composable subcommands.
+- **Embeddable**: the same algorithms are available as the `necom` library crate, without the
+  command-line layer.
 - **Robust**: Rust implementation with a zero-panic policy for malformed inputs.
 
 ## Commands
@@ -47,14 +59,26 @@ toolkit's focus on connections between clusters, matrix entries, and tree nodes.
 
 Current release: 0.4.3
 
-`necom` requires Rust 1.89 or newer (stable), auto-installed by `cargo` on first use:
+`necom` requires Rust 1.89 or newer (stable), auto-installed by `cargo` on first use.
+
+### Command line
 
 ```bash
 # From crates.io:
 cargo install necom-cli
 
-# Or from this repo:
+# Or from a checkout:
 cargo install --path crates/necom-cli --force
+```
+
+Until the first crates.io release lands, use the `--path` form above. Prebuilt binaries for Linux,
+macOS, and Windows are attached to each [GitHub release](https://github.com/wang-q/necom/releases).
+
+### Library
+
+```toml
+[dependencies]
+necom = "0.4"
 ```
 
 ## Quick start
@@ -116,6 +140,30 @@ necom pl condense --taxon crates/necom-cli/tests/pipeline/strains.taxon.tsv \
     crates/necom-cli/tests/pipeline/minhash.reroot.newick
 ```
 
+## Using it as a library
+
+```rust
+use necom::libs::clust::hier::{linkage_inplace, to_tree, Method};
+use necom::libs::pairmat::CondensedMatrix;
+
+fn main() -> anyhow::Result<()> {
+    // Condensed upper triangle: d(A,B) = 1, d(A,C) = 4, d(B,C) = 4.
+    let matrix = CondensedMatrix::from_vec(3, vec![1.0, 4.0, 4.0])?;
+    let steps = linkage_inplace(matrix, Method::Average);
+
+    let names: Vec<String> = ["A", "B", "C"].iter().map(|s| s.to_string()).collect();
+    let tree = to_tree(&steps, &names)?;
+
+    println!("{}", tree.to_newick()); // (C:2,(A:0.5,B:0.5):1.5);
+    Ok(())
+}
+```
+
+All algorithms live under `necom::libs` (`clust`, `cut`, `eval`, `pairmat`, `phylo`, `feature`,
+`linalg`, `io`), and every fallible function returns `anyhow::Result`. See
+[`docs/library.md`](library.md) for the module map, more examples, and the `NodeId`
+invalidation rules that apply after `Tree::compact()`.
+
 ## Documentation
 
 Extended documentation for each command is available in `docs/`:
@@ -129,10 +177,13 @@ Extended documentation for each command is available in `docs/`:
 - [`docs/nwk-viz.md`](nwk-viz.md) — tree visualization (LaTeX Forest / SVG)
 - [`docs/pl.md`](pl.md) — integrated pipelines
 - [`docs/formats.md`](formats.md) — shared file format conventions
+- [`docs/library.md`](library.md) — using `necom` as a Rust library
 
-Per-subcommand help text lives under [`docs/help/`](help/) and is also reachable
-via `necom <command> <subcommand> --help`. The rendered mdBook site is published at
-[https://wang-q.github.io/necom/](https://wang-q.github.io/necom/).
+Per-subcommand help text ships inside the `necom-cli` crate under
+[`crates/necom-cli/help/`](help/) and is compiled into the binary, so it is
+always available via `necom <command> <subcommand> --help`. The rendered mdBook site is published at
+[https://wang-q.github.io/necom/](https://wang-q.github.io/necom/), and the API reference at
+[docs.rs/necom](https://docs.rs/necom).
 
 ## Author
 
@@ -143,4 +194,3 @@ Qiang Wang [wang-q@outlook.com](mailto:wang-q@outlook.com)
 MIT.
 
 Copyright by Qiang Wang. 2024-
-

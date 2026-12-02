@@ -7,7 +7,7 @@ use clap::{
 pub fn make_subcommand() -> Command {
     Command::new("transform")
         .about("Applies mathematical transformations to a matrix")
-        .after_help(include_str!("../../../../../docs/help/mat/transform.md"))
+        .after_help(include_str!("../../../help/mat/transform.md"))
         .arg(crate::cmd_necom::args::infile_arg_required_with_help(
             "Input PHYLIP matrix or pairwise TSV file",
         ))
