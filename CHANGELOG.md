@@ -10,6 +10,12 @@
     layer only made paths longer.
 *   Replaced the nightly-only `portable_simd` implementation in `linalg`
     with the `wide` crate, so `necom` builds on stable Rust 1.89+.
+*   Moved the parallel output plumbing (`spawn_writer_and_pool`,
+    `load_two_sets`, `par_run_pairs`) out of the library into the CLI, where it
+    is the only consumer. `necom` no longer depends on `rayon` or
+    `crossbeam-channel`, which drops seven crates from a library user's
+    dependency tree (crossbeam-channel/-deque/-epoch/-utils, either, rayon,
+    rayon-core).
 *   Split the project into a Cargo workspace:
     `crates/necom` (publish=true, core algorithms only) and
     `crates/necom-cli` (publish=true, command-line toolkit).

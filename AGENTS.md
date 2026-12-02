@@ -77,8 +77,9 @@
 
 **复杂逻辑放 `crates/necom/src/`（库的某个模块），`crates/necom-cli/src/cmd_necom/` 保持薄壳。**
 
-- `crates/necom/src/` 下的各模块（`clust/`、`cut/`、`eval/`、`pairmat/`、`phylo/`、`feature.rs`、`linalg.rs`、`io.rs`、`par.rs`）是算法、数据结构、格式 I/O、共享工具的归宿。
+- `crates/necom/src/` 下的各模块（`clust/`、`cut/`、`eval/`、`pairmat/`、`phylo/`、`feature.rs`、`linalg.rs`、`io.rs`）是算法、数据结构、格式 I/O、共享工具的归宿。
 - `cmd_necom/` 仅负责：CLI 参数解析、参数转换、调用 `necom::*`、输出格式化。
+- 并发/流式输出这类管道设施（线程池、写线程、channel）属 CLI 层，放 `cmd_necom/par.rs`，不进库——库不该为它引入 `rayon` 与 `crossbeam-channel`。
 - 单命令专用的复杂逻辑也放库里的对应模块，即使当前只有一个消费者。
 - 命令文件中内联的算法/业务逻辑应回迁到库。
 - CLI 参数构建器（`clap::Arg` 定义）出现两次即提取到 `cmd_necom/args.rs`，保证跨子命令的选项名称、短标志、帮助文本、默认值一致。
@@ -150,7 +151,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 
 - **依赖声明**：`[workspace.dependencies]` 只是版本表，条目要经 `foo.workspace = true` 才进入某个 crate 的依赖图。只有**两个以上 crate 都声明**的依赖放这里（如 `anyhow`、`log`、`tempfile`），只被一个 crate 用的直接写在该 crate 的 `[dependencies]` 里——否则读依赖要翻两个文件。改完用 `cargo tree -p <crate> --depth 1` 复核归属。
 - **`crates/necom/`** — 核心算法库。
-  - **`src/lib.rs`** — 库入口，声明 `pub mod clust / cut / eval / feature / io / linalg / pairmat / par / phylo;`，并 re-export `io` 的 `read_lines` / `reader` / `writer`。下游直接 `use necom::clust::hier::...`。
+  - **`src/lib.rs`** — 库入口，声明 `pub mod clust / cut / eval / feature / io / linalg / pairmat / phylo;`，并 re-export `io` 的 `read_lines` / `reader` / `writer`。下游直接 `use necom::clust::hier::...`。
   - **`src/` 下的模块** — 库的全部实现，没有中间层目录；新增模块要同时加进 `lib.rs` 的 `pub mod` 列表与 crate 文档的模块表：
     - **`clust/`** — 聚类与建树。`hier.rs`（NN-chain 层次聚类）、`dbscan.rs`、`mcl.rs`、`k_medoids.rs` + `medoid.rs`、`nj.rs`、`upgma.rs`、`format.rs`；`mod.rs` 里的 `connected_components` 实现 `cc`。
     - **`cut/`** — 树切分。`method.rs`（方法名与调度）、`simple.rs`、`dynamic.rs`、`hybrid.rs`、`scan.rs`、`inconsistent.rs`、`clade.rs`、`link.rs`、`partition.rs`（分区表示与输出）。
@@ -158,10 +159,10 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
     - **`phylo/`** — 系统发育核心。`node.rs` / `parser.rs`（Newick）/ `error.rs` / `taxonomy.rs` / `cmp.rs`（`TreeComparison`，Robinson-Foulds 等）；`tree/` 下 `ops.rs` / `algo.rs`（节点操作与算法）、`traversal.rs` / `query.rs`（遍历与 LCA/路径/距离/单系性）、`stat.rs` / `balance.rs` / `distance.rs` / `support.rs`、`io/`（`newick.rs`、`dot.rs`、`svg.rs`、`forest.rs`、`visual.rs`、`util.rs`）。
     - **`pairmat/`** — 配对距离矩阵。`named.rs`（`NamedMatrix`）、`condensed.rs`、`output.rs`、`scoring.rs`、`transform.rs`。
     - **`feature.rs`** — `FeatureVector`，`mat from-vector` 与 `eval` 坐标指标共用的输入类型。
-    - **`linalg.rs`** / **`par.rs`** / **`io.rs`** — 线性代数与距离辅助、并行辅助、I/O 辅助。
+    - **`linalg.rs`** / **`io.rs`** — 线性代数与距离辅助、I/O 辅助。
 - **`crates/necom-cli/`** — 命令行工具。
   - **`src/necom.rs`** — bin 入口（`[[bin]] name = "necom"`），负责 `clap` 解析与分发。
-  - **`src/cmd_necom/`** — 命令实现：`clust`、`cut`、`eval`、`mat`、`nwk`、`pl`，以及共享参数构建器 `args.rs`。
+  - **`src/cmd_necom/`** — 命令实现：`clust`、`cut`、`eval`、`mat`、`nwk`、`pl`，以及共享参数构建器 `args.rs`、并行输出设施 `par.rs`（写线程 + rayon 池 + 成对迭代，`mat from-vector` 用）。
   - **`src/pl/`** — `pl condense` 的流程上下文（依赖 `cmd_lib` / `tempfile`，属 CLI 层，不进 `crates/necom/`）。
   - **`src/assets/template.tex`** — `nwk to-tex` 的 LaTeX 模板。
   - **`help/`** — 每个子命令的 `--help` after_help 文本（`include_str!` 内嵌）。**唯一手写源**，随 crate 一起发布；`docs/help/` 是构建时生成的镜像。
@@ -180,8 +181,8 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 
 ## 依赖
 
-- **库（`crates/necom`）**：`nom`（Newick 解析）、`petgraph`（图）、`indexmap`（保序名称→id）、`rayon`（并行）、`crossbeam-channel`、`wide`（SIMD，取代了旧的 `portable_simd`）、`fixedbitset`、`rand`、`log`、`regex`、`anyhow`。库不依赖 `clap`。
-- **CLI（`crates/necom-cli`）**：`clap`（`cargo` feature）、`env_logger`、`cmd_lib` + `tempfile`（`pl condense` 流程）、`log`、`regex`、`rayon`、`anyhow`。
+- **库（`crates/necom`）**：`nom`（Newick 解析）、`petgraph`（图）、`indexmap`（保序名称→id）、`wide`（SIMD，取代了旧的 `portable_simd`）、`fixedbitset`、`rand`、`log`、`regex`、`anyhow`。库不依赖 `clap`，也不带线程池（`rayon` / `crossbeam-channel` 只属 CLI）。
+- **CLI（`crates/necom-cli`）**：`clap`（`cargo` feature）、`env_logger`、`cmd_lib` + `tempfile`（`pl condense` 流程）、`rayon` + `crossbeam-channel`（`cmd_necom/par.rs` 的写线程与线程池）、`log`、`regex`、`anyhow`。
 - **测试/基准**：`assert_cmd`、`rand`（dev）、`criterion`、`tempfile`（dev）。
 
 ## 帮助文本规范 (Help Text Style Guide)

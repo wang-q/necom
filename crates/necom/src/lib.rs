@@ -46,7 +46,6 @@ pub mod feature;
 pub mod io;
 pub mod linalg;
 pub mod pairmat;
-pub mod par;
 pub mod phylo;
 
 pub use io::{read_lines, reader, writer};

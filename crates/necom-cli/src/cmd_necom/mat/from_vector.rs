@@ -5,6 +5,8 @@ use std::sync::{Arc, Mutex};
 
 use necom::linalg;
 
+use crate::cmd_necom::par;
+
 /// Build the clap subcommand for from-vector.
 pub fn make_subcommand() -> Command {
     Command::new("from-vector")
@@ -55,7 +57,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // Load feature vectors before spawning the writer thread + rayon pool so
     // input-loading failures do not truncate an existing outfile.
-    let (entries1, entries2) = necom::par::load_two_sets(&infiles, false, |paths| {
+    let (entries1, entries2) = par::load_two_sets(&infiles, false, |paths| {
         // is_list=false guarantees paths has exactly one element
         necom::feature::load_feature_vectors(&paths[0], is_bin)
     })?;
@@ -66,12 +68,12 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     necom::feature::validate_uniform_length(&entries1, &entries2)?;
 
     let (sender, writer_thread, pool) =
-        necom::par::spawn_writer_and_pool(outfile, opt_parallel)?;
+        par::spawn_writer_and_pool(outfile, opt_parallel)?;
 
     let errors: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     let errors_clone = errors.clone();
 
-    necom::par::par_run_pairs(&entries1, &entries2, &sender, &pool, |e1, e2, buf| {
+    par::par_run_pairs(&entries1, &entries2, &sender, &pool, |e1, e2, buf| {
         match linalg::vector_score(e1.list(), e2.list(), opt_mode, is_sim, is_dis) {
             Ok(score) => {
                 let _ = writeln!(buf, "{}\t{}\t{:.6}", e1.name(), e2.name(), score);

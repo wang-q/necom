@@ -6,4 +6,5 @@ pub mod cut;
 pub mod eval;
 pub mod mat;
 pub mod nwk;
+pub mod par;
 pub mod pl;

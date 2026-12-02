@@ -41,7 +41,6 @@ Everything lives directly under `necom::`; the crate root additionally re-export
 | `feature` | `FeatureVector` for `mat from-vector` and coordinate metrics |
 | `linalg` | Distance and similarity primitives |
 | `io` | `read_lines`, `reader`, `writer` |
-| `par` | Parallel helper utilities (built on `rayon`) |
 
 All fallible functions return `anyhow::Result`, so a `main` returning `anyhow::Result<()>` can use
 `?` directly.
@@ -205,8 +204,9 @@ docs for the exact input types.
 * **Rendering has two layers.** Convenience methods live on `Tree` (`to_newick`,
   `to_newick_with_format`, `to_newick_subtree`, `to_dot`, `to_svg`); the same functions are exposed
   as free functions under `phylo::tree::io`, plus `io::to_forest` for LaTeX.
-* **No feature flags.** `rayon` parallelism is compiled in unconditionally and used where the
-  algorithms document it.
+* **No feature flags, and no thread pool.** Every algorithm runs on the calling thread, so the
+  library has no `rayon` dependency. Parallelise across inputs in your own code if you need to; the
+  CLI's writer-thread + rayon helper stays in `necom-cli`.
 * **Output formatting is not your concern.** The `format` submodules in `clust`, `cut`, and `eval`
   produce the exact text that the CLI prints; reuse them if you want identical output.
 

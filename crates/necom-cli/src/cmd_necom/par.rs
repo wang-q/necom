@@ -1,9 +1,10 @@
-//! Parallel pipeline primitives shared by `necom mat` subcommands.
+//! Parallel pipeline primitives for `necom mat from-vector`.
 //!
 //! Provides a writer thread + rayon pool pair, list/path resolution, two-set
-//! entry loading, and a generic parallel pairwise iteration helper. None of
-//! these depend on clap; the cmd layer extracts positional args and passes
-//! them in.
+//! entry loading, and a generic parallel pairwise iteration helper. These are
+//! output plumbing rather than algorithms -- they stream formatted lines to a
+//! file from worker threads -- so they live here instead of in `necom`, which
+//! keeps the library free of `rayon` and `crossbeam-channel`.
 
 use anyhow::Context;
 use rayon::prelude::*;
@@ -33,7 +34,7 @@ pub fn spawn_writer_and_pool(
 
     let output = outfile.to_string();
     let writer_thread = std::thread::spawn(move || {
-        let mut writer = crate::writer(&output)
+        let mut writer = necom::writer(&output)
             .with_context(|| format!("failed to open writer for {}", output))?;
         for result in receiver {
             writer
@@ -55,23 +56,10 @@ pub fn spawn_writer_and_pool(
 /// as a one-path-per-line list; otherwise treat `infile` itself as the path.
 pub fn resolve_paths(infile: &str, is_list: bool) -> anyhow::Result<Vec<String>> {
     if is_list {
-        crate::io::read_names::<Vec<String>>(infile)
+        necom::io::read_names::<Vec<String>>(infile)
     } else {
         Ok(vec![infile.to_string()])
     }
-}
-
-/// Load entries from a list of paths using a per-file loader.
-pub fn load_entries<E, F>(paths: &[String], load_fn: F) -> anyhow::Result<Vec<E>>
-where
-    F: Fn(&str) -> anyhow::Result<Vec<E>>,
-{
-    let mut entries = Vec::new();
-    for path in paths {
-        let mut loaded = load_fn(path)?;
-        entries.append(&mut loaded);
-    }
-    Ok(entries)
 }
 
 /// Load two entry sets for pairwise comparison.
