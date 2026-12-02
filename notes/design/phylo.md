@@ -208,9 +208,9 @@ graph LR
 - **`necom nwk comment`**
     - **功能**: 添加 NHX 注释 (color, dot, bar, rec, tri 等)
     - **状态**: **已实现** (支持按名称/LCA 选择节点, 移除注释)
-- **`nw_display`** $\to$ **`necom nwk to-dot` / `to-forest` / `to-svg` / `to-tex`**
+- **`nw_display`** $\to$ **`necom nwk to-dot` / `to-svg` / `to-tex`**
     - **功能**: 树的可视化 (Graphviz/LaTeX Forest/SVG)
-    - **状态**: **已实现** (支持 Graphviz DOT, LaTeX Forest 代码及完整文档导出, SVG 矢量图)
+    - **状态**: **已实现** (支持 Graphviz DOT, LaTeX Forest 完整文档导出, SVG 矢量图)
 - **`nw_topology`** $\to$ **`necom nwk topo`**
     - **功能**: 仅保留拓扑结构 (去除分支长度)
     - **状态**: **已实现** (支持 `--bl`, `--comment`, `-I`, `-L`)
@@ -339,11 +339,10 @@ SVG 输出的行为、默认样式与参数说明见用户文档 [`help/nwk/to-s
 
 ### 5.2 LaTeX Forest 输出
 
-LaTeX Forest 输出的详细用法、样式系统与工作流见用户文档 [`docs/nwk-tex.md`](../../docs/nwk-tex.md)。
+LaTeX Forest 输出的详细用法、样式系统与工作流见用户文档 [`docs/nwk-viz.md`](../../docs/nwk-viz.md)。
 
 核心命令速查：
 
-- **`necom nwk to-forest`**: 生成原始 Forest 代码，适合嵌入现有 LaTeX 文档。
 - **`necom nwk to-tex`**: 生成完整 `.tex` 文档，可直接用 `tectonic` 编译。
 
 样式通过 NHX 注释控制：`dot`（节点圆点）、`bar`（垂直短杠）、`rec`（背景矩形）、`tri`（三角形）。

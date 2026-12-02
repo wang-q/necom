@@ -207,29 +207,6 @@ fn command_to_dot() {
 }
 
 #[test]
-fn command_to_forest() {
-    let (stdout, _) = NecomCmd::new()
-        .args(&["nwk", "to-forest", "tests/newick/catarrhini.nwk"])
-        .run();
-
-    assert!(!stdout.contains(",,"));
-    assert!(stdout.contains("Hominidae"));
-    assert!(stdout.contains("{Homo}"));
-    assert!(stdout.contains("[tier="));
-}
-
-#[test]
-fn command_to_forest_bl() {
-    let (stdout, _) = NecomCmd::new()
-        .args(&["nwk", "to-forest", "tests/newick/catarrhini.nwk", "--bl"])
-        .run();
-
-    assert!(stdout.contains("l=")); // Should have lengths
-    assert!(stdout.contains("Hominidae"));
-    assert!(stdout.contains("{Homo}"));
-}
-
-#[test]
 fn command_tex() {
     // 1. Default (Cladogram)
     let (stdout, _) = NecomCmd::new()
@@ -306,9 +283,9 @@ fn command_viz_escapes_special_chars() {
     // Leaf label contains LaTeX/XML/DOT special characters.
     let newick = "(A,'A{B}C\\D'[&&NHX:label=E%F:comment=G&H])Root;";
 
-    // to-forest must escape LaTeX special characters.
+    // to-tex must escape LaTeX special characters in the embedded Forest code.
     let (stdout, _) = NecomCmd::new()
-        .args(&["nwk", "to-forest", "stdin"])
+        .args(&["nwk", "to-tex", "stdin"])
         .stdin(newick)
         .run();
     assert!(
@@ -430,24 +407,26 @@ fn command_to_tex_no_default_style() {
 }
 
 #[test]
-fn command_to_forest_color_latex_escaped() {
-    // Color values containing LaTeX special characters must be escaped.
-    let newick = "(A[&&NHX:color=#FF0000],B)Root;";
-    let (stdout, _) = NecomCmd::new()
-        .args(&["nwk", "to-forest", "stdin"])
-        .stdin(newick)
+fn command_to_tex_style_short_flag_and_alias() {
+    let (stdout_long, _) = NecomCmd::new()
+        .args(&[
+            "nwk",
+            "to-tex",
+            "tests/newick/hg38.7way.nwk",
+            "--no-default-style",
+        ])
         .run();
+    let (stdout_short, _) = NecomCmd::new()
+        .args(&["nwk", "to-tex", "tests/newick/hg38.7way.nwk", "-s"])
+        .run();
+    assert_eq!(stdout_long, stdout_short);
+    assert!(stdout_short.contains("Fira Sans"));
+    assert!(!stdout_short.contains("NotoSans"));
 
-    assert!(
-        stdout.contains(r"\#"),
-        "expected escaped # in forest color: {}",
-        stdout
-    );
-    assert!(
-        !stdout.contains("color={#FF0000}"),
-        "unescaped # in forest color: {}",
-        stdout
-    );
+    let (stdout_alias, _) = NecomCmd::new()
+        .args(&["nwk", "to-tex", "tests/newick/hg38.7way.nwk", "--style"])
+        .run();
+    assert_eq!(stdout_long, stdout_alias);
 }
 
 #[test]
@@ -483,4 +462,59 @@ fn command_to_tex_bl_tiny_branch_lengths() {
     assert!(stdout.contains(r"\draw"));
     assert!(!stdout.contains("NaN"));
     assert!(!stdout.contains("-0"));
+}
+
+#[test]
+fn command_to_svg_visual_props() {
+    let newick = "(A[&&NHX:color=red:dot=blue:bar=purple:tri=green:comment=note],B)Root[&&NHX:rec=LemonChiffon:label=clade];";
+    let (stdout, _) = NecomCmd::new()
+        .args(&["nwk", "to-svg", "stdin"])
+        .stdin(newick)
+        .run();
+
+    // Named colors are mapped to the LaTeX template RGB values in SVG.
+    assert!(
+        stdout.contains(r#"fill="rgb(188,36,46)""#),
+        "expected mapped red leaf color"
+    );
+    assert!(
+        stdout.contains(r#"fill="rgb(0,103,149)""#),
+        "expected mapped blue dot"
+    );
+    assert!(
+        stdout.contains(r#"stroke="rgb(160,90,150)""#),
+        "expected mapped purple bar"
+    );
+    assert!(
+        stdout.contains(r#"fill="rgb(32,128,108)""#),
+        "expected mapped green triangle"
+    );
+    assert!(
+        stdout.contains(r#"fill="rgb(251,248,204)""#),
+        "expected mapped LemonChiffon rec background"
+    );
+    assert!(
+        stdout.contains("Root"),
+        "expected internal node name as label"
+    );
+    assert!(stdout.contains("note"), "expected leaf comment");
+}
+
+#[test]
+fn command_to_svg_escapes_xml_specials() {
+    let newick = "(A[&&NHX:color=#FF0000:label=A&B:comment=C<D],B)Root;";
+    let (stdout, _) = NecomCmd::new()
+        .args(&["nwk", "to-svg", "stdin"])
+        .stdin(newick)
+        .run();
+
+    assert!(
+        stdout.contains(r##"fill="#FF0000""##),
+        "expected escaped # in color: {}",
+        stdout
+    );
+    assert!(stdout.contains("A&amp;B"), "expected escaped &: {}", stdout);
+    assert!(stdout.contains("C&lt;D"), "expected escaped <: {}", stdout);
+    assert!(!stdout.contains("A&B"), "unescaped ampersand: {}", stdout);
+    assert!(!stdout.contains("C<D"), "unescaped less-than: {}", stdout);
 }

@@ -2,6 +2,7 @@
 
 use super::super::Tree;
 use super::util::{compute_depths, compute_heights};
+use super::visual::{format_display_text, parse_visual_props};
 use crate::libs::phylo::node::NodeId;
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -27,15 +28,6 @@ fn latex_escape(s: &str) -> String {
         }
     }
     out
-}
-
-/// Convert raw text for LaTeX/Forest display.
-///
-/// Existing underscores are converted to spaces (matching the documented
-/// behavior for `to-forest`/`to-tex`), then LaTeX special characters are
-/// escaped.
-fn display_text(s: &str) -> String {
-    latex_escape(&s.replace('_', " "))
 }
 
 /// Serialize tree to LaTeX Forest format.
@@ -105,11 +97,15 @@ fn to_forest_node_props(
         return Ok(String::new());
     };
 
-    let mut options = String::new();
+    let props = parse_visual_props(node);
+    let mut name = node
+        .name
+        .as_deref()
+        .map(|v| latex_escape(&format_display_text(v)));
+    let color = props.color.map(|v| latex_escape(&format_display_text(v)));
+    let mut label = props.label.map(|v| latex_escape(&format_display_text(v)));
 
-    let mut name = node.name.clone().map(|x| display_text(&x));
-    let mut color: Option<String> = None;
-    let mut label: Option<String> = None;
+    let mut options = String::new();
 
     // internal node's name will be treated as labels and place a dot there
     if !node.is_leaf() && name.is_some() {
@@ -118,29 +114,23 @@ fn to_forest_node_props(
         options += ", dot";
     }
 
-    if let Some(props) = node.properties.as_ref() {
-        if let Some(v) = props.get("color") {
-            color = Some(display_text(v));
+    for (key, value) in [
+        ("dot", props.dot),
+        ("bar", props.bar),
+        ("rec", props.rec),
+        ("tri", props.tri),
+    ] {
+        if let Some(v) = value {
+            let value_str = v
+                .map(|v| latex_escape(&format_display_text(v)))
+                .unwrap_or_default();
+            let _ = write!(options, ", {}={{{}}}", key, value_str);
         }
-        if let Some(v) = props.get("label") {
-            label = Some(display_text(v));
-        }
-        for key in ["dot", "bar", "rec", "tri"] {
-            if let Some(v) = props.get(key) {
-                let _ = write!(options, ", {}={{{}}}", key, display_text(v));
-            }
-        }
-        let mut comment = String::new();
-        for key in ["comment", "T", "S", "rank", "member"] {
-            if let Some(v) = props.get(key) {
-                if !comment.is_empty() {
-                    comment += " ";
-                }
-                comment += &display_text(v);
-            }
-        }
-        if !comment.is_empty() {
-            let _ = write!(options, ", comment={{{}}}", comment);
+    }
+
+    if let Some(comment) = props.comment {
+        if node.is_leaf() {
+            let _ = write!(options, ", comment={{{}}}", latex_escape(&comment));
         }
     }
 
@@ -184,14 +174,11 @@ fn to_forest_node_props(
     }
 
     if content.is_empty() {
-        // Strip the leading comma separator when there is no node content.
-        Ok(if options.starts_with(", ") {
-            options.split_off(2)
-        } else if options.starts_with(',') {
-            options.split_off(1)
-        } else {
-            options
-        })
+        // Keep the leading comma. Forest syntax is `[<content>,<options>...]`;
+        // without it, `tier=5` / `dot` would be parsed as node content instead
+        // of options and would be rendered as text in the PDF.
+        // Do NOT strip this comma.
+        Ok(options)
     } else {
         Ok(content + &options)
     }
@@ -407,6 +394,51 @@ mod tests {
         assert!(
             !output.contains(r"x\y"),
             "unescaped tri value in output: {}",
+            output
+        );
+    }
+
+    #[test]
+    fn to_forest_internal_node_name_as_label_with_dot() {
+        let mut tree = Tree::new();
+        let root = tree.add_node();
+        let leaf = tree.add_node();
+        let _ = tree.set_root(root);
+        tree.add_child(root, leaf).unwrap();
+
+        tree.get_node_mut(root).unwrap().name = Some("Root".to_string());
+
+        let output = to_forest(&tree, 0.0).unwrap();
+        assert!(
+            output.contains("[, dot, label={Root}"),
+            "internal node name should become a label/dot option, not content, got: {}",
+            output
+        );
+        assert!(
+            !output.contains("[dot,"),
+            "dot must be an option, not node content, got: {}",
+            output
+        );
+    }
+
+    #[test]
+    fn to_forest_internal_comment_not_rendered() {
+        let mut tree = Tree::new();
+        let root = tree.add_node();
+        let leaf = tree.add_node();
+        let _ = tree.set_root(root);
+        tree.add_child(root, leaf).unwrap();
+
+        if let Some(node) = tree.get_node_mut(root) {
+            let mut props = BTreeMap::new();
+            props.insert("comment".to_string(), "internal note".to_string());
+            node.properties = Some(props);
+        }
+
+        let output = to_forest(&tree, 0.0).unwrap();
+        assert!(
+            !output.contains("internal note"),
+            "comments on internal nodes should not be rendered, got: {}",
             output
         );
     }

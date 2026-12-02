@@ -6,6 +6,7 @@
 .trae
 .zed
 .screenshots
+.workbuddy
 
 #----------------------------#
 # macOS
@@ -113,6 +114,13 @@ coverage.*
 
 # Temporary markdown files
 *.tmp.md
+
+# Test files
+*.svg
+*.tex
+*.nwk
+*.pdf
+*.png
 
 # Temporary git log and diff files
 git*.txt

@@ -8,7 +8,7 @@
 - [Tree Cutting](cut.md)
 - [Matrix Processing](mat.md)
 - [Newick Trees](nwk.md)
-- [LaTeX Forest Output](nwk-tex.md)
+- [Tree Visualization](nwk-viz.md)
 - [Evaluation](eval.md)
 - [Partition Evaluation Deep Dive](eval-partition.md)
 - [Pipelines](pl.md)
@@ -35,6 +35,7 @@
 - [k-medoids](help/clust/k-medoids.md)
 - [mcl](help/clust/mcl.md)
 - [nj](help/clust/nj.md)
+- [scan-dbscan](help/clust/scan-dbscan.md)
 - [upgma](help/clust/upgma.md)
 
 ## Matrix
@@ -63,7 +64,6 @@
 - [stat](help/nwk/stat.md)
 - [subtree](help/nwk/subtree.md)
 - [to-dot](help/nwk/to-dot.md)
-- [to-forest](help/nwk/to-forest.md)
 - [to-svg](help/nwk/to-svg.md)
 - [to-tex](help/nwk/to-tex.md)
 - [topo](help/nwk/topo.md)

@@ -1,10 +1,4 @@
-Scan DBSCAN epsilon values and report internal clustering metrics.
-
-Description:
-
-* Runs DBSCAN over a range of `eps` values while keeping `min-points` fixed.
-* Outputs a TSV summary table with cluster count, noise count, Silhouette score, and Davies-Bouldin Index for each epsilon.
-* Alternatively, use `--opt-eps` to select the best epsilon and output the corresponding partition.
+Scan DBSCAN epsilon values and report internal clustering metrics. Runs DBSCAN over a range of `eps` values while keeping `min-points` fixed, outputs a TSV summary table with cluster count, noise count, Silhouette score, and Davies-Bouldin Index for each epsilon, or use `--opt-eps` to select the best epsilon and output the corresponding partition.
 
 Input:
 

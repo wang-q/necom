@@ -114,16 +114,6 @@ fn nwk_to_tex_bad_infile_does_not_truncate_outfile() {
 }
 
 #[test]
-fn nwk_to_forest_bad_infile_does_not_truncate_outfile() {
-    let existing = sentinel_outfile(SENTINEL);
-    let out_path = existing.path().to_str().unwrap();
-    let (success, _, _) =
-        run_with_outfile(&["nwk", "to-forest", "/nonexistent/path.nwk"], out_path);
-    assert!(!success, "expected failure for nonexistent input");
-    assert_outfile_preserved(out_path);
-}
-
-#[test]
 fn nwk_distance_bad_infile_does_not_truncate_outfile() {
     let existing = sentinel_outfile(SENTINEL);
     let out_path = existing.path().to_str().unwrap();

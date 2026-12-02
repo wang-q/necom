@@ -9,6 +9,7 @@ mod forest;
 mod newick;
 mod svg;
 mod util;
+mod visual;
 
 /// Serialize a tree to Graphviz DOT format.
 pub use dot::to_dot;
@@ -22,3 +23,7 @@ pub use newick::{
 pub use svg::to_svg;
 /// Compute a scale bar for tree visualizations.
 pub use util::compute_scale_bar;
+/// Format raw text for display (underscores become spaces).
+pub use visual::format_display_text;
+/// Parse shared visual annotations from node properties.
+pub use visual::parse_visual_props;

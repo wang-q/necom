@@ -11,6 +11,46 @@
     `crates/necom-cli` (publish=true, command-line toolkit).
     `libs/pl/` moved to necom-cli (depends on `cmd_lib` and `tempfile`).
 
+## 0.4.3 - 2026-07-29
+
+### Changed
+
+*   Unified tree visualization: removed `nwk to-forest`; `nwk to-svg` now
+    matches the LaTeX Forest template and supports the same NHX visual
+    annotations (`color`, `dot`, `bar`, `tri`, `rec`, `label`, `comment`).
+
+### Added
+
+*   `nwk lca` accepts two or more comma-separated taxon names.
+
+## 0.4.2 - 2026-07-28
+
+### Changed
+
+*   Restored the pre-0.4.1 `nwk replace` calling convention: the TSV file is
+    once again a positional second argument
+    (`necom nwk replace tree.nwk names.tsv`) instead of `--replace-tsv`.
+*   Restored shorthand flags and aliases across all `nwk` subcommands:
+    `--rename` (`-r`), `--text` (`-t`), `--style` (`-s`),
+    `--support-as-labels` (`-s`), `--no-default-style` (`-s`/`--style`),
+    `--tab` (`-t`), `--extra-column` (`-c`/`--column`), `--string` (`-s`) /
+    `--comment-text` (`--comment`), `--mode` (`-m`), and `--alphanumeric`
+    (`--an`) / `--alphanumeric-rev` (`--anr`) / `--num-descendants`
+    (`--nd`) / `--num-descendants-rev` (`--ndr`).
+*   Updated `nwk` help docs to show the restored short flags and aliases.
+
+### Added
+
+*   Comprehensive CLI tests for the restored `nwk` short flags and aliases.
+
+### Fixed
+
+*   Restored Forest output behavior: comments are again rendered only on leaf
+    nodes; empty node content preserves the leading comma so `tier`/`dot`
+    options are parsed as node options instead of text content.
+*   Restored `to_tex` style-marker handling with named constants for
+    `%STYLE_BEGIN%`/`%STYLE_END%` and correct marker matching.
+
 ## 0.4.1 - 2026-07-21
 
 ### Added

@@ -155,7 +155,7 @@ pub fn lca_arg() -> Arg {
         .short('l')
         .num_args(1)
         .action(ArgAction::Append)
-        .help("Lowest common ancestor of two nodes")
+        .help("Lowest common ancestor of two or more nodes")
 }
 
 // ============================================================================
@@ -498,11 +498,11 @@ pub fn mat_input_format_arg() -> Arg {
 // Additional common builders
 // ============================================================================
 
-/// `--replace-tsv` argument (required) for replace commands.
+/// Positional `replace_tsv` argument (required) for replace commands.
 pub fn replace_tsv_arg() -> Arg {
     Arg::new("replace_tsv")
-        .long("replace-tsv")
         .required(true)
+        .index(2)
         .num_args(1)
         .help("TSV file of original_name and replacement_name(s)")
 }

@@ -23,7 +23,6 @@ Subcommands are grouped into three categories:
     - `comment`: Add visualization comments.
     - `indent`: Format Newick with indentation.
     - `to-dot`: Convert to Graphviz DOT format.
-    - `to-forest`: Convert to LaTeX Forest code.
     - `to-svg`: Convert to SVG format.
     - `to-tex`: Generate a complete LaTeX document.
 
@@ -92,10 +91,6 @@ Format a Newick tree with indentation or compact output.
 
 Convert to Graphviz DOT format.
 
-### to-forest
-
-Convert to LaTeX Forest code.
-
 ### to-svg
 
 Convert to SVG format. Draws a phylogram when branch lengths exist; otherwise draws a cladogram.
@@ -131,7 +126,7 @@ cladograms remain unannotated. This applies to:
 
 - Statistics (`stat`) and distance calculations (`distance`).
 - Tree operations such as `reroot`, collapse, and insert_parent.
-- Visualization (`to-svg`, `to-dot`, `to-forest`, `to-tex`).
+- Visualization (`to-svg`, `to-dot`, `to-tex`).
 
 This normalization prevents invalid values from polluting sums, maxima, or distance computations.
 Note that input files themselves are not modified; normalization occurs only during internal
@@ -149,6 +144,7 @@ computation. If strict branch-length validation is needed, clean the data in the
   topological edge counts for all pairs.
 
 ---
+
 ## Planned Subcommands
 
 - `condense`: Tree condensation functionality is currently provided by
@@ -156,6 +152,9 @@ computation. If strict branch-length validation is needed, clean the data in the
 - `match`, `ed`, `duration`: Mapped from `newick_utils` but not yet implemented in
   `necom nwk`; no concrete plan at this time. `gen` (random tree generation) is decided
   not to be implemented — see [`notes/design/denied.md`](../notes/design/denied.md).
+
+## History / Migrated Commands
+
 - Tree evaluation (geometric, taxonomic, phylogenetic, trait consistency) is planned as a top-level
   command `necom eval`. `nwk compare` and `nwk support` have been migrated to `necom eval compare`
   and `necom eval replicate`; see [`docs/eval.md`](eval.md). The `eval tree` subcommand remains in

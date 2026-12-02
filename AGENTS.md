@@ -118,7 +118,7 @@
 - `necom cut` — Newick 树切割为扁平分区：`simple`、`dynamic`、`hybrid`、`scan-simple`、`scan-dynamic`
 - `necom eval` — 聚类/分区评估：`compare`、`partition`、`replicate`
 - `necom mat` — 距离矩阵处理：`compare`、`format`、`from-vector`、`subset`、`to-pair`、`to-phylip`、`transform`
-- `necom nwk` — Newick 操作与可视化：`stat`、`distance`、`reroot`、`prune`、`label`、`order`、`indent`、`comment`、`rename`、`replace`、`subtree`、`topo`、`to-dot`、`to-forest`、`to-svg`、`to-tex`
+- `necom nwk` — Newick 操作与可视化：`stat`、`distance`、`reroot`、`prune`、`label`、`order`、`indent`、`comment`、`rename`、`replace`、`subtree`、`topo`、`to-dot`、`to-svg`、`to-tex`
 - `necom pl condense` — 基于分类学的树压缩流程
 
 两个 crate（均 `publish = true`）：`crates/necom`（核心算法库）、`crates/necom-cli`（`necom` 二进制）。
@@ -152,7 +152,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
     - **`clust/`** — 聚类与建树。`hier.rs`（NN-chain 层次聚类）、`dbscan.rs`、`mcl.rs`、`k_medoids.rs` + `medoid.rs`、`nj.rs`、`upgma.rs`、`format.rs`；`mod.rs` 里的 `connected_components` 实现 `cc`。
     - **`cut/`** — 树切分。`method.rs`（方法名与调度）、`simple.rs`、`dynamic.rs`、`hybrid.rs`、`scan.rs`、`inconsistent.rs`、`clade.rs`、`link.rs`、`partition.rs`（分区表示与输出）。
     - **`eval/`** — 评估指标。`pairwise.rs`（`evaluate` / `Metrics`：ARI、AMI、V-Measure）、`distance.rs`（silhouette、dunn、c-index、gamma、tau）、`coordinates.rs`（Davies-Bouldin、Calinski-Harabasz、PBM、Xie-Beni、Wemmert-Gancarski）、`partition.rs`（分区加载与格式）、`format.rs`（指标名与行输出）。
-    - **`phylo/`** — 系统发育核心。`node.rs` / `parser.rs`（Newick）/ `error.rs` / `taxonomy.rs` / `cmp.rs`（`TreeComparison`，Robinson-Foulds 等）；`tree/` 下 `ops.rs` / `algo.rs`（节点操作与算法）、`traversal.rs` / `query.rs`（遍历与 LCA/路径/距离/单系性）、`stat.rs` / `balance.rs` / `distance.rs` / `support.rs`、`io/`（`newick.rs`、`dot.rs`、`svg.rs`、`forest.rs`、`util.rs`）。
+    - **`phylo/`** — 系统发育核心。`node.rs` / `parser.rs`（Newick）/ `error.rs` / `taxonomy.rs` / `cmp.rs`（`TreeComparison`，Robinson-Foulds 等）；`tree/` 下 `ops.rs` / `algo.rs`（节点操作与算法）、`traversal.rs` / `query.rs`（遍历与 LCA/路径/距离/单系性）、`stat.rs` / `balance.rs` / `distance.rs` / `support.rs`、`io/`（`newick.rs`、`dot.rs`、`svg.rs`、`forest.rs`、`visual.rs`、`util.rs`）。
     - **`pairmat/`** — 配对距离矩阵。`named.rs`（`NamedMatrix`）、`condensed.rs`、`output.rs`、`scoring.rs`、`transform.rs`。
     - **`feature.rs`** — `FeatureVector`，`mat from-vector` 与 `eval` 坐标指标共用的输入类型。
     - **`linalg.rs`** / **`par.rs`** / **`io.rs`** — 线性代数与距离辅助、并行辅助、I/O 辅助。

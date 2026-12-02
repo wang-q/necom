@@ -4,6 +4,7 @@
 [![codecov](https://codecov.io/gh/wang-q/necom/branch/master/graph/badge.svg)](https://codecov.io/gh/wang-q/necom)
 [![license](https://img.shields.io/github/license/wang-q/necom)](https://github.com/wang-q/necom)
 [![Documentation](https://img.shields.io/badge/docs-online-blue)](https://wang-q.github.io/necom/)
+[![repostats](https://repostats.app/badge/wang-q/necom.svg?metric=loc)](https://repostats.app/r/wang-q/necom)
 
 `necom` is a command-line toolkit for **clustering**, **distance-matrix processing**, and
 **phylogenetic-tree manipulation**.
@@ -39,12 +40,12 @@ toolkit's focus on connections between clusters, matrix entries, and tree nodes.
 - `necom nwk`
     - Information: `stat`, `label`, `distance`
     - Manipulation: `order`, `prune`, `rename`, `replace`, `reroot`, `subtree`, `topo`
-    - Visualization: `comment`, `indent`, `to-dot`, `to-forest`, `to-svg`, `to-tex`
+    - Visualization: `comment`, `indent`, `to-dot`, `to-svg`, `to-tex`
 - `necom pl` — `condense`
 
 ## Install
 
-Current release: 0.4.1
+Current release: 0.4.3
 
 `necom` requires Rust 1.89 or newer (stable), auto-installed by `cargo` on first use:
 
@@ -117,7 +118,7 @@ Extended documentation for each command is available in `docs/`:
 - [`docs/eval-partition.md`](eval-partition.md) — partition evaluation deep dive
 - [`docs/mat.md`](mat.md) — matrix utilities
 - [`docs/nwk.md`](nwk.md) — Newick tree operations
-- [`docs/nwk-tex.md`](nwk-tex.md) — LaTeX Forest tree export
+- [`docs/nwk-viz.md`](nwk-viz.md) — tree visualization (LaTeX Forest / SVG)
 - [`docs/pl.md`](pl.md) — integrated pipelines
 - [`docs/formats.md`](formats.md) — shared file format conventions
 

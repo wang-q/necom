@@ -25,6 +25,35 @@ fn command_rename_basic() {
 }
 
 #[test]
+fn command_rename_short_flag() {
+    let (stdout_long, _) = NecomCmd::new()
+        .args(&[
+            "nwk",
+            "rename",
+            "tests/newick/catarrhini.nwk",
+            "-n",
+            "Homo",
+            "--rename",
+            "Human",
+        ])
+        .run();
+    let (stdout_short, _) = NecomCmd::new()
+        .args(&[
+            "nwk",
+            "rename",
+            "tests/newick/catarrhini.nwk",
+            "-n",
+            "Homo",
+            "-r",
+            "Human",
+        ])
+        .run();
+    assert_eq!(stdout_long, stdout_short);
+    assert!(stdout_short.contains("Human"));
+    assert!(!stdout_short.contains("Homo"));
+}
+
+#[test]
 fn command_rename_lca() {
     // In catarrhini.nwk, Homo and Pan are children of Hominini.
     // Rename Hominini (LCA of Homo,Pan) to CladeX
@@ -80,7 +109,7 @@ fn command_rename_missing_node_warns() {
 
 #[test]
 fn command_rename_missing_lca_warns() {
-    // Missing --lca name pair: warn and continue without renaming.
+    // Missing --lca names: warn and continue without renaming.
     let (stdout, stderr) = NecomCmd::new()
         .args(&[
             "nwk",
@@ -95,8 +124,8 @@ fn command_rename_missing_lca_warns() {
         .run();
 
     assert!(
-        stderr.contains("lca name not found in tree: MissingA / MissingB"),
-        "expected warning for missing lca pair, got stderr: {}",
+        stderr.contains("one or more lca names not found in tree: MissingA,MissingB"),
+        "expected warning for missing lca names, got stderr: {}",
         stderr
     );
     assert_eq!(stdout, "((A,B),C);\n");
@@ -132,7 +161,6 @@ fn command_replace() {
             "nwk",
             "replace",
             "tests/newick/abc.nwk",
-            "--replace-tsv",
             "tests/newick/abc.replace.tsv",
         ])
         .run();
@@ -145,7 +173,6 @@ fn command_replace() {
             "nwk",
             "replace",
             "tests/newick/abc.nwk",
-            "--replace-tsv",
             "tests/newick/abc.replace.tsv",
             "--mode",
             "species",
@@ -159,7 +186,6 @@ fn command_replace() {
             "nwk",
             "replace",
             "tests/newick/abc.nwk",
-            "--replace-tsv",
             "tests/newick/abc.replace.tsv",
             "--mode",
             "asis",
@@ -176,7 +202,6 @@ fn command_replace_comments() {
             "nwk",
             "replace",
             "tests/newick/abc.nwk",
-            "--replace-tsv",
             "tests/newick/mixed_comments.replace.tsv",
             "--mode",
             "species",
@@ -198,7 +223,6 @@ fn command_replace_remove() {
             "nwk",
             "replace",
             "tests/newick/abc.nwk",
-            "--replace-tsv",
             "tests/newick/replace_remove.tsv",
         ])
         .run();
@@ -227,7 +251,6 @@ fn command_replace_asis_empty() {
             "nwk",
             "replace",
             "tests/newick/abc.nwk",
-            "--replace-tsv",
             replace_tsv,
             "--mode",
             "asis",
@@ -251,7 +274,6 @@ fn command_replace_filter() {
             "nwk",
             "replace",
             "tests/newick/abc.nwk",
-            "--replace-tsv",
             "tests/newick/abc.replace.tsv",
             "--leaf", // Skip leaves
         ])
@@ -266,7 +288,6 @@ fn command_replace_filter() {
             "nwk",
             "replace",
             "tests/newick/abc.nwk",
-            "--replace-tsv",
             "tests/newick/abc.replace.tsv",
             "--internal", // Skip internal
         ])
@@ -283,7 +304,6 @@ fn command_replace_multi() {
             "nwk",
             "replace",
             "tests/newick/forest.nwk",
-            "--replace-tsv",
             "tests/newick/forest.replace.tsv",
         ])
         .run();
@@ -327,14 +347,9 @@ fn command_reroot() {
 #[test]
 fn command_reroot_support() {
     // bs.nwk: (((((A,(B,C)61)41,((D,E)86,F)93)100,G)100,H,I);
-    // Reroot at C with -s.
+    // Reroot at C with --support-as-labels.
     // Labels should shift.
-    // 61 (on node (B,C)) should move to node connecting (B,C) to rest?
-    // Path: Root -> ... -> 41 -> 61 -> C
-    // 61 moves to 41. 41 moves to ...
-    // Result should show labels in new positions.
-    // Just verify execution for now and check consistency.
-    let (stdout, _) = NecomCmd::new()
+    let (stdout_long, _) = NecomCmd::new()
         .args(&[
             "nwk",
             "reroot",
@@ -344,12 +359,12 @@ fn command_reroot_support() {
             "--support-as-labels",
         ])
         .run();
-
-    // We expect the tree structure to be rerooted at C.
-    // And labels shifted.
-    // (C, (B, (A, ...)))
-    assert!(stdout.contains("(C,"));
-    assert!(stdout.contains("(B,(A,(((D,E)86,F)93,(G,(H,I)100)100)41)61)"));
+    let (stdout_short, _) = NecomCmd::new()
+        .args(&["nwk", "reroot", "tests/newick/bs.nwk", "-n", "C", "-s"])
+        .run();
+    assert_eq!(stdout_long, stdout_short);
+    assert!(stdout_short.contains("(C,"));
+    assert!(stdout_short.contains("(B,(A,(((D,E)86,F)93,(G,(H,I)100)100)41)61)"));
 }
 
 #[test]

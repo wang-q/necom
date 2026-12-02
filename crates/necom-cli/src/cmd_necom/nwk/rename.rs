@@ -15,6 +15,7 @@ pub fn make_subcommand() -> Command {
         .arg(
             Arg::new("rename")
                 .long("rename")
+                .short('r')
                 .num_args(1)
                 .required(true)
                 .action(ArgAction::Append)
@@ -93,25 +94,27 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
         // ids supplied by --lca
         for (i, lca) in lcas.iter().enumerate() {
-            let (first, last) = super::common::parse_lca_pair(lca)?;
-            super::common::warn_duplicate_name(&duplicates, first);
-            super::common::warn_duplicate_name(&duplicates, last);
-
-            match (id_of.get(first), id_of.get(last)) {
-                (Some(id1), Some(id2)) => {
-                    let x = tree.get_common_ancestor(*id1, *id2)?;
-                    let rename = renames.get(len_names + i).ok_or_else(|| {
-                        anyhow::anyhow!(
-                            "rename entry missing at index {}",
-                            len_names + i
-                        )
-                    })?;
-                    rename_of.insert(x, rename.to_string());
-                }
-                _ => {
-                    log::warn!("lca name not found in tree: {} / {}", first, last);
-                }
+            let lca_names = super::common::parse_lca_names(lca)?;
+            for name in &lca_names {
+                super::common::warn_duplicate_name(&duplicates, name);
             }
+            let lca_ids: Vec<usize> = lca_names
+                .iter()
+                .filter_map(|name| id_of.get(*name).copied())
+                .collect();
+            if lca_ids.len() != lca_names.len() {
+                log::warn!(
+                    "one or more lca names not found in tree: {}",
+                    lca_names.join(",")
+                );
+                continue;
+            }
+
+            let x = tree.get_lca(&lca_ids)?;
+            let rename = renames.get(len_names + i).ok_or_else(|| {
+                anyhow::anyhow!("rename entry missing at index {}", len_names + i)
+            })?;
+            rename_of.insert(x, rename.to_string());
         }
 
         for (k, v) in &rename_of {

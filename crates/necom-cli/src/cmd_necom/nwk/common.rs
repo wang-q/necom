@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
-use anyhow::{anyhow, bail};
+use anyhow::bail;
 use clap::ArgMatches;
 use necom::libs::phylo::node::{Node, NodeId};
 use necom::libs::phylo::tree::io::escape_nhx_value;
@@ -11,23 +11,18 @@ use necom::libs::phylo::tree::Tree;
 use regex::RegexBuilder;
 use std::fmt::Write as _;
 
-/// Parse a `--lca` argument value as two comma-separated names.
-/// Returns `(&str, &str)` to avoid allocation; bails if the input does not
-/// contain exactly one comma delimiting two non-empty names.
-pub(crate) fn parse_lca_pair(lca: &str) -> anyhow::Result<(&str, &str)> {
-    let (first, last) = lca.split_once(',').ok_or_else(|| {
-        anyhow!(
-            "--lca requires exactly two comma-separated names, got: {}",
-            lca
-        )
-    })?;
-    if first.is_empty() || last.is_empty() || last.contains(',') {
+/// Parse a `--lca` argument value as two or more comma-separated names.
+/// Returns a `Vec<&str>`; bails if the input contains fewer than two names
+/// or any empty name.
+pub(crate) fn parse_lca_names(lca: &str) -> anyhow::Result<Vec<&str>> {
+    let names: Vec<&str> = lca.split(',').collect();
+    if names.len() < 2 || names.iter().any(|n| n.is_empty()) {
         anyhow::bail!(
-            "--lca requires exactly two comma-separated names, got: {}",
+            "--lca requires at least two comma-separated names, got: {}",
             lca
         );
     }
-    Ok((first, last))
+    Ok(names)
 }
 
 /// Format a node's label with extra columns (`dup`, `taxid`, `species`, `full`).
@@ -235,24 +230,29 @@ pub(crate) fn match_nodes_and_lca(
     let duplicates = duplicate_names(tree);
     let mut ids = collect_name_selection(tree, args, node_key, "name_list", "regex")?;
 
-    // --lca pairs
+    // --lca name lists
     if args.try_contains_id(lca_key).unwrap_or(false) {
         for lca in args
             .get_many::<String>(lca_key)
             .ok_or_else(|| anyhow::anyhow!("missing --{} values", lca_key))?
         {
-            let (first, last) = parse_lca_pair(lca)?;
-            warn_duplicate_name(&duplicates, first);
-            warn_duplicate_name(&duplicates, last);
-            match (id_of.get(first), id_of.get(last)) {
-                (Some(id1), Some(id2)) => {
-                    let ancestor = tree.get_common_ancestor(*id1, *id2)?;
-                    ids.insert(ancestor);
-                }
-                _ => {
-                    log::warn!("lca name not found in tree: {} / {}", first, last);
-                }
+            let lca_names = parse_lca_names(lca)?;
+            for name in &lca_names {
+                warn_duplicate_name(&duplicates, name);
             }
+            let lca_ids: Vec<NodeId> = lca_names
+                .iter()
+                .filter_map(|name| id_of.get(*name).copied())
+                .collect();
+            if lca_ids.len() != lca_names.len() {
+                log::warn!(
+                    "one or more lca names not found in tree: {}",
+                    lca_names.join(",")
+                );
+                continue;
+            }
+            let ancestor = tree.get_lca(&lca_ids)?;
+            ids.insert(ancestor);
         }
     }
 
@@ -275,18 +275,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parse_lca_pair_valid() {
-        assert_eq!(parse_lca_pair("a,b").unwrap(), ("a", "b"));
-        assert_eq!(parse_lca_pair("foo,bar").unwrap(), ("foo", "bar"));
+    fn parse_lca_names_valid() {
+        assert_eq!(parse_lca_names("a,b").unwrap(), vec!["a", "b"]);
+        assert_eq!(parse_lca_names("a,b,c").unwrap(), vec!["a", "b", "c"]);
+        assert_eq!(
+            parse_lca_names("foo,bar,baz").unwrap(),
+            vec!["foo", "bar", "baz"]
+        );
     }
 
     #[test]
-    fn parse_lca_pair_invalid() {
-        assert!(parse_lca_pair("a").is_err());
-        assert!(parse_lca_pair("a,b,c").is_err());
-        assert!(parse_lca_pair(",b").is_err());
-        assert!(parse_lca_pair("a,").is_err());
-        assert!(parse_lca_pair("").is_err());
+    fn parse_lca_names_invalid() {
+        assert!(parse_lca_names("a").is_err());
+        assert!(parse_lca_names(",b").is_err());
+        assert!(parse_lca_names("a,").is_err());
+        assert!(parse_lca_names("a,b,").is_err());
+        assert!(parse_lca_names("").is_err());
     }
 
     #[test]
