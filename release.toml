@@ -7,15 +7,10 @@
 # `crates/necom-cli/Cargo.toml`. Running them twice would append a duplicate
 # version heading to CHANGELOG.md.
 #
-# These replacements also cover the internal dependency version in
-# `[workspace.dependencies]`, which cargo-release does not rewrite on its own
-# (it cannot see through `necom.workspace = true`).
-#
 # Publishing is deliberately *not* done here. See docs/releasing.md.
 publish = false
 pre-release-replacements = [
     { file = "../../README.md", search = "Current release: [a-z0-9\\.-]+", replace = "Current release: {{version}}" },
-    { file = "../../Cargo.toml", search = 'necom = \{ path = "crates/necom", version = "[0-9]+\.[0-9]+\.[0-9]+" \}', replace = 'necom = { path = "crates/necom", version = "{{version}}" }' },
     { file = "../../CHANGELOG.md", search = "Unreleased", replace = "{{version}}" },
     { file = "../../CHANGELOG.md", search = "ReleaseDate", replace = "{{date}}" },
     { file = "../../CHANGELOG.md", search = "Change Log", replace = "Change Log\n\n## Unreleased - ReleaseDate" }
