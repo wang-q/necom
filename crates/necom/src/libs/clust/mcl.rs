@@ -156,8 +156,8 @@ impl Mcl {
         let mut graph = petgraph::graphmap::UnGraphMap::<usize, ()>::new();
         // Add edges for all non-zero entries in the result matrix
         // The attractors (nodes with self-loops) will gather their attracted nodes
-        for j in 0..matrix.size {
-            for &(i, _) in &matrix.cols[j] {
+        for (j, col) in matrix.cols.iter().enumerate() {
+            for &(i, _) in col {
                 graph.add_edge(i, j, ());
             }
         }

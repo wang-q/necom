@@ -23,6 +23,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v6
+      # The action sets `build.warnings = deny`, so any warning fails the job on
+      # every platform, not just on the lint one.
       - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           rustflags: ""
