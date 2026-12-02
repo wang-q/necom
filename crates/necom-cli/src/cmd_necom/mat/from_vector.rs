@@ -5,15 +5,15 @@ use std::sync::{Arc, Mutex};
 
 use necom::linalg;
 
-use crate::cmd_necom::par;
+use crate::libs::par;
 
 /// Build the clap subcommand for from-vector.
 pub fn make_subcommand() -> Command {
     Command::new("from-vector")
         .about("Calculates similarity/distance between vectors")
         .after_help(include_str!("../../../help/mat/from-vector.md"))
-        .arg(crate::cmd_necom::args::pair_infiles_arg())
-        .arg(crate::cmd_necom::args::mode_arg(
+        .arg(crate::libs::args::pair_infiles_arg())
+        .arg(crate::libs::args::mode_arg(
             "euclid",
             &["euclid", "cosine", "jaccard"],
             "Mode of calculation",
@@ -24,15 +24,15 @@ pub fn make_subcommand() -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Treat values in list as binary (0 or 1)"),
         )
-        .arg(crate::cmd_necom::args::sim_arg())
+        .arg(crate::libs::args::sim_arg())
         .arg(
             Arg::new("dis")
                 .long("dis")
                 .action(ArgAction::SetTrue)
                 .help("Convert to dissimilarity"),
         )
-        .arg(crate::cmd_necom::args::parallel_arg())
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::parallel_arg())
+        .arg(crate::libs::args::outfile_arg())
 }
 
 /// Execute the from-vector command.
@@ -52,8 +52,8 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         anyhow::bail!("--parallel must be >= 1");
     }
 
-    let infiles = crate::cmd_necom::args::collect_infiles(args);
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let infiles = crate::libs::args::collect_infiles(args);
+    let outfile = crate::libs::args::get_outfile(args);
 
     // Load feature vectors before spawning the writer thread + rayon pool so
     // input-loading failures do not truncate an existing outfile.

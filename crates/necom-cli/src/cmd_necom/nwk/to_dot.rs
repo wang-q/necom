@@ -8,8 +8,8 @@ pub fn make_subcommand() -> Command {
     Command::new("to-dot")
         .about("Converts Newick trees to Graphviz DOT format")
         .after_help(include_str!("../../../help/nwk/to-dot.md"))
-        .arg(crate::cmd_necom::args::infile_arg_required())
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::infile_arg_required())
+        .arg(crate::libs::args::outfile_arg())
 }
 
 /// Execute the to-dot command.
@@ -19,7 +19,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
     let trees = Tree::from_file(infile)?;
 
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
     let mut writer = necom::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 

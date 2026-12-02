@@ -7,11 +7,11 @@ pub fn make_subcommand() -> Command {
     Command::new("cc")
         .about("Clusters entries via connected components")
         .after_help(include_str!("../../../help/clust/cc.md"))
-        .arg(crate::cmd_necom::args::infile_arg_required_with_help(
+        .arg(crate::libs::args::infile_arg_required_with_help(
             "Input file containing pairwise relations (weights ignored) in .tsv format. [stdin] for standard input",
         ))
-        .arg(crate::cmd_necom::args::format_arg())
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::format_arg())
+        .arg(crate::libs::args::outfile_arg())
 }
 
 /// Execute the cc command.
@@ -22,7 +22,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
     // clust_format has a clap default value, so unwrap is safe.
     let opt_format = args.get_one::<String>("clust_format").unwrap();
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
 
     // 2. Load Graph & Clustering (before opening writer so input failures do
     //    not truncate the output file).

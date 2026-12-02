@@ -7,17 +7,17 @@ pub fn make_subcommand() -> Command {
     Command::new("mcl")
         .about("Clusters entries via Markov Clustering (MCL)")
         .after_help(include_str!("../../../help/clust/mcl.md"))
-        .arg(crate::cmd_necom::args::infile_arg_required_with_help(
+        .arg(crate::libs::args::infile_arg_required_with_help(
             "Input file containing pairwise similarities (edge weights) in .tsv format. [stdin] for standard input",
         ))
-        .arg(crate::cmd_necom::args::format_arg())
-        .arg(crate::cmd_necom::args::flat_rep_arg())
-        .arg(crate::cmd_necom::args::same_arg("1.0"))
-        .arg(crate::cmd_necom::args::missing_arg("0.0"))
-        .arg(crate::cmd_necom::args::mcl_inflation_arg())
-        .arg(crate::cmd_necom::args::mcl_prune_arg())
-        .arg(crate::cmd_necom::args::max_iter_arg())
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::format_arg())
+        .arg(crate::libs::args::flat_rep_arg())
+        .arg(crate::libs::args::same_arg("1.0"))
+        .arg(crate::libs::args::missing_arg("0.0"))
+        .arg(crate::libs::args::mcl_inflation_arg())
+        .arg(crate::libs::args::mcl_prune_arg())
+        .arg(crate::libs::args::max_iter_arg())
+        .arg(crate::libs::args::outfile_arg())
 }
 /// Execute the mcl command.
 pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
@@ -42,7 +42,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     if !opt_missing.is_finite() {
         anyhow::bail!("--missing must be a finite number, got {}", opt_missing);
     }
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
 
     // 2. Load Matrix (before opening writer so input failures do not
     //    truncate the output file).

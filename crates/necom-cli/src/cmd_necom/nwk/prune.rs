@@ -9,15 +9,15 @@ pub fn make_subcommand() -> Command {
     Command::new("prune")
         .about("Removes nodes from a Newick file")
         .after_help(include_str!("../../../help/nwk/prune.md"))
-        .arg(crate::cmd_necom::args::infile_arg_required())
-        .arg(crate::cmd_necom::args::node_arg())
-        .arg(crate::cmd_necom::args::name_list_arg())
-        .arg(crate::cmd_necom::args::regex_arg())
-        .arg(crate::cmd_necom::args::descendants_arg())
-        .arg(crate::cmd_necom::args::invert_arg_with_help(
+        .arg(crate::libs::args::infile_arg_required())
+        .arg(crate::libs::args::node_arg())
+        .arg(crate::libs::args::name_list_arg())
+        .arg(crate::libs::args::regex_arg())
+        .arg(crate::libs::args::descendants_arg())
+        .arg(crate::libs::args::invert_arg_with_help(
             "Invert pruning: keep specified nodes, their ancestors and descendants",
         ))
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::outfile_arg())
 }
 
 /// Execute the prune command.
@@ -74,7 +74,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         output.push('\n');
     }
 
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
     let mut writer = necom::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
     writer.write_all(output.as_bytes())?;

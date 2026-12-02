@@ -4,10 +4,10 @@
 
 ### Changed
 
-*   Flat module layout: the `src/libs/` directory is gone and every module is a
-    direct child of the crate root, so `necom::libs::clust::hier` is now
-    `necom::clust::hier`. The library had never been published, and the extra
-    layer only made paths longer.
+*   Flat module layout in the library: its `src/libs/` directory is gone and
+    every module is a direct child of the crate root, so
+    `necom::libs::clust::hier` is now `necom::clust::hier`. The library had
+    never been published, and the extra layer only made paths longer.
 *   Replaced the nightly-only `portable_simd` implementation in `linalg`
     with the `wide` crate, so `necom` builds on stable Rust 1.89+.
 *   Moved the parallel output plumbing (`spawn_writer_and_pool`,
@@ -16,6 +16,15 @@
     `crossbeam-channel`, which drops seven crates from a library user's
     dependency tree (crossbeam-channel/-deque/-epoch/-utils, either, rayon,
     rayon-core).
+*   Moved the path helpers (`current_exe_string`, `path_to_str`,
+    `absolute_path`) out of `necom::io` into the CLI, which is their only
+    consumer. `necom::io` keeps the stream helpers (`reader`, `writer`,
+    `read_lines`, `read_names`, `read_replace_tsv`).
+*   Collected the CLI's non-command code under `crates/necom-cli/src/libs/`:
+    the shared `clap` argument builders (`args.rs`), the parallel output
+    pipeline (`par.rs`), the `pl condense` working-directory context
+    (`ctx.rs`), and the path helpers (`paths.rs`). `src/cmd_necom/` now holds
+    subcommand modules only.
 *   Split the project into a Cargo workspace:
     `crates/necom` (publish=true, core algorithms only) and
     `crates/necom-cli` (publish=true, command-line toolkit).

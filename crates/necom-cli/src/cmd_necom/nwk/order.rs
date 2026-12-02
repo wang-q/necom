@@ -9,7 +9,7 @@ pub fn make_subcommand() -> Command {
     Command::new("order")
         .about("Orders nodes in a Newick file")
         .after_help(include_str!("../../../help/nwk/order.md"))
-        .arg(crate::cmd_necom::args::infile_arg_required())
+        .arg(crate::libs::args::infile_arg_required())
         .arg(
             Arg::new("num_descendants")
                 .long("num-descendants")
@@ -73,10 +73,10 @@ pub fn make_subcommand() -> Command {
                 ])
                 .help("Format of the --olo distance matrix"),
         )
-        .arg(crate::cmd_necom::args::same_arg("0.0"))
-        .arg(crate::cmd_necom::args::missing_arg("1.0"))
-        .arg(crate::cmd_necom::args::name_list_arg())
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::same_arg("0.0"))
+        .arg(crate::libs::args::missing_arg("1.0"))
+        .arg(crate::libs::args::name_list_arg())
+        .arg(crate::libs::args::outfile_arg())
 }
 
 /// Execute the order command.
@@ -174,7 +174,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         output.push('\n');
     }
 
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
     let mut writer = necom::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
     writer.write_all(output.as_bytes())?;

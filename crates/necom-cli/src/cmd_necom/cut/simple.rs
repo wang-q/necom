@@ -2,8 +2,8 @@ use anyhow::Result;
 use clap::{ArgGroup, ArgMatches, Command};
 use necom::cut;
 
-use crate::cmd_necom::args;
 use crate::cmd_necom::cut::{load_tree, write_clusters, DispatchBuilder, OutputOptions};
+use crate::libs::args;
 
 /// Build the `cut simple` subcommand.
 pub fn make_subcommand() -> Command {

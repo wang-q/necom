@@ -8,7 +8,7 @@ pub fn make_subcommand() -> Command {
     Command::new("transform")
         .about("Applies mathematical transformations to a matrix")
         .after_help(include_str!("../../../help/mat/transform.md"))
-        .arg(crate::cmd_necom::args::infile_arg_required_with_help(
+        .arg(crate::libs::args::infile_arg_required_with_help(
             "Input PHYLIP matrix or pairwise TSV file",
         ))
         .arg(
@@ -52,10 +52,10 @@ pub fn make_subcommand() -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Normalize based on diagonal values"),
         )
-        .arg(crate::cmd_necom::args::mat_input_format_arg())
-        .arg(crate::cmd_necom::args::same_arg("0.0"))
-        .arg(crate::cmd_necom::args::missing_arg("1.0"))
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::mat_input_format_arg())
+        .arg(crate::libs::args::same_arg("0.0"))
+        .arg(crate::libs::args::missing_arg("1.0"))
+        .arg(crate::libs::args::outfile_arg())
 }
 /// Execute the transform command.
 pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
@@ -154,7 +154,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         &matrix, op, max_val, scale, offset, normalize,
     )?;
 
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
     let mut writer = necom::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 

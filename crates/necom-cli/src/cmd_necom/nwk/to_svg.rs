@@ -8,7 +8,7 @@ pub fn make_subcommand() -> Command {
     Command::new("to-svg")
         .about("Converts Newick trees to SVG format")
         .after_help(include_str!("../../../help/nwk/to-svg.md"))
-        .arg(crate::cmd_necom::args::infile_arg_required())
+        .arg(crate::libs::args::infile_arg_required())
         .arg(
             Arg::new("width")
                 .short('w')
@@ -27,7 +27,7 @@ pub fn make_subcommand() -> Command {
                 .value_parser(clap::value_parser!(f64))
                 .help("Vertical spacing between leaf nodes in pixels"),
         )
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::outfile_arg())
 }
 
 /// Execute the to-svg command.
@@ -68,7 +68,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     let out_string = necom::phylo::tree::io::to_svg(&tree, height, vskip, width);
 
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
     let mut writer = necom::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 

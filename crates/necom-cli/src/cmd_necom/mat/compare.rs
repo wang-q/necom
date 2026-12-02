@@ -23,8 +23,8 @@ pub fn make_subcommand() -> Command {
                 .index(2)
                 .help("Second PHYLIP matrix file"),
         )
-        .arg(crate::cmd_necom::args::mat_method_arg())
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::mat_method_arg())
+        .arg(crate::libs::args::outfile_arg())
 }
 /// Execute the compare command.
 pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
@@ -90,7 +90,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     log::info!("Common sequences: {}", common_names.len());
 
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
     let mut writer = necom::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 

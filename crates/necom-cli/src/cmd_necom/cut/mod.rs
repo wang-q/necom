@@ -75,7 +75,7 @@ pub struct OutputOptions<'a> {
 impl<'a> OutputOptions<'a> {
     /// Extract output options from parsed arguments.
     pub fn from_args(args: &'a ArgMatches) -> Result<Self> {
-        let outfile = crate::cmd_necom::args::get_outfile(args);
+        let outfile = crate::libs::args::get_outfile(args);
         let format = args.get_one::<String>("clust_format").unwrap();
         let rep_method = args.get_one::<String>("rep").unwrap().as_str();
         let rep_mode = RepMode::parse(rep_method)?;

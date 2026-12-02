@@ -8,22 +8,22 @@ pub fn make_subcommand() -> Command {
         .about("Clusters entries via K-Medoids")
         .visible_alias("km")
         .after_help(include_str!("../../../help/clust/k-medoids.md"))
-        .arg(crate::cmd_necom::args::infile_arg_required_with_help(
+        .arg(crate::libs::args::infile_arg_required_with_help(
             "Input file containing pairwise distances in .tsv format. [stdin] for standard input",
         ))
-        .arg(crate::cmd_necom::args::k_arg().required(true))
-        .arg(crate::cmd_necom::args::format_arg())
-        .arg(crate::cmd_necom::args::flat_rep_arg())
-        .arg(crate::cmd_necom::args::same_arg("0.0"))
-        .arg(crate::cmd_necom::args::missing_arg("1.0"))
-        .arg(crate::cmd_necom::args::runs_arg())
-        .arg(crate::cmd_necom::args::max_iter_arg())
-        .arg(crate::cmd_necom::args::seed_arg(
+        .arg(crate::libs::args::k_arg().required(true))
+        .arg(crate::libs::args::format_arg())
+        .arg(crate::libs::args::flat_rep_arg())
+        .arg(crate::libs::args::same_arg("0.0"))
+        .arg(crate::libs::args::missing_arg("1.0"))
+        .arg(crate::libs::args::runs_arg())
+        .arg(crate::libs::args::max_iter_arg())
+        .arg(crate::libs::args::seed_arg(
             None,
             None,
             "Random seed for reproducible initialization",
         ))
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::outfile_arg())
 }
 /// Execute the k-medoids command.
 pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
@@ -56,7 +56,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     if !opt_missing.is_finite() {
         anyhow::bail!("--missing must be a finite number, got {}", opt_missing);
     }
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
 
     // 2. Load Matrix (before opening writer so input failures do not
     //    truncate the output file).

@@ -2,8 +2,8 @@ use anyhow::Result;
 use clap::{ArgGroup, ArgMatches, Command};
 use necom::cut;
 
-use crate::cmd_necom::args;
 use crate::cmd_necom::cut::{init_stats_writer, load_tree};
+use crate::libs::args;
 
 /// Build the `cut scan-simple` subcommand.
 pub fn make_subcommand() -> Command {

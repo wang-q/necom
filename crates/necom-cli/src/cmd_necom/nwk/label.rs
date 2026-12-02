@@ -9,13 +9,13 @@ pub fn make_subcommand() -> Command {
     Command::new("label")
         .about("Extracts labels from a Newick file")
         .after_help(include_str!("../../../help/nwk/label.md"))
-        .arg(crate::cmd_necom::args::infile_arg_required())
-        .arg(crate::cmd_necom::args::internal_arg())
-        .arg(crate::cmd_necom::args::leaf_arg())
-        .arg(crate::cmd_necom::args::node_arg())
-        .arg(crate::cmd_necom::args::name_list_arg())
-        .arg(crate::cmd_necom::args::regex_arg())
-        .arg(crate::cmd_necom::args::descendants_arg())
+        .arg(crate::libs::args::infile_arg_required())
+        .arg(crate::libs::args::internal_arg())
+        .arg(crate::libs::args::leaf_arg())
+        .arg(crate::libs::args::node_arg())
+        .arg(crate::libs::args::name_list_arg())
+        .arg(crate::libs::args::regex_arg())
+        .arg(crate::libs::args::descendants_arg())
         .arg(
             Arg::new("root")
                 .long("root")
@@ -29,7 +29,7 @@ pub fn make_subcommand() -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Print labels on a single line, separated by tab stops"),
         )
-        .arg(crate::cmd_necom::args::monophyly_arg(
+        .arg(crate::libs::args::monophyly_arg(
             "Only print the labels when they form a clade",
         ))
         .arg(
@@ -46,7 +46,7 @@ pub fn make_subcommand() -> Command {
                 ])
                 .help("Add extra columns to output"),
         )
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::outfile_arg())
 }
 
 /// Execute the label command.
@@ -142,7 +142,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         }
     }
 
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
     let mut writer = necom::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
     writer.write_all(output.as_bytes())?;

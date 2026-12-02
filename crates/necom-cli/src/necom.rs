@@ -1,7 +1,7 @@
 use clap::{crate_authors, crate_version, ColorChoice, Command};
 
 mod cmd_necom;
-mod pl;
+mod libs;
 
 fn main() -> anyhow::Result<()> {
     // Default to `info` level so progress/warning messages remain visible by default,

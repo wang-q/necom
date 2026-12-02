@@ -79,10 +79,11 @@
 
 - `crates/necom/src/` 下的各模块（`clust/`、`cut/`、`eval/`、`pairmat/`、`phylo/`、`feature.rs`、`linalg.rs`、`io.rs`）是算法、数据结构、格式 I/O、共享工具的归宿。
 - `cmd_necom/` 仅负责：CLI 参数解析、参数转换、调用 `necom::*`、输出格式化。
-- 并发/流式输出这类管道设施（线程池、写线程、channel）属 CLI 层，放 `cmd_necom/par.rs`，不进库——库不该为它引入 `rayon` 与 `crossbeam-channel`。
+- 并发/流式输出这类管道设施（线程池、写线程、channel）属 CLI 层，放 `src/libs/par.rs`，不进库——库不该为它引入 `rayon` 与 `crossbeam-channel`。
+- 相对路径解析、路径转 UTF-8 字符串（`absolute_path` / `path_to_str` / `current_exe_string`）属 CLI 层，放 `src/libs/paths.rs`——库收到的是可直接使用的路径。
 - 单命令专用的复杂逻辑也放库里的对应模块，即使当前只有一个消费者。
 - 命令文件中内联的算法/业务逻辑应回迁到库。
-- CLI 参数构建器（`clap::Arg` 定义）出现两次即提取到 `cmd_necom/args.rs`，保证跨子命令的选项名称、短标志、帮助文本、默认值一致。
+- CLI 参数构建器（`clap::Arg` 定义）出现两次即提取到 `src/libs/args.rs`，保证跨子命令的选项名称、短标志、帮助文本、默认值一致。
 
 判断标准：涉及算法、数据结构、复杂流程控制的代码属 `crates/necom/src/`；只是 `clap` 参数 → 调用 → 打印的代码属 `cmd_necom/`。
 
@@ -162,8 +163,8 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
     - **`linalg.rs`** / **`io.rs`** — 线性代数与距离辅助、I/O 辅助。
 - **`crates/necom-cli/`** — 命令行工具。
   - **`src/necom.rs`** — bin 入口（`[[bin]] name = "necom"`），负责 `clap` 解析与分发。
-  - **`src/cmd_necom/`** — 命令实现：`clust`、`cut`、`eval`、`mat`、`nwk`、`pl`，以及共享参数构建器 `args.rs`、并行输出设施 `par.rs`（写线程 + rayon 池 + 成对迭代，`mat from-vector` 用）。
-  - **`src/pl/`** — `pl condense` 的流程上下文（依赖 `cmd_lib` / `tempfile`，属 CLI 层，不进 `crates/necom/`）。
+  - **`src/cmd_necom/`** — 命令实现：`clust`、`cut`、`eval`、`mat`、`nwk`、`pl`，每个文件只做参数解析 → 调用库 → 输出。
+  - **`src/libs/`** — CLI 内部的共享工具，不属任何命令族：`args.rs`（跨子命令的 `clap::Arg` 构建器）、`par.rs`（写线程 + rayon 池 + 成对迭代，`mat from-vector` 用）、`ctx.rs` / `paths.rs`（`pl condense` 的工作目录上下文与路径工具）。依赖 `cmd_lib` / `tempfile` / `rayon` / `crossbeam-channel`，不进 `crates/necom/`。
   - **`src/assets/template.tex`** — `nwk to-tex` 的 LaTeX 模板。
   - **`help/`** — 每个子命令的 `--help` after_help 文本（`include_str!` 内嵌）。**唯一手写源**，随 crate 一起发布；`docs/help/` 是构建时生成的镜像。
   - **`tests/`** — 集成测试与测试数据。
@@ -182,7 +183,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 ## 依赖
 
 - **库（`crates/necom`）**：`nom`（Newick 解析）、`petgraph`（图）、`indexmap`（保序名称→id）、`wide`（SIMD，取代了旧的 `portable_simd`）、`fixedbitset`、`rand`、`log`、`regex`、`anyhow`。库不依赖 `clap`，也不带线程池（`rayon` / `crossbeam-channel` 只属 CLI）。
-- **CLI（`crates/necom-cli`）**：`clap`（`cargo` feature）、`env_logger`、`cmd_lib` + `tempfile`（`pl condense` 流程）、`rayon` + `crossbeam-channel`（`cmd_necom/par.rs` 的写线程与线程池）、`log`、`regex`、`anyhow`。
+- **CLI（`crates/necom-cli`）**：`clap`（`cargo` feature）、`env_logger`、`cmd_lib` + `tempfile`（`pl condense` 流程）、`rayon` + `crossbeam-channel`（`src/libs/par.rs` 的写线程与线程池）、`log`、`regex`、`anyhow`。
 - **测试/基准**：`assert_cmd`、`rand`（dev）、`criterion`、`tempfile`（dev）。
 
 ## 帮助文本规范 (Help Text Style Guide)

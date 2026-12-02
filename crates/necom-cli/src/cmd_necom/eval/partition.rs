@@ -110,21 +110,21 @@ pub fn make_subcommand() -> Command {
                 .index(1)
                 .help("Partition file"),
         )
-        .arg(crate::cmd_necom::args::other_partition_arg())
-        .arg(crate::cmd_necom::args::matrix_arg())
-        .arg(crate::cmd_necom::args::tree_arg())
-        .arg(crate::cmd_necom::args::coords_arg())
-        .arg(crate::cmd_necom::args::clust_input_format_arg())
-        .arg(crate::cmd_necom::args::other_format_arg())
-        .arg(crate::cmd_necom::args::outfile_arg())
-        .arg(crate::cmd_necom::args::no_singletons_arg())
+        .arg(crate::libs::args::other_partition_arg())
+        .arg(crate::libs::args::matrix_arg())
+        .arg(crate::libs::args::tree_arg())
+        .arg(crate::libs::args::coords_arg())
+        .arg(crate::libs::args::clust_input_format_arg())
+        .arg(crate::libs::args::other_format_arg())
+        .arg(crate::libs::args::outfile_arg())
+        .arg(crate::libs::args::no_singletons_arg())
 }
 /// Execute the partition command.
 pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let p1_path = args
         .get_one::<String>("p1")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: p1"))?;
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
 
     // clust_input_format has a clap default value, so unwrap is safe.
     let format_str = args.get_one::<String>("clust_input_format").unwrap();

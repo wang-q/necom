@@ -6,12 +6,12 @@ pub fn make_subcommand() -> Command {
     Command::new("to-phylip")
         .about("Converts pairwise distances to a phylip distance matrix")
         .after_help(include_str!("../../../help/mat/to-phylip.md"))
-        .arg(crate::cmd_necom::args::infile_arg_required_with_help(
+        .arg(crate::libs::args::infile_arg_required_with_help(
             "Input file containing pairwise distances",
         ))
-        .arg(crate::cmd_necom::args::same_arg("0.0"))
-        .arg(crate::cmd_necom::args::missing_arg("1.0"))
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::same_arg("0.0"))
+        .arg(crate::libs::args::missing_arg("1.0"))
+        .arg(crate::libs::args::outfile_arg())
 }
 
 /// Execute the to-phylip command.
@@ -31,7 +31,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let matrix =
         necom::pairmat::NamedMatrix::from_pair_scores(infile, opt_same, opt_missing)?;
 
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
     let mut writer = necom::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 

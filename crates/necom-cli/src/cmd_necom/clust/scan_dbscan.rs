@@ -10,16 +10,16 @@ pub fn make_subcommand() -> Command {
     Command::new("scan-dbscan")
         .about("Scans DBSCAN epsilon and reports internal metrics")
         .after_help(include_str!("../../../help/clust/scan-dbscan.md"))
-        .arg(crate::cmd_necom::args::infile_arg_required_with_help(
+        .arg(crate::libs::args::infile_arg_required_with_help(
             "Input file containing pairwise distances in .tsv format. [stdin] for standard input",
         ))
-        .arg(crate::cmd_necom::args::format_arg())
-        .arg(crate::cmd_necom::args::flat_rep_arg())
-        .arg(crate::cmd_necom::args::same_arg("0.0"))
-        .arg(crate::cmd_necom::args::missing_arg("1.0"))
-        .arg(crate::cmd_necom::args::min_points_arg())
-        .arg(crate::cmd_necom::args::min_pct_arg())
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::format_arg())
+        .arg(crate::libs::args::flat_rep_arg())
+        .arg(crate::libs::args::same_arg("0.0"))
+        .arg(crate::libs::args::missing_arg("1.0"))
+        .arg(crate::libs::args::min_points_arg())
+        .arg(crate::libs::args::min_pct_arg())
+        .arg(crate::libs::args::outfile_arg())
         .arg(
             Arg::new("scan")
                 .long("scan")
@@ -67,7 +67,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         anyhow::bail!("--scan start must be a positive number, got {}", start);
     }
 
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
 
     // 2. Load matrix and resolve min_points
     let matrix =

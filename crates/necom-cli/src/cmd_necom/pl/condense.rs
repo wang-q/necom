@@ -6,13 +6,15 @@ use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::io::{Read, Write};
 
+use crate::libs::{absolute_path, path_to_str, PipelineCtx};
+
 /// Build the clap subcommand for condense.
 pub fn make_subcommand() -> Command {
     Command::new("condense")
         .about("Condenses subtrees based on taxonomy")
         .after_help(include_str!("../../../help/pl/condense.md"))
         .arg(
-            crate::cmd_necom::args::infile_arg_required_with_help(
+            crate::libs::args::infile_arg_required_with_help(
                 "Input Newick filename. [stdin] for standard input",
             ),
         )
@@ -37,16 +39,16 @@ pub fn make_subcommand() -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Write a map file `condensed.tsv`"),
         )
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::outfile_arg())
 }
 
 /// Execute the condense command.
 pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
     let map_requested = args.get_flag("map");
     if map_requested && outfile != "stdout" {
-        let map_path = necom::io::absolute_path("condensed.tsv")?;
-        let out_path = necom::io::absolute_path(outfile)?;
+        let map_path = absolute_path("condensed.tsv")?;
+        let out_path = absolute_path(outfile)?;
         anyhow::ensure!(
             map_path != out_path,
             "--map writes condensed.tsv, which conflicts with the --outfile '{}'; \
@@ -65,7 +67,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         anyhow::ensure!(*rank_col >= 1, "--rank must be >= 1, got {}", rank_col);
     }
 
-    let ctx = crate::pl::PipelineCtx::new("necom_condense_")?;
+    let ctx = PipelineCtx::new("necom_condense_")?;
     let exe = ctx.necom.clone();
 
     // Operating
@@ -96,7 +98,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
                 .with_context(|| "Failed to read from stdin")?;
             fs::write(&input_path, &content)
                 .with_context(|| "Failed to write stdin content to input.nwk")?;
-            necom::io::path_to_str(&input_path)?.to_string()
+            path_to_str(&input_path)?.to_string()
         }
     };
 
@@ -246,12 +248,12 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         write!(out, "{}", result_content)?;
         out.flush()?;
     } else {
-        fs::copy(necom::io::path_to_str(&final_tree_path)?, outfile)?;
+        fs::copy(path_to_str(&final_tree_path)?, outfile)?;
     }
 
     if args.get_flag("map") {
         fs::copy(
-            necom::io::path_to_str(&ctx.tempdir.path().join("condensed.tsv"))?,
+            path_to_str(&ctx.tempdir.path().join("condensed.tsv"))?,
             "condensed.tsv",
         )?;
     }

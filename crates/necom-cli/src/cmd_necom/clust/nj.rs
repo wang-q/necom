@@ -8,17 +8,17 @@ pub fn make_subcommand() -> Command {
     Command::new("nj")
         .about("Constructs a phylogenetic tree using Neighbor-Joining")
         .after_help(include_str!("../../../help/clust/nj.md"))
-        .arg(crate::cmd_necom::args::infile_arg_required_with_help(
+        .arg(crate::libs::args::infile_arg_required_with_help(
             "Input PHYLIP distance matrix file. [stdin] for standard input",
         ))
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::outfile_arg())
 }
 /// Execute the nj command.
 pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let infile = args
         .get_one::<String>("infile")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
 
     // Load matrix
     let matrix = necom::pairmat::NamedMatrix::from_relaxed_phylip(infile)?;

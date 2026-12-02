@@ -8,12 +8,12 @@ pub fn make_subcommand() -> Command {
     Command::new("subtree")
         .about("Extracts a subtree")
         .after_help(include_str!("../../../help/nwk/subtree.md"))
-        .arg(crate::cmd_necom::args::infile_arg_required())
-        .arg(crate::cmd_necom::args::node_arg())
-        .arg(crate::cmd_necom::args::name_list_arg())
-        .arg(crate::cmd_necom::args::regex_arg())
-        .arg(crate::cmd_necom::args::descendants_arg())
-        .arg(crate::cmd_necom::args::monophyly_arg(
+        .arg(crate::libs::args::infile_arg_required())
+        .arg(crate::libs::args::node_arg())
+        .arg(crate::libs::args::name_list_arg())
+        .arg(crate::libs::args::regex_arg())
+        .arg(crate::libs::args::descendants_arg())
+        .arg(crate::libs::args::monophyly_arg(
             "Only print the subtree when it's a clade",
         ))
         .arg(
@@ -32,7 +32,7 @@ pub fn make_subcommand() -> Command {
                 .default_value("0")
                 .help("Extend the subtree by N levels above the LCA"),
         )
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::outfile_arg())
 }
 
 /// Execute the subtree command.
@@ -128,7 +128,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         }
     }
 
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
     let mut writer = necom::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
     writer.write_all(output.as_bytes())?;

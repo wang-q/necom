@@ -9,7 +9,7 @@ pub fn make_subcommand() -> Command {
     Command::new("compare")
         .about("Compares trees (RF, WRF, KF distances)")
         .after_help(include_str!("../../../help/eval/compare.md"))
-        .arg(crate::cmd_necom::args::infile_arg_required_with_help(
+        .arg(crate::libs::args::infile_arg_required_with_help(
             "First input filename (or stdin)",
         ))
         .arg(
@@ -24,10 +24,13 @@ pub fn make_subcommand() -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Include trivial splits (single-leaf branches) in WRF/KF"),
         )
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::outfile_arg())
 }
-/// Load trees from `infile`, bailing with a clear message when the input is
-/// empty or contains no parseable trees.
+/// Load trees from `infile`.
+///
+/// An empty input yields an empty vector rather than an error, so the caller
+/// can report which of its inputs was empty; a non-empty input that does not
+/// parse is an error here.
 fn load_trees(infile: &str) -> anyhow::Result<Vec<Tree>> {
     let mut reader =
         necom::reader(infile).with_context(|| format!("failed to open {}", infile))?;
@@ -159,7 +162,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     }
 
     // 3. Output writer
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
     let mut writer = necom::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 

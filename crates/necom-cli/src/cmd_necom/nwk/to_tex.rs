@@ -11,8 +11,8 @@ pub fn make_subcommand() -> Command {
     Command::new("to-tex")
         .about("Converts Newick trees to a full LaTeX document")
         .after_help(include_str!("../../../help/nwk/to-tex.md"))
-        .arg(crate::cmd_necom::args::infile_arg_required())
-        .arg(crate::cmd_necom::args::bl_arg())
+        .arg(crate::libs::args::infile_arg_required())
+        .arg(crate::libs::args::bl_arg())
         .arg(
             Arg::new("forest")
                 .long("forest")
@@ -27,7 +27,7 @@ pub fn make_subcommand() -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Skip default font settings in the template to allow custom styles"),
         )
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::outfile_arg())
 }
 
 /// Execute the to-tex command.
@@ -139,7 +139,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     template.replace_range(style_begin..style_after_end, &style_replacement);
 
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
     let mut writer = necom::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 

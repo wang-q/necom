@@ -8,8 +8,8 @@ pub fn make_subcommand() -> Command {
     Command::new("topo")
         .about("Manipulates tree topology and attributes")
         .after_help(include_str!("../../../help/nwk/topo.md"))
-        .arg(crate::cmd_necom::args::infile_arg_required())
-        .arg(crate::cmd_necom::args::bl_arg())
+        .arg(crate::libs::args::infile_arg_required())
+        .arg(crate::libs::args::bl_arg())
         .arg(
             Arg::new("comment")
                 .long("comment")
@@ -17,9 +17,9 @@ pub fn make_subcommand() -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Keep comments"),
         )
-        .arg(crate::cmd_necom::args::internal_arg())
-        .arg(crate::cmd_necom::args::leaf_arg())
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::internal_arg())
+        .arg(crate::libs::args::leaf_arg())
+        .arg(crate::libs::args::outfile_arg())
 }
 
 /// Execute the topo command.
@@ -34,7 +34,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
     let trees = Tree::from_file(infile)?;
 
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
     let mut writer = necom::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 

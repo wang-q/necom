@@ -8,7 +8,7 @@ pub fn make_subcommand() -> Command {
     Command::new("indent")
         .about("Formats Newick trees with indentation")
         .after_help(include_str!("../../../help/nwk/indent.md"))
-        .arg(crate::cmd_necom::args::infile_arg_required())
+        .arg(crate::libs::args::infile_arg_required())
         .arg(
             Arg::new("text")
                 .long("text")
@@ -17,7 +17,7 @@ pub fn make_subcommand() -> Command {
                 .default_value("  ")
                 .help("Use this text instead of the default two spaces"),
         )
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::outfile_arg())
         .arg(
             Arg::new("compact")
                 .long("compact")
@@ -47,7 +47,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
     let trees = Tree::from_file(infile)?;
 
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
     let mut writer = necom::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 

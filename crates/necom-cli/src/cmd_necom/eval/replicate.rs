@@ -4,8 +4,11 @@ use necom::phylo::tree::{support, Tree};
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
 
-/// Load trees from `infile`, bailing with a clear message when the input is
-/// empty or contains no parseable trees.
+/// Load trees from `infile`.
+///
+/// An empty input yields an empty vector rather than an error, so the caller
+/// can report which of its inputs was empty; a non-empty input that does not
+/// parse is an error here.
 fn load_trees(infile: &str) -> anyhow::Result<Vec<Tree>> {
     let mut reader =
         necom::reader(infile).with_context(|| format!("failed to open {}", infile))?;
@@ -44,7 +47,7 @@ pub fn make_subcommand() -> Command {
     Command::new("replicate")
         .about("Assigns support values to internal nodes from replicate trees")
         .after_help(include_str!("../../../help/eval/replicate.md"))
-        .arg(crate::cmd_necom::args::target_tree_arg("Target tree file"))
+        .arg(crate::libs::args::target_tree_arg("Target tree file"))
         .arg(
             Arg::new("replicates")
                 .required(true)
@@ -66,7 +69,7 @@ pub fn make_subcommand() -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Override the root node label with its support value"),
         )
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::outfile_arg())
 }
 /// Execute the replicate command.
 pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
@@ -154,7 +157,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     // Open the output writer only after all input loading and clade counting
     // has succeeded, so that any failure during those steps does not truncate
     // an existing output file.
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
     let mut writer = necom::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 

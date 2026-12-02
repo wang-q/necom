@@ -9,9 +9,9 @@ pub fn make_subcommand() -> Command {
     Command::new("rename")
         .about("Renames nodes in a Newick file")
         .after_help(include_str!("../../../help/nwk/rename.md"))
-        .arg(crate::cmd_necom::args::infile_arg_required())
-        .arg(crate::cmd_necom::args::node_arg())
-        .arg(crate::cmd_necom::args::lca_arg())
+        .arg(crate::libs::args::infile_arg_required())
+        .arg(crate::libs::args::node_arg())
+        .arg(crate::libs::args::lca_arg())
         .arg(
             Arg::new("rename")
                 .long("rename")
@@ -21,7 +21,7 @@ pub fn make_subcommand() -> Command {
                 .action(ArgAction::Append)
                 .help("New name"),
         )
-        .arg(crate::cmd_necom::args::outfile_arg())
+        .arg(crate::libs::args::outfile_arg())
 }
 
 /// Execute the rename command.
@@ -128,7 +128,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         output.push('\n');
     }
 
-    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let outfile = crate::libs::args::get_outfile(args);
     let mut writer = necom::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
     writer.write_all(output.as_bytes())?;
