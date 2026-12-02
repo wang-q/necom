@@ -13,33 +13,20 @@ rust-version = "1.89"
 license = "MIT"
 
 [workspace.dependencies]
+# This table is a version list, not a dependency list: an entry only enters a
+# crate's dependency graph through `foo.workspace = true`. Keep here what more
+# than one crate actually declares; everything else is spelled out in the crate
+# that uses it, so its owner is visible without opening this file.
+
 # internal crates
 necom = { path = "crates/necom", version = "0.4.3" }
 
-# shared deps
+# used by both crates
 anyhow = "1.0.93"
-rayon = "1.10.0"
-
-# necom (library) deps
-nom = "8.0.0"
 regex = "1.11.1"
 log = "0.4"
-crossbeam-channel = "0.5"
-petgraph = "0.7.1"
-indexmap = "2.13.0"
-rand = { version = "0.9.0" }
-fixedbitset = "0.5.7"
-wide = "1.6"
-
-# necom-cli deps
-clap = { version = "4.5.28", features = ["cargo"] }
-env_logger = "0.11"
-cmd_lib = "1.9.6"
+rand = "0.9.0"
 tempfile = "3.14.0"
-
-# dev deps (workspace-level, tests/ and benches/)
-assert_cmd = "2.0.14"
-criterion = "0.5.1"
 
 [profile.release]
 lto = true

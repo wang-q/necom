@@ -16,20 +16,20 @@ publish = true
 
 [dependencies]
 anyhow.workspace = true
-nom.workspace = true
 regex.workspace = true
 log.workspace = true
-crossbeam-channel.workspace = true
-rayon.workspace = true
-petgraph.workspace = true
-indexmap.workspace = true
 rand.workspace = true
-fixedbitset.workspace = true
-wide.workspace = true
+nom = "8.0.0"
+crossbeam-channel = "0.5"
+rayon = "1.10.0"
+petgraph = "0.7.1"
+indexmap = "2.13.0"
+fixedbitset = "0.5.7"
+wide = "1.6"
 
 [dev-dependencies]
 tempfile.workspace = true
-criterion.workspace = true
+criterion = "0.5.1"
 
 [[bench]]
 name = "hier_benchmark"

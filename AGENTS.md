@@ -146,6 +146,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 
 ### 源代码组织 (Workspace)
 
+- **依赖声明**：`[workspace.dependencies]` 只是版本表，条目要经 `foo.workspace = true` 才进入某个 crate 的依赖图。只有**两个以上 crate 都声明**的依赖放这里（如 `anyhow`、`log`、`tempfile`），只被一个 crate 用的直接写在该 crate 的 `[dependencies]` 里——否则读依赖要翻两个文件。改完用 `cargo tree -p <crate> --depth 1` 复核归属。
 - **`crates/necom/`** — 核心算法库。
   - **`src/lib.rs`** — 库入口，导出 `pub mod libs;` 并 re-export `libs::io` 的 `read_lines` / `reader` / `writer`。下游 `use necom::libs::xxx`。
   - **`src/libs/`** — 共享工具库与核心逻辑：

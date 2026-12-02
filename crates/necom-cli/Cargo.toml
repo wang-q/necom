@@ -22,17 +22,16 @@ path = "src/necom.rs"
 necom.workspace = true
 
 anyhow.workspace = true
-rayon.workspace = true
 log.workspace = true
 regex.workspace = true
-
-clap.workspace = true
-env_logger.workspace = true
-cmd_lib.workspace = true
 tempfile.workspace = true
 
+clap = { version = "4.5.28", features = ["cargo"] }
+env_logger = "0.11"
+cmd_lib = "1.9.6"
+
 [dev-dependencies]
-assert_cmd.workspace = true
+assert_cmd = "2.0.14"
 rand.workspace = true
 
 [package.metadata.release]
