@@ -1,90 +1,71 @@
-# Releasing
+# 发版
 
-Two commands, in this order. The first one stops before uploading on purpose;
-the second one is plain Cargo.
+两条命令，按顺序执行。第一条故意停在上传之前，第二条是纯 Cargo 命令。
 
-## 1. Bump, changelog, tag
+## 1. 改版本号、写 CHANGELOG、打 tag
 
 ```bash
 cargo release patch --execute
 ```
 
-`release.toml` sets `publish = false`, so `cargo-release` does everything except
-upload the crates:
+`release.toml` 里设了 `publish = false`，所以 `cargo-release` 除上传之外的事都做：
 
-* bumps `version` in `[workspace.package]`, which both crates inherit;
-* rewrites the `necom` requirement in `[workspace.dependencies]` to the new
-  version;
-* updates the `Current release:` line in `README.md`;
-* moves the `## Unreleased` section of `CHANGELOG.md` to the new version and
-  opens a fresh empty `Unreleased` on top;
-* commits, creates the `v<version>` tag, and pushes both.
+* 改 `[workspace.package]` 的 `version`，两个 crate 都继承它；
+* 把 `[workspace.dependencies]` 里 `necom` 的版本要求改成新版本；
+* 更新 `README.md` 的 `Current release:` 行；
+* 把 `CHANGELOG.md` 的 `## Unreleased` 段改成新版本号，并在顶部开一个新的空 `Unreleased`；
+* 提交、打 `v<version>` tag、推送这两者。
 
-Drop `--execute` to preview the diffs without writing anything:
+去掉 `--execute` 就只打印 diff、不落盘：
 
 ```bash
 cargo release patch
 ```
 
-`patch`, `minor` and `major` are relative to the current workspace version. Pass
-an explicit version instead when the bump is not a plain increment:
+`patch` / `minor` / `major` 都相对于当前 workspace 版本。若这次不是规整递增，直接写明版本号：
 
 ```bash
 cargo release 0.5.0 --execute
 ```
 
-## 2. Publish
+## 2. 上传
 
 ```bash
 cargo publish --workspace
 ```
 
-Since Cargo 1.90 this publishes every crate in the workspace in dependency
-order. Cargo packages the whole set first, then verifies each crate against the
-others using a temporary local registry under `target/package/tmp-registry`, and
-only then uploads.
+Cargo 1.90 起，这条命令按依赖顺序发布 workspace 里的所有 crate：先把整批打完包，再用 `target/package/tmp-registry` 下的临时本地 registry 让每个 crate 对着同伴做 verify，最后才上传。
 
-That verification step is the reason a first release works in a single pass:
-`necom-cli` is built against the `necom` that was just packaged, not against
-whatever the crates.io index happens to contain. Verifying the two crates
-separately — which is what `cargo-release` does — fails on a first release,
-because `necom` is not on crates.io yet.
+那一步 verify 正是首发能一次过完的原因：`necom-cli` 是对着刚打包出来的 `necom` 构建的，不取决于 crates.io 索引里当下有什么。若像 `cargo-release` 那样把两个 crate 分开验证，首发必失败，因为 `necom` 还不在 crates.io 上。
 
-Preview it, including the full verification build:
+先预览一遍，包含完整的 verify 构建：
 
 ```bash
 cargo publish --workspace --dry-run
 ```
 
-## Before the first release
+## 首次发布之前
 
 ```bash
-cargo login          # once per machine
+cargo login          # 每台机器一次
 ```
 
-`CARGO_REGISTRY_TOKEN` must be set if you publish from CI.
+从 CI 发布时需要设 `CARGO_REGISTRY_TOKEN`。
 
-crates.io rate-limits **new** crates far more aggressively than new versions of
-existing ones: a burst of five, then roughly one per ten minutes. This workspace
-publishes two crates, so the first release fits inside the burst.
+crates.io 对**新 crate** 的限流比已有 crate 的新版本严格得多：先允许连发 5 个，之后大约每 10 分钟 1 个。本 workspace 只发两个 crate，首发落在连发额度之内。
 
-## When a publish fails halfway
+## 上传中途失败时
 
-`cargo publish` is not atomic. If it fails on the second crate, the first one is
-already published and cannot be taken back.
+`cargo publish` 不是原子的。若在第二个 crate 上失败，第一个已经上传，无法撤回。
 
-Do not simply re-run the command. Check which versions actually landed, then
-publish only what is missing:
+不要直接重跑整条命令。先确认哪些版本真的上去了，再只补发缺的那个：
 
 ```bash
 cargo publish -p necom-cli
 ```
 
-An existing version cannot be republished. If the content needs to change, bump
-again with `cargo release patch --execute` and publish the new version.
+已存在的版本不能重新发布。若内容必须改，用 `cargo release patch --execute` 再升一版，发布新版本。
 
-## Version policy
+## 版本策略
 
-Both crates share the workspace version. They are released together, and
-`necom-cli` requires the matching `necom`, so a user who installs the binary
-gets the library it was built against.
+两个 crate 共用 workspace 版本，一起发布；`necom-cli` 要求版本匹配的 `necom`，所以用户装到的二进制，就是基于它编译时所用的那个库。

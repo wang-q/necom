@@ -241,7 +241,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 
 - **`docs/`**：用户向文档（英文），由 `book.toml` 组成 mdBook 站点（`src = "docs"`），入口 `docs/SUMMARY.md`。目录内每个 md 都会出现在站点里，维护者向文档不放这里。
 - **`notes/`**：开发者向笔记（中文）。`notes/design/README.md` 是索引。
-  - **`RELEASING.md`**：发版手册（英文，命令与输出为准），放在 `notes/` 顶层、不进 mdBook。
+  - **`RELEASING.md`**：发版手册（中文，命令与输出保持原文），放在 `notes/` 顶层、不进 mdBook。
   - **已冻结**：`phylo.md`（`libs/phylo` 架构规范）、`clust-impl.md`（`libs/clust` 内存布局与算法）、`denied.md`（跨命令已决策不实现的功能）。
   - **草稿**：`eval-planned.md`（尚未实现的 `eval tree` / `eval quartet` 设计稿；`partition` / `compare` / `replicate` 已实现）、`eval-boot.md`（bootstrap p-value 设计稿）。
 - 提新功能前先看 `notes/design/denied.md`，避免重复讨论已否决的方案。
