@@ -11,7 +11,7 @@ pub fn make_subcommand() -> Command {
         .arg(crate::libs::args::infile_arg_required_with_help(
             "Input file containing pairwise distances in .tsv format. [stdin] for standard input",
         ))
-        .arg(crate::libs::args::format_arg())
+        .arg(crate::libs::args::output_format_arg())
         .arg(crate::libs::args::flat_rep_arg())
         .arg(crate::libs::args::same_arg("0.0"))
         .arg(crate::libs::args::missing_arg("1.0"))

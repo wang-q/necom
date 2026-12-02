@@ -97,20 +97,36 @@ fn command_mat_format_lower() {
 
 #[test]
 fn command_mat_format_strict() {
+    // Distinct 10-byte names round-trip through strict output.
     let (stdout, _) = NecomCmd::new()
-        .args(&["mat", "format", "tests/mat/IBPA.phy", "--format", "strict"])
+        .args(&["mat", "format", "stdin", "--format", "strict"])
+        .stdin("2\nAAAAAAAAAA 0 0.5\nBBBBBBBBBB 0.5 0\n")
         .run();
 
-    assert_eq!(stdout.lines().count(), 11);
+    assert_eq!(stdout.lines().count(), 3);
 
     let lines: Vec<&str> = stdout.lines().collect();
-    assert_eq!(lines[0].trim(), "10"); // Number of sequences line
+    assert_eq!(lines[0].trim(), "2"); // Number of sequences line
 
     // Check format of the first sequence
-    let first_seq = lines[1];
-    assert!(first_seq.starts_with("IBPA_ECOLI"));
-    assert_eq!(first_seq.chars().take(10).count(), 10); // Name length limit
-    assert!(first_seq.contains(" 0.000000")); // Formatted distance value
+    assert!(lines[1].starts_with("AAAAAAAAAA"));
+    assert_eq!(lines[1].chars().take(10).count(), 10); // Name length limit
+    assert!(lines[1].contains(" 0.000000")); // Formatted distance value
+}
+
+#[test]
+fn command_mat_format_strict_name_collision_errors() {
+    // `IBPA_ECOLI` and `IBPA_ECOLI_GA` both truncate to `IBPA_ECOLI`; writing
+    // strict output would make the two taxa indistinguishable.
+    let (_, stderr) = NecomCmd::new()
+        .args(&["mat", "format", "tests/mat/IBPA.phy", "--format", "strict"])
+        .run_fail();
+
+    assert!(
+        stderr.contains("10 bytes"),
+        "expected a truncation-collision error, got: {}",
+        stderr
+    );
 }
 
 #[test]
@@ -877,6 +893,26 @@ fn command_mat_format_bad_infile_does_not_truncate_outfile() {
         out_path,
     );
     assert!(!success, "expected failure for nonexistent input");
+    let preserved = std::fs::read_to_string(out_path).unwrap();
+    assert_eq!(preserved, "preserve me");
+}
+
+#[test]
+fn command_mat_format_strict_collision_does_not_truncate_outfile() {
+    // The strict name-collision check runs before the writer opens, so a
+    // failed conversion must leave an existing outfile intact.
+    let existing = sentinel_outfile("preserve me");
+    let out_path = existing.path().to_str().unwrap();
+    let (success, _, stderr) = run_with_outfile(
+        &["mat", "format", "tests/mat/IBPA.phy", "--format", "strict"],
+        out_path,
+    );
+    assert!(!success, "expected failure for colliding strict names");
+    assert!(
+        stderr.contains("10 bytes"),
+        "expected a truncation-collision error, got: {}",
+        stderr
+    );
     let preserved = std::fs::read_to_string(out_path).unwrap();
     assert_eq!(preserved, "preserve me");
 }

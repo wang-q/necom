@@ -68,6 +68,9 @@ variants, and lower-triangular form.
 A sparse list representation of pairwise distances or similarities:
 
 - **Format**: tab-separated three columns: `name1\tname2\tdistance`
+- **Malformed rows**: rows with the wrong number of fields, an invalid score, or an empty name are
+  skipped with a warning; the matrix is built from the remaining rows and missing pairs take the
+  `--missing` default. This differs from PHYLIP input, where malformed lines are errors.
 - **Characteristics**: Suitable for sparse graphs or as an exchange format with other tools (e.g.,
   BLAST/MMseqs2).
 - **Conversion**: Use `necom mat to-phylip` to assemble into a PHYLIP matrix,

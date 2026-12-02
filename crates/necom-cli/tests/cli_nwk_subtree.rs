@@ -261,3 +261,51 @@ fn command_subtree_condense_named_member_count() {
     // Named nodes: A, B, X, C, D, Y, Root = 7
     assert!(stdout.contains("member=7"));
 }
+
+#[test]
+fn command_subtree_no_selector_warns_and_writes_nothing() {
+    let (stdout, stderr) = NecomCmd::new()
+        .args(&["nwk", "subtree", "stdin"])
+        .stdin("(A,B);")
+        .run();
+
+    assert_eq!(stdout, "");
+    assert!(
+        stderr.contains("no --node/--name-list/--regex provided"),
+        "expected a selector warning, got stderr: {}",
+        stderr
+    );
+}
+
+#[test]
+fn command_subtree_monophyly_rejection_warns() {
+    // `-M` rejects a non-clade selection; the empty result must be announced.
+    let (stdout, stderr) = NecomCmd::new()
+        .args(&["nwk", "subtree", "stdin", "-n", "A", "-M"])
+        .stdin("((A,B),C);")
+        .run();
+
+    assert_eq!(stdout, "");
+    assert!(
+        stderr.contains("do not form a clade"),
+        "expected a monophyly warning, got stderr: {}",
+        stderr
+    );
+}
+
+#[test]
+fn command_subtree_monophyly_too_few_leaves_warns() {
+    // Ancestor + descendant is monophyletic but has only one leaf, so `-M`
+    // rejects it; that case must be warned about too.
+    let (stdout, stderr) = NecomCmd::new()
+        .args(&["nwk", "subtree", "stdin", "-n", "Root", "-n", "X", "-M"])
+        .stdin("((A,B)X,C)Root;")
+        .run();
+
+    assert_eq!(stdout, "");
+    assert!(
+        stderr.contains("fewer than two leaves"),
+        "expected a leaf-count warning, got stderr: {}",
+        stderr
+    );
+}

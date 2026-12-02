@@ -53,12 +53,15 @@ impl Tree {
         id
     }
 
-    /// Get number of nodes
+    /// Get number of non-deleted nodes.
+    ///
+    /// This is O(n) in the node count (it scans every slot), so avoid calling it
+    /// inside loops over nodes.
     pub fn len(&self) -> usize {
         self.nodes.iter().filter(|n| !n.deleted).count()
     }
 
-    /// Check if tree is empty
+    /// Check if the tree has no non-deleted nodes. O(n); see [`Tree::len`].
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
@@ -241,9 +244,21 @@ impl Tree {
         query::get_distance(self, a, b)
     }
 
-    /// Distance between two nodes. Uses branch lengths if non-zero, else edge count.
+    /// Distance between two nodes. Uses branch lengths if the tree has any
+    /// non-root branch length, else edge count.
     pub fn node_distance(&self, a: NodeId, b: NodeId) -> anyhow::Result<f64> {
         query::node_distance(self, a, b)
+    }
+
+    /// Distance between two nodes in an explicit unit (`true` = sum of branch
+    /// lengths, `false` = edge count).
+    pub fn node_distance_in(
+        &self,
+        a: NodeId,
+        b: NodeId,
+        weighted: bool,
+    ) -> anyhow::Result<f64> {
+        query::node_distance_in(self, a, b, weighted)
     }
 
     /// Find all nodes matching a predicate.

@@ -59,11 +59,17 @@ pub fn compute_all_bitsets(
             let mut bitset = FixedBitSet::with_capacity(num_leaves);
 
             if node.is_leaf() {
-                if let Some(name) = &node.name {
-                    if let Some(&idx) = leaf_map.get(name) {
-                        bitset.set(idx, true);
-                    }
-                }
+                let idx = node
+                    .name
+                    .as_deref()
+                    .and_then(|name| leaf_map.get(name))
+                    .ok_or_else(|| {
+                        anyhow::anyhow!(
+                            "leaf '{}' is not present in the leaf map; all leaves must be named and shared across trees",
+                            node.name.as_deref().unwrap_or("<unnamed>")
+                        )
+                    })?;
+                bitset.set(*idx, true);
             } else {
                 for &child in &node.children {
                     if let Some(child_bs) = node_bitsets.get(&child) {
@@ -92,6 +98,25 @@ pub fn annotate_support(
     as_percent: bool,
     override_root: bool,
 ) -> anyhow::Result<()> {
+    let missing: Vec<&str> = target
+        .nodes
+        .iter()
+        .filter(|n| !n.deleted && n.is_leaf())
+        .filter(|n| {
+            n.name
+                .as_deref()
+                .is_none_or(|name| !leaf_map.contains_key(name))
+        })
+        .map(|n| n.name.as_deref().unwrap_or("<unnamed>"))
+        .collect();
+    if !missing.is_empty() {
+        anyhow::bail!(
+            "target tree has {} leaf/leaves missing from the support leaf map (e.g. {}); target and replicate trees must share the same named leaf set",
+            missing.len(),
+            missing.iter().take(3).copied().collect::<Vec<_>>().join(", ")
+        );
+    }
+
     let target_bitsets = compute_all_bitsets(target, leaf_map)?;
     let num_leaves = leaf_map.len();
     for (id, bs) in target_bitsets {
@@ -263,6 +288,29 @@ mod tests {
             .filter_map(|n| n.name.clone())
             .collect();
         assert_eq!(names, vec!["2", "2"]);
+    }
+
+    #[test]
+    fn annotate_support_rejects_target_leaves_missing_from_map() {
+        let replicate = Tree::from_newick("((A,B),C);").unwrap();
+        let leaf_map = build_leaf_map(&replicate).unwrap();
+        let counts = count_clades(&[replicate], &leaf_map).unwrap();
+
+        let mut target = Tree::from_newick("((A,B),(C,D));").unwrap();
+        let err = annotate_support(&mut target, &leaf_map, &counts, 1, false, false)
+            .unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains('D'), "unexpected error: {}", msg);
+        // The failed call must not have written any support labels.
+        assert!(target.nodes.iter().all(|n| n.is_leaf() || n.name.is_none()));
+    }
+
+    #[test]
+    fn count_clades_rejects_replicate_leaves_missing_from_map() {
+        let base = Tree::from_newick("((A,B),C);").unwrap();
+        let leaf_map = build_leaf_map(&base).unwrap();
+        let reps = vec![base, Tree::from_newick("((A,B),D);").unwrap()];
+        assert!(count_clades(&reps, &leaf_map).is_err());
     }
 
     #[test]

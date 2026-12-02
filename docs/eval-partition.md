@@ -207,9 +207,11 @@ geometry/statistics of the data).
       or when all pairwise distances are equal (zero variance in the denominator).
     - **Disadvantages**: High computational complexity ($O(N^2 \log N)$), requiring sorting of all
       pairwise distances.
-- **Hubert's Gamma**
-    - **Principle**: Correlation between the distance matrix and a binary clustering matrix (0 =
-      same cluster, 1 = different clusters).
+- **Gamma (`gamma`, point-biserial correlation)**
+    - **Principle**: Pearson correlation between the distance matrix and a binary clustering matrix
+      (0 = same cluster, 1 = different clusters). Despite the historical column name, this is not
+      Hubert's Γ, which counts concordant and discordant pairs; the column name is kept for
+      compatibility.
     - **Range**: `[-1, 1]`. **Larger is better** (Y=1 means different clusters; larger Gamma means
       between-cluster distances exceed within-cluster distances more strongly).
     - **Boundary cases**: Returns `0.0` when there are fewer than 2 samples, or when the distance

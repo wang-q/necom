@@ -61,13 +61,29 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     let mut output = String::new();
 
+    // Whether any name-based selector was supplied. Distinguishes "no selector
+    // at all" from "selector matched nothing" in the warnings below.
+    let has_selector = args.get_one::<String>("name_list").is_some()
+        || args.get_one::<String>("regex").is_some()
+        || args.get_many::<String>("node").is_some();
+
     for tree in &mut trees {
         // IDs matching names
         let ids = super::common::match_names(tree, args, false)?;
 
         if ids.is_empty() {
             // No name-based selector was provided; per the help docs, generate
-            // no output rather than defaulting to all named nodes.
+            // no output rather than defaulting to all named nodes. Warn so an
+            // empty result is not mistaken for a successful extraction.
+            if has_selector {
+                log::warn!(
+                    "no nodes matched the selection; no subtree is written for this tree"
+                );
+            } else {
+                log::warn!(
+                    "no --node/--name-list/--regex provided; no subtree is written"
+                );
+            }
             continue;
         }
 
@@ -79,6 +95,9 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         // terminal (leaf) nodes, matching the documented behavior.
         if is_monophyly {
             if !tree.is_clade(&ids_vec) {
+                log::warn!(
+                    "selected nodes do not form a clade with at least two nodes; no subtree is written for this tree"
+                );
                 continue;
             }
             let leaf_count = ids_vec
@@ -86,6 +105,9 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
                 .filter(|&&id| tree.get_node(id).map(|n| n.is_leaf()).unwrap_or(false))
                 .count();
             if leaf_count < 2 {
+                log::warn!(
+                    "selection contains fewer than two leaves; no subtree is written for this tree"
+                );
                 continue;
             }
         }

@@ -39,12 +39,17 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         writer.write_fmt(format_args!("{}\n", stat::TreeSummary::tsv_header()))?;
     }
 
-    for tree in trees {
-        let s = stat::tree_summary(&tree);
+    for (i, tree) in trees.iter().enumerate() {
+        let s = stat::tree_summary(tree);
 
         if style == "line" {
             writer.write_fmt(format_args!("{}\n", s.to_tsv_line()))?;
         } else {
+            // Separate key-value blocks so consecutive trees cannot be read as
+            // one long block.
+            if i > 0 {
+                writer.write_all(b"\n")?;
+            }
             for line in s.to_kv_lines() {
                 writer.write_fmt(format_args!("{}\n", line))?;
             }

@@ -22,14 +22,15 @@ impl DistanceMatrix for NamedMatrix {
 
 /// Wrapper for `Tree` to implement `DistanceMatrix`.
 ///
-/// Uses `Tree::node_distance`, which returns the patristic distance (sum of
-/// branch lengths along the LCA path) when the absolute value exceeds `1e-9`,
-/// and otherwise falls back to the number of edges. This makes the wrapper
-/// meaningful for cladograms (trees with all-zero branch lengths), where a
-/// pure weighted sum would collapse every pair distance to zero.
+/// The distance unit is chosen once, when the wrapper is built: if the tree has
+/// any non-root branch length, distances are patristic (sum of branch lengths
+/// along the LCA path); otherwise they are topological (number of edges). This
+/// keeps cladograms usable, where a pure weighted sum would collapse every pair
+/// distance to zero, and keeps a single metric from mixing both units.
 pub struct TreeDistance {
     tree: Tree,
     name_map: HashMap<String, usize>,
+    weighted: bool,
 }
 
 impl TreeDistance {
@@ -52,7 +53,12 @@ impl TreeDistance {
                 }
             }
         }
-        Ok(Self { tree, name_map })
+        let weighted = crate::phylo::tree::stat::has_branch_lengths(&tree);
+        Ok(Self {
+            tree,
+            name_map,
+            weighted,
+        })
     }
 }
 
@@ -61,7 +67,9 @@ impl DistanceMatrix for TreeDistance {
         let n1 = self.name_map.get(id1);
         let n2 = self.name_map.get(id2);
         if let (Some(&id1), Some(&id2)) = (n1, n2) {
-            self.tree.node_distance(id1, id2).unwrap_or(f64::NAN)
+            self.tree
+                .node_distance_in(id1, id2, self.weighted)
+                .unwrap_or(f64::NAN)
         } else {
             f64::NAN
         }
@@ -295,14 +303,16 @@ pub fn c_index_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> f64
     (s_w - s_min) / (s_max - s_min)
 }
 
-/// Calculate Hubert's Gamma
+/// Point-biserial correlation between distances and cluster membership.
 ///
-/// Correlation between the distance matrix and the binary matrix of cluster membership.
-/// Here we define the binary matrix Y as:
+/// Despite the historical output name `gamma`, this is **not** Hubert's Gamma:
+/// it is the Pearson correlation between the distance matrix and a binary
+/// matrix of cluster membership, with no concordant/discordant pair counts.
+/// The binary matrix Y is defined as:
 /// Y_ij = 0 if i and j are in the same cluster
 /// Y_ij = 1 if i and j are in different clusters
 ///
-/// High Gamma indicates that distances between different clusters are generally larger
+/// High values indicate that distances between different clusters are generally larger
 /// than distances within the same cluster.
 /// Range: [-1, 1]. Higher is better.
 pub fn gamma_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> f64 {

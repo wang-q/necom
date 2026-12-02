@@ -117,7 +117,12 @@ pub fn is_binary(tree: &Tree) -> bool {
         .all(|n| n.deleted || n.children.is_empty() || n.children.len() == 2)
 }
 
-/// Check if the tree is rooted (root node has degree 2).
+/// Check whether the tree is "rooted" in the `nwk stat` sense: its root has
+/// exactly two children.
+///
+/// This is a structural heuristic, not the phylogenetic notion of a rooted
+/// tree: a multifurcating root is reported as unrooted even though the tree is
+/// still directed.
 pub fn is_rooted(tree: &Tree) -> bool {
     if let Some(root_id) = tree.get_root() {
         if let Some(node) = tree.get_node(root_id) {
@@ -129,8 +134,9 @@ pub fn is_rooted(tree: &Tree) -> bool {
 
 /// Check whether the tree has any non-root branch lengths.
 ///
-/// The root node's length has no parent edge, so it is ignored. This is used
-/// by visualization commands to decide between cladogram and phylogram modes.
+/// The root node's length has no parent edge, so it is ignored. Distance
+/// calculations and visualization commands use this to decide between
+/// patristic and topological units.
 pub fn has_branch_lengths(tree: &Tree) -> bool {
     if let Some(root) = tree.get_root() {
         let ids = tree.preorder(root);

@@ -246,7 +246,6 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 
 - **`docs/`**：用户向文档（英文），由 `book.toml` 组成 mdBook 站点（`src = "docs"`），入口 `docs/SUMMARY.md`。目录内每个 md 都会出现在站点里，维护者向文档不放这里。
 - **`notes/`**：开发者向笔记（中文）。`notes/design/README.md` 是索引。
-  - **`issues.md`**：待处理问题清单（现象 / 复现 / 证据 / 影响 / 处理方向 / 验收），按 P0–P2 分级；修完把该节移进「已处理」。
   - **`dependencies.md`**：依赖与 `Cargo.lock` 策略（为什么提交 lock、升级节奏、何时改回不入库）。
   - **`RELEASING.md`**：发版手册（中文，命令与输出保持原文），放在 `notes/` 顶层、不进 mdBook。
   - **已冻结**：`phylo.md`（`phylo` 架构规范）、`clust-impl.md`（`clust` 内存布局与算法）、`denied.md`（跨命令已决策不实现的功能）。

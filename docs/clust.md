@@ -68,6 +68,8 @@ Tree-building commands always output a Newick tree.
 - **Input**: Pairwise relations in TSV format (`name1\tname2\t[weight]`); the weight column is
   ignored.
 - **Output**: `cluster` (default) or `pair` format, controlled by `--format`.
+- **Representative selection**: `cc` has no `--rep` option. The representative is always the
+  alphabetically first member of each component.
 
 ### K-Medoids
 

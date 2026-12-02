@@ -3,7 +3,10 @@ use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
 use anyhow::Result;
 
-/// Cut tree into K clusters
+/// Cut tree into K clusters.
+///
+/// When `k` is greater than or equal to the number of leaves, every leaf
+/// becomes its own cluster (no error is returned).
 pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
     if k == 0 {
         anyhow::bail!("K must be >= 1");

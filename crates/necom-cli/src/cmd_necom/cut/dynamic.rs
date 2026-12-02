@@ -14,7 +14,7 @@ pub fn make_subcommand() -> Command {
         .arg(args::min_size_arg().required(true))
         .arg(args::deep_split_arg())
         .arg(args::max_tree_height_arg())
-        .arg(args::format_arg())
+        .arg(args::output_format_arg())
         .arg(args::rep_arg())
         .arg(args::outfile_arg())
         .arg(args::support_arg())

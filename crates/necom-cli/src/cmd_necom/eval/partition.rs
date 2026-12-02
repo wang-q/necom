@@ -2,7 +2,7 @@ use anyhow::Context;
 use clap::{Arg, ArgMatches, Command};
 use necom::eval::{
     load_batch_partitions, load_partition, remove_singletons, run_batch, run_single,
-    Coordinates, DistanceMatrix, EvalTarget, LabelMap, PartitionFormat, TreeDistance,
+    Coordinates, EvalTarget, LabelMap, PartitionFormat, TreeDistance,
 };
 use necom::pairmat::NamedMatrix;
 use necom::phylo::tree::Tree;
@@ -99,6 +99,140 @@ fn ensure_partitions_align(
     Ok(())
 }
 
+/// Evaluation targets loaded from `--other`, `--matrix`, `--tree`, `--coords`.
+///
+/// Shared by single and batch mode so that loading and validation rules are
+/// written once. At most one field is `Some`; mutual exclusion is enforced
+/// before this struct is built.
+struct Targets {
+    other: Option<LabelMap>,
+    matrix: Option<NamedMatrix>,
+    tree: Option<TreeDistance>,
+    coords: Option<Coordinates>,
+}
+
+impl Targets {
+    fn is_empty(&self) -> bool {
+        self.other.is_none()
+            && self.matrix.is_none()
+            && self.tree.is_none()
+            && self.coords.is_none()
+    }
+
+    fn eval_targets(&self) -> Vec<EvalTarget<'_>> {
+        let mut targets = Vec::new();
+        if let Some(ref other) = self.other {
+            targets.push(EvalTarget::External(other));
+        }
+        if let Some(ref matrix) = self.matrix {
+            targets.push(EvalTarget::Matrix(matrix));
+        }
+        if let Some(ref tree) = self.tree {
+            targets.push(EvalTarget::Matrix(tree));
+        }
+        if let Some(ref coords) = self.coords {
+            targets.push(EvalTarget::Coords(coords));
+        }
+        targets
+    }
+
+    /// Borrow the single target used by single mode.
+    fn single_eval_target(&self) -> anyhow::Result<EvalTarget<'_>> {
+        self.eval_targets()
+            .pop()
+            .ok_or_else(|| anyhow::anyhow!("no evaluation target specified"))
+    }
+}
+
+/// Resolve the format used to read `--other`/`--truth`.
+///
+/// `--other-format` overrides; otherwise `default` applies (the p1 format in
+/// single mode, and `cluster` in batch mode where p1 is a Long file).
+fn resolve_other_format(
+    args: &ArgMatches,
+    default: PartitionFormat,
+) -> anyhow::Result<PartitionFormat> {
+    match args.get_one::<String>("other_format") {
+        Some(s) => s
+            .parse::<PartitionFormat>()
+            .map_err(|e| anyhow::anyhow!("Invalid --other-format: {}", e)),
+        None => Ok(default),
+    }
+}
+
+/// Load a tree file that must contain exactly one tree.
+fn load_single_tree(path: &str) -> anyhow::Result<Tree> {
+    let mut trees = Tree::from_file(path)?;
+    if trees.len() != 1 {
+        anyhow::bail!("Tree file must contain exactly one tree.");
+    }
+    Ok(trees.remove(0))
+}
+
+/// Load every evaluation target and check that each partition in `partitions`
+/// is covered by the distance source.
+fn load_targets(
+    args: &ArgMatches,
+    other_format: PartitionFormat,
+    remove_singletons_flag: bool,
+    partitions: &[&LabelMap],
+) -> anyhow::Result<Targets> {
+    let other = if let Some(path) = args.get_one::<String>("other") {
+        let mut truth = load_partition(path, other_format)?;
+        if remove_singletons_flag {
+            remove_singletons(&mut truth);
+        }
+        // Catches both "empty --other file" and "--no-singletons removed every
+        // cluster" cases. Without this, comparisons would run on empty sets and
+        // emit misleading all-zero rows.
+        ensure_non_empty(&truth, "partition --other")?;
+        Some(truth)
+    } else {
+        None
+    };
+
+    let matrix = if let Some(path) = args.get_one::<String>("matrix") {
+        let matrix = NamedMatrix::from_relaxed_phylip(path)?;
+        let matrix_names: HashSet<String> =
+            matrix.get_names().into_iter().cloned().collect();
+        for partition in partitions {
+            ensure_names_cover_partition(partition, &matrix_names, "--matrix")?;
+        }
+        Some(matrix)
+    } else {
+        None
+    };
+
+    let tree = if let Some(path) = args.get_one::<String>("tree") {
+        let tree = load_single_tree(path)?;
+        let tree_names: HashSet<String> =
+            tree.get_leaf_names().into_iter().flatten().collect();
+        for partition in partitions {
+            ensure_names_cover_partition(partition, &tree_names, "--tree")?;
+        }
+        Some(TreeDistance::new(tree)?)
+    } else {
+        None
+    };
+
+    let coords = if let Some(path) = args.get_one::<String>("coords") {
+        let coords = Coordinates::from_path(path)?;
+        for partition in partitions {
+            ensure_coords_cover_partition(partition, &coords)?;
+        }
+        Some(coords)
+    } else {
+        None
+    };
+
+    Ok(Targets {
+        other,
+        matrix,
+        tree,
+        coords,
+    })
+}
+
 /// Build the clap subcommand for partition.
 pub fn make_subcommand() -> Command {
     Command::new("partition")
@@ -114,7 +248,7 @@ pub fn make_subcommand() -> Command {
         .arg(crate::libs::args::matrix_arg())
         .arg(crate::libs::args::tree_arg())
         .arg(crate::libs::args::coords_arg())
-        .arg(crate::libs::args::clust_input_format_arg())
+        .arg(crate::libs::args::partition_input_format_arg())
         .arg(crate::libs::args::other_format_arg())
         .arg(crate::libs::args::outfile_arg())
         .arg(crate::libs::args::no_singletons_arg())
@@ -178,72 +312,17 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             anyhow::bail!("no batch groups found in partition file");
         }
 
-        // Determine the format for `--other`. In batch mode p1 is Long
-        // (multi-partition), so the truth file cannot also be Long.
-        // `--other-format` overrides; otherwise default to `Cluster`.
-        let other_format = match args.get_one::<String>("other_format") {
-            Some(s) => match s.parse::<PartitionFormat>() {
-                Ok(f) => f,
-                Err(e) => anyhow::bail!("Invalid --other-format: {}", e),
-            },
-            None => PartitionFormat::Cluster,
-        };
+        // In batch mode p1 is Long (multi-partition), so the truth file cannot
+        // also be Long: `--other-format` overrides, otherwise `cluster`.
+        let other_format = resolve_other_format(args, PartitionFormat::Cluster)?;
 
-        // Prepare resources (I/O stays in cmd layer).
-        let p2 = if let Some(p2_path) = args.get_one::<String>("other") {
-            let mut truth = load_partition(p2_path, other_format)?;
-            if remove_singletons_flag {
-                remove_singletons(&mut truth);
-            }
-            // Catches both "empty --other file" and "--no-singletons removed
-            // every cluster" cases. Without this, every batch group would be
-            // retained down to an empty set, alignment would succeed on two
-            // empty sets, and `run_batch` would emit misleading all-zero rows.
-            ensure_non_empty(&truth, "partition --other")?;
-            Some(truth)
-        } else {
-            None
-        };
+        // Prepare resources (I/O stays in cmd layer) and validate that every
+        // batch group is covered by the distance source.
+        let partitions: Vec<&LabelMap> = batches.iter().map(|(_, p1)| p1).collect();
+        let targets =
+            load_targets(args, other_format, remove_singletons_flag, &partitions)?;
 
-        let dist_provider: Option<Box<dyn DistanceMatrix>> =
-            if let Some(matrix_path) = args.get_one::<String>("matrix") {
-                let matrix = NamedMatrix::from_relaxed_phylip(matrix_path)?;
-                let matrix_names: HashSet<String> =
-                    matrix.get_names().into_iter().cloned().collect();
-                for (_, p1) in &batches {
-                    ensure_names_cover_partition(p1, &matrix_names, "--matrix")?;
-                }
-                Some(Box::new(matrix))
-            } else if let Some(tree_path) = args.get_one::<String>("tree") {
-                let trees = Tree::from_file(tree_path)?;
-                if trees.len() != 1 {
-                    anyhow::bail!("Tree file must contain exactly one tree.");
-                }
-                // trees.len() == 1 verified above; .next() is guaranteed Some.
-                let tree = trees.into_iter().next().unwrap();
-                let tree_names: HashSet<String> =
-                    tree.get_leaf_names().into_iter().flatten().collect();
-                for (_, p1) in &batches {
-                    ensure_names_cover_partition(p1, &tree_names, "--tree")?;
-                }
-                Some(Box::new(TreeDistance::new(tree)?))
-            } else {
-                None
-            };
-
-        let coords = if let Some(coords_path) = args.get_one::<String>("coords") {
-            Some(Coordinates::from_path(coords_path)?)
-        } else {
-            None
-        };
-
-        if let Some(ref c) = coords {
-            for (_, p1) in &batches {
-                ensure_coords_cover_partition(p1, c)?;
-            }
-        }
-
-        if p2.is_none() && dist_provider.is_none() && coords.is_none() {
+        if targets.is_empty() {
             anyhow::bail!(
                 "Batch mode requires at least one evaluation target: --other/--truth, --matrix, --tree, or --coords (for internal eval)."
             );
@@ -254,7 +333,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             Vec::with_capacity(batches.len());
         for (group, mut p1) in batches {
             ensure_non_empty(&p1, &format!("group {}", group))?;
-            if let Some(ref truth) = p2 {
+            if let Some(truth) = targets.other.as_ref() {
                 if remove_singletons_flag {
                     // Samples removed from the reference by --no-singletons
                     // are excluded from evaluation rather than treated as a
@@ -273,131 +352,44 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             processed_batches.push((group, p1));
         }
 
-        let mut targets: Vec<EvalTarget<'_>> = vec![];
-        if let Some(ref truth) = p2 {
-            targets.push(EvalTarget::External(truth));
-        }
-        if let Some(ref d) = dist_provider {
-            targets.push(EvalTarget::Matrix(&**d));
-        }
-        if let Some(ref c) = coords {
-            targets.push(EvalTarget::Coords(c));
-        }
+        let eval_targets = targets.eval_targets();
 
         // Open the writer only after all inputs have been loaded and validated.
         let mut writer = necom::writer(outfile)
             .with_context(|| format!("Failed to open writer for {}", outfile))?;
-        run_batch(processed_batches, &targets, &mut writer)?;
+        run_batch(processed_batches, &eval_targets, &mut writer)?;
         writer.flush()?;
         return Ok(());
     }
 
     // Single Mode
-    let p1 = load_partition(p1_path, format)?;
+    let mut p1 = load_partition(p1_path, format)?;
     ensure_non_empty(&p1, "partition p1")?;
 
-    // `--other-format` overrides the format for the `--other` file in single
-    // mode too. Defaults to the same format as p1 when not specified.
-    let other_format = match args.get_one::<String>("other_format") {
-        Some(s) => match s.parse::<PartitionFormat>() {
-            Ok(f) => f,
-            Err(e) => anyhow::bail!("Invalid --other-format: {}", e),
-        },
-        None => format,
-    };
-
-    // Compute the evaluation target (and adjust p1 for `--other` mode) before
-    // opening the writer, so that input loading/validation failures do not
-    // truncate an existing outfile. `Prepared` owns both the (possibly
-    // filtered) p1 and the target; `SingleTarget::as_eval_target` borrows the
-    // target so `run_single` can consume the prepared pair after the writer is
-    // opened.
-    enum SingleTarget {
-        External(LabelMap),
-        Matrix(NamedMatrix),
-        Tree(TreeDistance),
-        Coords(Coordinates),
-    }
-
-    impl SingleTarget {
-        fn as_eval_target(&self) -> EvalTarget<'_> {
-            match self {
-                SingleTarget::External(p) => EvalTarget::External(p),
-                SingleTarget::Matrix(m) => EvalTarget::Matrix(m),
-                SingleTarget::Tree(t) => EvalTarget::Matrix(t),
-                SingleTarget::Coords(c) => EvalTarget::Coords(c),
-            }
-        }
-    }
-
-    struct Prepared {
-        p1: LabelMap,
-        target: SingleTarget,
-    }
-
-    // Mutual exclusion is already enforced above, so at most one branch fires.
-    let prepared = if let Some(p2_path) = args.get_one::<String>("other") {
-        let mut p2 = load_partition(p2_path, other_format)?;
-        if remove_singletons_flag {
-            remove_singletons(&mut p2);
-        }
-        // Catches both "empty --other file" and "--no-singletons removed every
-        // cluster" cases. Without this, p1_for_eval and p2 could both end up
-        // empty, `ensure_partitions_align` would succeed on two empty sets,
-        // and `run_single` would emit misleading all-zero metrics.
-        ensure_non_empty(&p2, "partition --other")?;
-        // Filter p1 to match p2 after singleton removal; otherwise require an
-        // exact sample-set match so users are not misled by silent intersection.
-        let mut p1_for_eval = p1.clone();
-        if remove_singletons_flag {
-            p1_for_eval.retain(|k, _| p2.contains_key(k));
-        }
-        ensure_partitions_align(&p1_for_eval, &p2, "p1")?;
-        Prepared {
-            p1: p1_for_eval,
-            target: SingleTarget::External(p2),
-        }
-    } else if let Some(matrix_path) = args.get_one::<String>("matrix") {
-        let matrix = NamedMatrix::from_relaxed_phylip(matrix_path)?;
-        let matrix_names: HashSet<String> =
-            matrix.get_names().into_iter().cloned().collect();
-        ensure_names_cover_partition(&p1, &matrix_names, "--matrix")?;
-        Prepared {
-            p1,
-            target: SingleTarget::Matrix(matrix),
-        }
-    } else if let Some(tree_path) = args.get_one::<String>("tree") {
-        let trees = Tree::from_file(tree_path)?;
-        if trees.len() != 1 {
-            anyhow::bail!("Tree file must contain exactly one tree.");
-        }
-        // trees.len() == 1 verified above; .next() is guaranteed Some.
-        let tree = trees.into_iter().next().unwrap();
-        let tree_names: HashSet<String> =
-            tree.get_leaf_names().into_iter().flatten().collect();
-        ensure_names_cover_partition(&p1, &tree_names, "--tree")?;
-        let dist = TreeDistance::new(tree)?;
-        Prepared {
-            p1,
-            target: SingleTarget::Tree(dist),
-        }
-    } else if let Some(coords_path) = args.get_one::<String>("coords") {
-        let coords = Coordinates::from_path(coords_path)?;
-        ensure_coords_cover_partition(&p1, &coords)?;
-        Prepared {
-            p1,
-            target: SingleTarget::Coords(coords),
-        }
-    } else {
+    // `--other-format` overrides the p1 format for the `--other` file.
+    let other_format = resolve_other_format(args, format)?;
+    let targets = load_targets(args, other_format, remove_singletons_flag, &[&p1])?;
+    if targets.is_empty() {
         anyhow::bail!(
             "Single mode requires at least one evaluation target: --other/--truth, --matrix, --tree, or --coords (for internal eval)."
         );
-    };
+    }
+
+    // Filter p1 before comparing so that samples dropped from the reference by
+    // `--no-singletons` are excluded rather than reported as a mismatch;
+    // otherwise require an exact sample-set match so users are not misled by
+    // silent intersection.
+    if let Some(truth) = targets.other.as_ref() {
+        if remove_singletons_flag {
+            p1.retain(|k, _| truth.contains_key(k));
+        }
+        ensure_partitions_align(&p1, truth, "p1")?;
+    }
 
     // Open the writer only after all inputs have been loaded and validated.
     let mut writer = necom::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
-    run_single(&prepared.p1, prepared.target.as_eval_target(), &mut writer)?;
+    run_single(&p1, targets.single_eval_target()?, &mut writer)?;
     writer.flush()?;
     Ok(())
 }

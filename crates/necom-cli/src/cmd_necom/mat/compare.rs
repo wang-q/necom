@@ -2,12 +2,28 @@ use anyhow::Context;
 use clap::{Arg, ArgMatches, Command};
 use std::io::Write;
 
-/// All valid comparison methods, in the order used by `--method all`.
-const VALID_METHODS: &[&str] =
-    &["pearson", "spearman", "mae", "cosine", "jaccard", "euclid"];
+/// Signature of a comparison-method implementation.
+type MethodFn = fn(&[f32], &[f32]) -> f32;
+
+/// All supported comparison methods in canonical order, paired with their
+/// implementations. Single source for `--method` validation, dispatch, and the
+/// help text.
+const METHODS: &[(&str, MethodFn)] = &[
+    ("pearson", necom::linalg::pearson_correlation),
+    ("spearman", necom::linalg::spearman_correlation),
+    ("mae", necom::linalg::mean_absolute_error),
+    ("cosine", necom::linalg::cosine_similarity),
+    ("jaccard", necom::linalg::weighted_jaccard_similarity),
+    ("euclid", necom::linalg::euclidean_distance),
+];
 
 /// Build the clap subcommand for compare.
 pub fn make_subcommand() -> Command {
+    let names: Vec<&str> = METHODS.iter().map(|(name, _)| *name).collect();
+    let method_help = format!(
+        "Comparison method(s), comma-separated (all|{})",
+        names.join("|")
+    );
     Command::new("compare")
         .about("Compares two distance matrices")
         .after_help(include_str!("../../../help/mat/compare.md"))
@@ -23,7 +39,7 @@ pub fn make_subcommand() -> Command {
                 .index(2)
                 .help("Second PHYLIP matrix file"),
         )
-        .arg(crate::libs::args::mat_method_arg())
+        .arg(crate::libs::args::mat_method_arg(method_help))
         .arg(crate::libs::args::outfile_arg())
 }
 /// Execute the compare command.
@@ -48,7 +64,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // Validate each token; "all" expands to every supported method in
     // canonical order, regardless of where it appears in the list. Other
-    // tokens must be in VALID_METHODS.
+    // tokens must be present in METHODS.
     let mut requested_methods: Vec<&str> = Vec::new();
     let mut expand_all = false;
     for m in &tokens {
@@ -56,7 +72,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             expand_all = true;
             continue;
         }
-        if !VALID_METHODS.contains(m) {
+        if !METHODS.iter().any(|(name, _)| name == m) {
             anyhow::bail!("unknown method: {}", m);
         }
         if !requested_methods.contains(m) {
@@ -66,7 +82,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     if expand_all {
         // "all" expands to every supported method in canonical order, replacing
         // any explicitly-listed methods to avoid duplicates.
-        requested_methods = VALID_METHODS.to_vec();
+        requested_methods = METHODS.iter().map(|(name, _)| *name).collect();
     }
     if requested_methods.is_empty() {
         anyhow::bail!("at least one comparison method required");
@@ -99,15 +115,10 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // Calculate and output metrics
     for method in &requested_methods {
-        let score = match *method {
-            "pearson" => necom::linalg::pearson_correlation(&values1, &values2),
-            "spearman" => necom::linalg::spearman_correlation(&values1, &values2),
-            "mae" => necom::linalg::mean_absolute_error(&values1, &values2),
-            "cosine" => necom::linalg::cosine_similarity(&values1, &values2),
-            "jaccard" => necom::linalg::weighted_jaccard_similarity(&values1, &values2),
-            "euclid" => necom::linalg::euclidean_distance(&values1, &values2),
-            _ => unreachable!("validated above"),
+        let Some((_, score_fn)) = METHODS.iter().find(|(name, _)| name == method) else {
+            anyhow::bail!("unknown method: {}", method);
         };
+        let score = score_fn(&values1, &values2);
         // Emit "NA" for non-finite scores (NaN/Inf) to keep TSV output parseable,
         // matching the eval module's format_metrics_row convention.
         if score.is_finite() {

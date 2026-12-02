@@ -79,7 +79,7 @@ pub fn make_subcommand() -> Command {
             "Cut by inconsistent coefficient threshold",
         ))
         .arg(args::deep_arg())
-        .arg(args::format_arg())
+        .arg(args::output_format_arg())
         .arg(args::rep_arg())
         .arg(args::outfile_arg())
         .arg(args::support_arg());
@@ -110,6 +110,19 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
     let tree = load_tree(args)?;
 
     let (name, val) = detect_method_and_threshold(args)?;
+    // `cut_k` silently degrades to one cluster per leaf when k exceeds the leaf
+    // count; warn here (not in the library) so `cut scan-simple` does not spam
+    // one warning per scanned value.
+    if name == "k" {
+        let n_leaves = tree.get_leaves().len();
+        if val as usize > n_leaves {
+            log::warn!(
+                "k ({}) exceeds the number of leaves ({}); output will contain one cluster per leaf",
+                val as usize,
+                n_leaves
+            );
+        }
+    }
     let deep = *args.get_one::<usize>("deep").unwrap();
 
     let dispatch = DispatchBuilder::standard(name, val, deep).build(&tree)?;

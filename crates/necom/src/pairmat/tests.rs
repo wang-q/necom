@@ -758,6 +758,45 @@ fn test_write_phylip_strict_name_truncation_bytes() {
 }
 
 #[test]
+fn test_write_phylip_strict_rejects_truncation_collision() {
+    let names = vec!["AAAAAAAAAA_1".to_string(), "AAAAAAAAAA_2".to_string()];
+    let mut m = NamedMatrix::new(names).unwrap();
+    m.set(0, 1, 0.5);
+
+    let mut buf = Vec::new();
+    let err = super::output::write_phylip_matrix(
+        &m,
+        super::output::MatrixFormat::Strict,
+        Some(6),
+        &mut buf,
+    )
+    .unwrap_err();
+    let msg = err.to_string();
+    assert!(msg.contains("10 bytes"), "unexpected error: {}", msg);
+}
+
+#[test]
+fn test_write_phylip_strict_allows_unique_prefixes() {
+    let names = vec!["AAAAAAAAAA".to_string(), "BBBBBBBBBB".to_string()];
+    let mut m = NamedMatrix::new(names).unwrap();
+    m.set(0, 1, 0.5);
+
+    let mut buf = Vec::new();
+    super::output::write_phylip_matrix(
+        &m,
+        super::output::MatrixFormat::Strict,
+        Some(6),
+        &mut buf,
+    )
+    .unwrap();
+    let output = String::from_utf8(buf).unwrap();
+    assert_eq!(
+        output,
+        "2\nAAAAAAAAAA 0.000000 0.500000\nBBBBBBBBBB 0.500000 0.000000\n"
+    );
+}
+
+#[test]
 fn test_single_element_matrix_boundary() {
     use std::io::Write;
 

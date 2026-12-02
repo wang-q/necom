@@ -28,7 +28,8 @@ Output:
 
 Notes:
 
-* `strict` mode truncates names to 10 bytes and formats distances to 6 decimal places, which can cause name collisions and precision loss.
+* `strict` mode truncates names to 10 bytes and formats distances to 6 decimal places, which can cause precision loss.
+* If truncation would make two names identical, `strict` mode fails with an error instead of writing ambiguous rows; use `full` or `lower` for such names.
 * `full` and `lower` preserve original names without truncation.
 * `full` and `lower` preserve distance values as-is; `strict` may round them to 6 decimal places.
 

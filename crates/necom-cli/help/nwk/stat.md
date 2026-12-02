@@ -12,6 +12,7 @@ Output:
 Notes:
 
 * Reported fields include type (cladogram/phylogram/neither), node count, leaf count, rooted status, dichotomies, leaf labels, internal labels, edges with/without length, cherries, Sackin index, and Colless index.
+* `rooted` means the root has exactly two children; a multifurcating root is reported as unrooted.
 
 Examples:
 

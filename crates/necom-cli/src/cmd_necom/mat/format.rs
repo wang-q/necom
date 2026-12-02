@@ -25,6 +25,11 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     // not truncate an existing outfile.
     let matrix = necom::pairmat::NamedMatrix::from_relaxed_phylip(infile)?;
     let fmt = necom::pairmat::MatrixFormat::from_mode(opt_mode)?;
+    // Validate strict name truncation before opening the writer so a name
+    // collision cannot truncate an existing outfile.
+    if fmt == necom::pairmat::MatrixFormat::Strict {
+        necom::pairmat::check_strict_names(&matrix)?;
+    }
 
     let outfile = crate::libs::args::get_outfile(args);
     let mut writer = necom::writer(outfile)

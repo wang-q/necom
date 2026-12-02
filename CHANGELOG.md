@@ -29,6 +29,23 @@
     `crates/necom` (publish=true, core algorithms only) and
     `crates/necom-cli` (publish=true, command-line toolkit).
     The `pl` pipeline moved to necom-cli (depends on `cmd_lib` and `tempfile`).
+*   `nwk distance` (every mode, including `--mode phylip`) now picks one unit
+    per tree: branch lengths when some non-root edge has a positive finite
+    length, topological edge counts otherwise. The root has no parent edge, so
+    its length is ignored; `(A,B)Root:100;` now reports tree distances instead
+    of an all-zero matrix. The `eval` distance metrics follow the same rule.
+*   `mat format --format strict` now fails when the 10-byte name limit would
+    make two names identical (the error names the colliding pair), instead of
+    writing ambiguous rows. The check runs before the output file is opened,
+    so a failed conversion leaves an existing file untouched.
+*   `eval partition` single and batch mode now share the same target loading
+    and overlap checks, so the two paths cannot drift. This is an internal
+    refactor: the single-target restriction and its error messages are
+    unchanged.
+*   `nwk subtree` warns when a selection produces no output (no selector,
+    non-monophyletic selection, or fewer than two selected leaves) instead of
+    exiting silently with an empty result.
+*   `nwk stat --style col` separates consecutive trees with a blank line.
 
 ### Fixed
 

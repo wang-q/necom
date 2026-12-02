@@ -932,3 +932,19 @@ fn command_indent_text_short_flag() {
     assert_eq!(stdout_long, stdout_short);
     assert!(stdout_short.contains("\n."));
 }
+
+#[test]
+fn command_stat_col_multiple_trees_separated_by_blank_line() {
+    let (stdout, _) = NecomCmd::new()
+        .args(&["nwk", "stat", "stdin"])
+        .stdin("(A,B);(A,C);")
+        .run();
+
+    assert_eq!(stdout.matches("Type\t").count(), 2);
+    assert_eq!(
+        stdout.lines().filter(|line| line.is_empty()).count(),
+        1,
+        "expected exactly one blank line between tree blocks, got: {}",
+        stdout
+    );
+}

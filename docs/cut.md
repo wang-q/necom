@@ -64,7 +64,8 @@ below. All static methods are invoked through `necom cut simple <infile> --<METH
     - At a multifurcating node, edges are cut one at a time (tallest child first) instead of
       splitting every child at once, so the requested cluster count is reached exactly and is not
       overshot.
-    - If $K$ exceeds the number of leaves, every leaf becomes its own cluster.
+    - If $K$ exceeds the number of leaves, every leaf becomes its own cluster and a warning is
+      printed to stderr.
 - **Complexity**: $O(N \log N)$, where $N$ is the number of leaves. Requires sorting all internal
   nodes by height.
 - **Use case**: Exploratory analysis when you only want a fixed number of groups and do not care
@@ -377,6 +378,9 @@ When unsure about `K` or `t`, use `scan-simple` or `scan-dynamic` for parameter 
 only targets the **main threshold parameter** of the method. For `inconsistent`, it scans the
 coefficient threshold `T`, while depth `--deep` remains fixed at the user-specified or default
 value.)
+
+A `--k` range whose values exceed the leaf count degrades to one cluster per leaf for those
+values; scanning does not warn per value. Only `necom cut simple` prints the warning.
 
 | **Output summary table**: | Group | Clusters | Singletons | Non-Singletons | MaxSize |
 |:--------------------------|:------|:---------|:-----------|:---------------|---------|

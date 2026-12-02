@@ -74,6 +74,23 @@ fn test_nwk_cut_k() {
 }
 
 #[test]
+fn test_cut_simple_k_exceeds_leaves_warns() {
+    // `--k` larger than the leaf count degrades to one cluster per leaf; the
+    // degradation must be announced on stderr instead of being silent.
+    let (stdout, stderr) = NecomCmd::new()
+        .args(&["cut", "simple", "stdin", "--k", "10"])
+        .stdin("(A:1,B:1)Root;\n")
+        .run();
+
+    assert_eq!(stdout, "A\nB\n");
+    assert!(
+        stderr.contains("exceeds the number of leaves"),
+        "expected a warning, got stderr: {}",
+        stderr
+    );
+}
+
+#[test]
 fn test_nwk_cut_leaf_dist_max() {
     // Tree: ((A:1,B:1)D:1,C:1)E;
     // Depths: C=1, A=2, B=2. Max=2.

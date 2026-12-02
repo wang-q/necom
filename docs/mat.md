@@ -60,7 +60,9 @@ approximately $N(N-1)/2$ values, i.e. $O(N^2)$.
 **Strict PHYLIP (`strict` mode output)**:
 
 - Follows the original `PHYLIP` standard.
-- Sequence names: strictly truncated to 10 bytes, left-aligned and space-padded.
+- Sequence names: strictly truncated to 10 bytes, left-aligned and space-padded. If two names
+  become identical after truncation, the conversion fails with an error rather than writing
+  indistinguishable rows.
 - Numeric format: space-separated, usually kept to 6 decimal places.
 
 Variants:

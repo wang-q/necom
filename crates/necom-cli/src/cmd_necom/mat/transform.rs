@@ -52,7 +52,7 @@ pub fn make_subcommand() -> Command {
                 .action(ArgAction::SetTrue)
                 .help("Normalize based on diagonal values"),
         )
-        .arg(crate::libs::args::mat_input_format_arg())
+        .arg(crate::libs::args::matrix_input_format_arg())
         .arg(crate::libs::args::same_arg("0.0"))
         .arg(crate::libs::args::missing_arg("1.0"))
         .arg(crate::libs::args::outfile_arg())

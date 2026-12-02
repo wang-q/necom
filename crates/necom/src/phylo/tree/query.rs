@@ -117,17 +117,30 @@ pub fn get_distance(tree: &Tree, a: NodeId, b: NodeId) -> anyhow::Result<(f64, u
     Ok((w1 + w2, t1 + t2))
 }
 
+/// Distance between two nodes in an explicit unit.
+///
+/// `weighted = true` returns the sum of branch lengths along the path;
+/// `false` returns the number of edges.
+pub fn node_distance_in(
+    tree: &Tree,
+    a: NodeId,
+    b: NodeId,
+    weighted: bool,
+) -> anyhow::Result<f64> {
+    let (edge_sum, num_edges) = get_distance(tree, a, b)?;
+    Ok(if weighted { edge_sum } else { num_edges as f64 })
+}
+
 /// Distance between two nodes.
 ///
-/// Uses the sum of branch lengths along the path when its absolute value
-/// exceeds `1e-9`; otherwise returns the number of edges.
+/// The unit is decided once for the whole tree via
+/// [`has_branch_lengths`](super::stat::has_branch_lengths): trees with any
+/// non-root branch length use the sum of branch lengths, cladograms use the
+/// number of edges. Loops should call [`node_distance_in`] with a unit
+/// computed once, so that a single tree never mixes the two units.
 pub fn node_distance(tree: &Tree, a: NodeId, b: NodeId) -> anyhow::Result<f64> {
-    let (edge_sum, num_edges) = get_distance(tree, a, b)?;
-    Ok(if edge_sum.abs() > 1e-9 {
-        edge_sum
-    } else {
-        num_edges as f64
-    })
+    let weighted = super::stat::has_branch_lengths(tree);
+    node_distance_in(tree, a, b, weighted)
 }
 
 /// Check if a set of nodes is monophyletic.
@@ -350,12 +363,28 @@ mod tests {
     }
 
     #[test]
-    fn node_distance_tiny_length_uses_topology() {
-        // A branch length below 1e-9 should not trigger weighted distance.
+    fn node_distance_tiny_length_stays_weighted() {
+        // Any positive non-root branch length switches the whole tree to
+        // weighted units, even when the resulting distances are tiny.
         let tree = Tree::from_newick("((A:1e-10,B:1e-10):1e-10,C:1e-10);").unwrap();
         let a = tree.get_node_by_name("A").unwrap();
         let c = tree.get_node_by_name("C").unwrap();
-        assert_eq!(node_distance(&tree, a, c).unwrap(), 3.0);
+        let dist = node_distance(&tree, a, c).unwrap();
+        assert!(
+            (dist - 3e-10).abs() < 1e-15,
+            "unexpected distance: {}",
+            dist
+        );
+    }
+
+    #[test]
+    fn node_distance_in_forces_topology() {
+        // An explicit unit overrides the tree-level decision.
+        let tree = Tree::from_newick("((A:1,B:1):1,C:1);").unwrap();
+        let a = tree.get_node_by_name("A").unwrap();
+        let c = tree.get_node_by_name("C").unwrap();
+        assert_eq!(node_distance_in(&tree, a, c, false).unwrap(), 3.0);
+        assert!((node_distance_in(&tree, a, c, true).unwrap() - 3.0).abs() < 1e-12);
     }
 
     #[test]
@@ -369,8 +398,8 @@ mod tests {
 
     #[test]
     fn node_distance_mixed_lengths() {
-        // A-C path sum is 0.1 + 0.2 + 0.0 = 0.3 (> 1e-9) → weighted.
-        // B-C path sum is 0.0 + 0.2 + 0.0 = 0.2 (> 1e-9) → weighted.
+        // The tree has positive non-root lengths, so the whole tree uses
+        // patristic units: A-C = 0.1 + 0.2 + 0.0 = 0.3, B-C = 0.0 + 0.2 + 0.0 = 0.2.
         let tree = Tree::from_newick("((A:0.1,B:0.0):0.2,C:0.0);").unwrap();
         let a = tree.get_node_by_name("A").unwrap();
         let b = tree.get_node_by_name("B").unwrap();

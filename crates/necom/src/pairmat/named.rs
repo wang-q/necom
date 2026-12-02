@@ -207,6 +207,11 @@ impl NamedMatrix {
     /// Build a NamedMatrix from a 3-column pairwise TSV (`name1<tab>name2<tab>score`).
     /// Self-pairs default to `same`; missing pairs default to `missing`.
     ///
+    /// Malformed rows (wrong column count, invalid score, empty name) are
+    /// skipped with a warning instead of failing; the matrix is built from the
+    /// remaining rows. This is deliberately more lenient than
+    /// [`NamedMatrix::from_relaxed_phylip`], where malformed lines are errors.
+    ///
     /// Constructs the underlying `CondensedMatrix` directly instead of going through
     /// an intermediate `ScoringMatrix`, reducing peak memory for large inputs.
     /// Parsed entries are stored as numeric indices rather than strings, and off-diagonal

@@ -112,22 +112,28 @@ pub fn descendants_arg() -> Arg {
         .help("Include all descendants of selected internal nodes")
 }
 
-/// Standard `--internal` (`-I`) filter flag for nwk subcommands.
+/// Standard `--internal` (`-I`) exclusion flag for nwk subcommands.
+///
+/// Each command defines what "skipping" means: excluded from a selection
+/// (`label`, `distance`), from replacement (`replace`), or omitted from the
+/// output labels (`topo`).
 pub fn internal_arg() -> Arg {
     Arg::new("internal")
         .long("internal")
         .short('I')
         .action(ArgAction::SetTrue)
-        .help("Don't print internal labels")
+        .help("Skip internal nodes (or their labels)")
 }
 
-/// Standard `--leaf` (`-L`) filter flag for nwk subcommands.
+/// Standard `--leaf` (`-L`) exclusion flag for nwk subcommands.
+///
+/// See [`internal_arg`] for the per-command meaning of "skip".
 pub fn leaf_arg() -> Arg {
     Arg::new("leaf")
         .long("leaf")
         .short('L')
         .action(ArgAction::SetTrue)
-        .help("Don't print leaf labels")
+        .help("Skip leaf nodes (or their labels)")
 }
 
 /// `-M/--monophyly` flag with a custom help text.
@@ -170,8 +176,10 @@ pub fn matrix_arg() -> Arg {
         .help("Distance matrix file")
 }
 
-/// Standard `--format` argument for clustering output.
-pub fn format_arg() -> Arg {
+/// `--format` argument for flat partition output (`cluster` or `pair`).
+///
+/// Used by `clust` and `cut`; default `cluster`.
+pub fn output_format_arg() -> Arg {
     Arg::new("clust_format")
         .long("format")
         .action(ArgAction::Set)
@@ -221,8 +229,9 @@ pub fn clust_method_arg() -> Arg {
         .help("Clustering method (single, complete, average, weighted, centroid, median, ward)")
 }
 
-/// `--input-format` argument for clustering partition files (default: pair).
-pub fn clust_input_format_arg() -> Arg {
+/// `--input-format` argument for reading flat partition files
+/// (`cluster`, `pair`, or `long`); default `pair`. Used by `eval partition`.
+pub fn partition_input_format_arg() -> Arg {
     Arg::new("clust_input_format")
         .long("input-format")
         .value_parser([
@@ -310,7 +319,7 @@ pub fn runs_arg() -> Arg {
         .help("Number of random initializations")
 }
 
-/// `--rep` argument for tree cut representative selection (default: root).
+/// `--rep` argument for tree-cut representative selection (default: root).
 pub fn rep_arg() -> Arg {
     Arg::new("rep")
         .long("rep")
@@ -321,7 +330,10 @@ pub fn rep_arg() -> Arg {
             builder::PossibleValue::new("medoid"),
         ])
         .default_value("root")
-        .help("Representative selection method")
+        .help(
+            "Representative of each tree-cut cluster: root (cluster root), \
+             first (first leaf), or medoid (default: root)",
+        )
 }
 
 /// `--rep` argument for flat clustering representative selection (default: medoid).
@@ -334,7 +346,10 @@ pub fn flat_rep_arg() -> Arg {
             builder::PossibleValue::new("first"),
         ])
         .default_value("medoid")
-        .help("Representative selection method")
+        .help(
+            "Representative of each flat cluster: medoid (smallest average \
+             distance to members) or first (default: medoid)",
+        )
 }
 
 /// `--range` argument for parameter sweep (format: start,end,step).
@@ -459,13 +474,13 @@ pub fn no_singletons_arg() -> Arg {
 
 /// `--method` argument for matrix comparison (default: pearson).
 /// Accepts comma-separated methods (e.g. "pearson,cosine") or "all".
-/// Validation is done by the caller (each token checked against known methods).
-pub fn mat_method_arg() -> Arg {
+/// `help` lists the supported methods; validation is done by the caller.
+pub fn mat_method_arg(help: String) -> Arg {
     Arg::new("mat_method")
         .long("method")
         .action(ArgAction::Set)
         .default_value("pearson")
-        .help("Comparison method(s), comma-separated (all|pearson|spearman|mae|cosine|jaccard|euclid)")
+        .help(help)
 }
 
 /// `--format` argument for matrix output (default: full).
@@ -482,8 +497,9 @@ pub fn mat_format_arg() -> Arg {
         .help("Output format")
 }
 
-/// `--input-format` argument for matrix transform (default: phylip).
-pub fn mat_input_format_arg() -> Arg {
+/// `--input-format` argument for distance matrices (`phylip` or `pair`);
+/// default `phylip`. Used by `mat transform`.
+pub fn matrix_input_format_arg() -> Arg {
     Arg::new("mat_input_format")
         .long("input-format")
         .default_value("phylip")

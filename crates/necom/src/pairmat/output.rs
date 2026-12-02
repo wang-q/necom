@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 
 use super::NamedMatrix;
@@ -23,17 +23,58 @@ impl MatrixFormat {
     }
 }
 
+/// Truncate a name to the strict PHYLIP limit of 10 bytes, on a char boundary.
+fn truncate_strict_name(name: &str) -> &str {
+    if name.len() <= 10 {
+        return name;
+    }
+    let mut end = 10;
+    while end > 0 && !name.is_char_boundary(end) {
+        end -= 1;
+    }
+    &name[..end]
+}
+
+/// Check that truncating names to the `Strict` 10-byte limit cannot make two
+/// names identical.
+///
+/// `write_phylip_matrix` calls this before writing. Command layers that can
+/// emit `Strict` should call it before opening the output writer so a name
+/// collision cannot truncate an existing file.
+pub fn check_strict_names(m: &NamedMatrix) -> anyhow::Result<()> {
+    let mut seen: HashMap<&str, &str> = HashMap::new();
+    for name in m.get_names().iter().take(m.size()) {
+        let truncated = truncate_strict_name(name);
+        if let Some(previous) = seen.insert(truncated, name.as_str()) {
+            anyhow::bail!(
+                "strict PHYLIP truncates names to 10 bytes: '{}' and '{}' both become '{}'; use --format full or lower instead",
+                previous,
+                name,
+                truncated
+            );
+        }
+    }
+    Ok(())
+}
+
 /// Write a NamedMatrix in the specified PHYLIP format.
 ///
 /// `precision` controls the number of decimal places for `Full` and `Lower`
 /// formats. `None` prints raw values; `Some(n)` prints `n` decimal places.
 /// `Strict` format always uses 6 decimal places as required by the PHYLIP standard.
+///
+/// `Strict` truncates names to 10 bytes; if two names become identical after
+/// truncation, an error is returned instead of writing ambiguous rows.
 pub fn write_phylip_matrix<W: Write>(
     m: &NamedMatrix,
     fmt: MatrixFormat,
     precision: Option<usize>,
     writer: &mut W,
 ) -> anyhow::Result<()> {
+    if fmt == MatrixFormat::Strict {
+        check_strict_names(m)?;
+    }
+
     let names = m.get_names();
     let size = m.size();
 
@@ -63,15 +104,7 @@ pub fn write_phylip_matrix<W: Write>(
             }
             MatrixFormat::Strict => {
                 // Strict PHYLIP reserves exactly 10 bytes for the name.
-                let truncated = if name.len() <= 10 {
-                    name.as_str()
-                } else {
-                    let mut end = 10;
-                    while end > 0 && !name.is_char_boundary(end) {
-                        end -= 1;
-                    }
-                    &name[..end]
-                };
+                let truncated = truncate_strict_name(name);
                 writer.write_all(truncated.as_bytes())?;
                 for _ in truncated.len()..10 {
                     writer.write_all(b" ")?;

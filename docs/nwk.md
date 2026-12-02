@@ -32,7 +32,9 @@ Subcommands are grouped into three categories:
 ### distance
 
 Compute distances between nodes or generate a distance matrix. Use `--mode` to select root, parent,
-pairwise, lca, or phylip output.
+pairwise, lca, or phylip output. All modes use one unit per tree: if the tree has any positive
+non-root branch length, distances are sums of branch lengths; otherwise they are edge counts. A
+length attached to the root is ignored, so `(A,B)Root:100;` is treated as a cladogram.
 
 ### label
 
@@ -40,7 +42,8 @@ Extract labels (names) from the tree.
 
 ### stat
 
-Print tree statistics.
+Print tree statistics. The `rooted` field only reports whether the root has exactly two children;
+a multifurcating root is shown as unrooted even when the tree is directed.
 
 ---
 ## Manipulation Commands
@@ -70,7 +73,8 @@ edge leading to the LCA of the specified nodes.
 ### subtree
 
 Extract the subtree rooted at the LCA of selected nodes, or condense it into a single node with
-`--condense`.
+`--condense`. When no selector is given, or when `-M` rejects the selection, nothing is written for
+that tree and a warning is printed to stderr.
 
 ### topo
 
@@ -132,16 +136,15 @@ This normalization prevents invalid values from polluting sums, maxima, or dista
 Note that input files themselves are not modified; normalization occurs only during internal
 computation. If strict branch-length validation is needed, clean the data in the input first.
 
-### Length detection and distance threshold
+### Length detection and distance units
 
 - `stat` counts an edge as "with length" only when its branch length is a positive finite value.
   Missing, zero, and non-finite lengths are reported as "without length".
-- `distance` in `root`, `parent`, `pairwise`, and `lca` modes uses the sum of branch lengths only
-  when its absolute value exceeds `1e-9`; otherwise it falls back to the topological edge count.
-  This avoids treating near-zero floating-point values as meaningful distances.
-- `distance --mode phylip` uses a tree-wide decision: if any edge in the tree carries a positive
-  finite length, the full matrix is computed from branch lengths; otherwise it falls back to
-  topological edge counts for all pairs.
+- `distance` uses one unit per tree: sums of branch lengths when the tree has any positive
+  non-root branch length, topological edge counts otherwise. This applies to `root`, `parent`,
+  `pairwise`, `lca`, and `phylip` alike, so every pair in one run shares the same unit.
+- A length on the root is ignored: the root has no parent edge, so `(A,B)Root:100;` is measured in
+  topological units instead of producing an all-zero matrix.
 
 ---
 

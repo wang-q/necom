@@ -10,7 +10,7 @@ pub fn make_subcommand() -> Command {
         .arg(crate::libs::args::infile_arg_required_with_help(
             "Input file containing pairwise relations (weights ignored) in .tsv format. [stdin] for standard input",
         ))
-        .arg(crate::libs::args::format_arg())
+        .arg(crate::libs::args::output_format_arg())
         .arg(crate::libs::args::outfile_arg())
 }
 

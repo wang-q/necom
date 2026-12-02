@@ -13,6 +13,7 @@ Notes:
     * `pairwise`: distance between every pair of selected nodes, including self-pairs and both `(i, j)` and `(j, i)` orderings. Output: `Node1 \t Node2 \t Distance`.
     * `lca`: distance from each node in a pair to their Lowest Common Ancestor (LCA), for all selected-node pairs. Output: `Node1 \t Node2 \t Dist1 \t Dist2`.
     * `phylip`: a PHYLIP-formatted distance matrix for the selected nodes.
+* All modes use one unit per tree: sums of branch lengths when the tree has any positive non-root branch length, otherwise edge counts. A length on the root is ignored.
 * Use `-I` to exclude internal nodes and `-L` to exclude leaf nodes.
 * Use `-n` / `-l` / `-x` to restrict reported nodes to a name, name-list file, or regex.
 * When no name-based filter is given, all selected nodes (respecting `-I`/`-L`) are reported.

@@ -1,4 +1,5 @@
 //! Distance calculations between tree nodes.
+use super::stat::has_branch_lengths;
 use super::Tree;
 use crate::phylo::cmp::format_float;
 use crate::phylo::node::NodeId;
@@ -28,8 +29,9 @@ pub fn dist_root<W: Write>(
     writer: &mut W,
 ) -> Result<()> {
     let root = tree.get_root().ok_or_else(|| anyhow!("tree has no root"))?;
+    let weighted = has_branch_lengths(tree);
     for (k, v) in id_of.iter() {
-        let dist = tree.node_distance(root, *v)?;
+        let dist = tree.node_distance_in(root, *v, weighted)?;
         writer.write_fmt(format_args!("{}\t{}\n", k, format_float(dist)))?;
     }
     Ok(())
@@ -41,6 +43,7 @@ pub fn dist_parent<W: Write>(
     id_of: &BTreeMap<String, NodeId>,
     writer: &mut W,
 ) -> Result<()> {
+    let weighted = has_branch_lengths(tree);
     for (k, v) in id_of.iter() {
         let node = tree
             .get_node(*v)
@@ -52,7 +55,7 @@ pub fn dist_parent<W: Write>(
                 continue;
             }
         };
-        let dist = tree.node_distance(parent, *v)?;
+        let dist = tree.node_distance_in(parent, *v, weighted)?;
         writer.write_fmt(format_args!("{}\t{}\n", k, format_float(dist)))?;
     }
     Ok(())
@@ -64,9 +67,10 @@ pub fn dist_pairwise<W: Write>(
     id_of: &BTreeMap<String, NodeId>,
     writer: &mut W,
 ) -> Result<()> {
+    let weighted = has_branch_lengths(tree);
     for (k1, v1) in id_of.iter() {
         for (k2, v2) in id_of.iter() {
-            let dist = tree.node_distance(*v1, *v2)?;
+            let dist = tree.node_distance_in(*v1, *v2, weighted)?;
             writer.write_fmt(format_args!(
                 "{}\t{}\t{}\n",
                 k1,
@@ -84,11 +88,12 @@ pub fn dist_lca<W: Write>(
     id_of: &BTreeMap<String, NodeId>,
     writer: &mut W,
 ) -> Result<()> {
+    let weighted = has_branch_lengths(tree);
     for (k1, v1) in id_of.iter() {
         for (k2, v2) in id_of.iter() {
             let lca = tree.get_common_ancestor(*v1, *v2)?;
-            let dist1 = tree.node_distance(lca, *v1)?;
-            let dist2 = tree.node_distance(lca, *v2)?;
+            let dist1 = tree.node_distance_in(lca, *v1, weighted)?;
+            let dist2 = tree.node_distance_in(lca, *v2, weighted)?;
             writer.write_fmt(format_args!(
                 "{}\t{}\t{}\t{}\n",
                 k1,
@@ -110,12 +115,11 @@ pub fn dist_phylip<W: Write>(
     let names: Vec<&String> = id_of.keys().collect();
     let n = names.len();
 
-    // Decide matrix units once for the whole tree: use branch lengths if the
-    // tree has any positive finite edge, otherwise fall back to edge counts.
-    let use_lengths = tree
-        .nodes
-        .iter()
-        .any(|n| !n.deleted && n.finite_length() > 0.0);
+    // Decide matrix units once for the whole tree, using the same rule as
+    // `nwk stat` and the other distance writers: branch lengths if the tree has
+    // any positive non-root edge, otherwise edge counts. The root's own length
+    // has no parent edge and must not count.
+    let weighted = has_branch_lengths(tree);
 
     // Phylip header
     writer.write_fmt(format_args!("    {}\n", n))?;
@@ -135,12 +139,7 @@ pub fn dist_phylip<W: Write>(
             let dist = if i == j {
                 0.0
             } else {
-                let (weighted, topo) = tree.get_distance(*v1, *v2)?;
-                if use_lengths {
-                    weighted
-                } else {
-                    topo as f64
-                }
+                tree.node_distance_in(*v1, *v2, weighted)?
             };
             // Normalize -0.0 to 0.0 so Phylip matrices never print "-0.000000".
             let dist = if dist == 0.0 { 0.0 } else { dist };
@@ -150,4 +149,59 @@ pub fn dist_phylip<W: Write>(
         writer.write_all(b"\n")?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn id_of(tree: &Tree, names: &[&str]) -> BTreeMap<String, NodeId> {
+        names
+            .iter()
+            .map(|n| (n.to_string(), tree.get_node_by_name(n).unwrap()))
+            .collect()
+    }
+
+    #[test]
+    fn phylip_ignores_root_length() {
+        // A length on the root alone must not switch the matrix to weighted
+        // units; otherwise every pair distance becomes 0 instead of the two
+        // edges that separate A and B.
+        let tree = Tree::from_newick("(A,B)Root:100;").unwrap();
+        let ids = id_of(&tree, &["A", "B"]);
+        let mut out = Vec::new();
+        dist_phylip(&tree, &ids, &mut out).unwrap();
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "    2\nA  0.000000 2.000000\nB  2.000000 0.000000\n"
+        );
+    }
+
+    #[test]
+    fn pairwise_and_phylip_agree_on_units() {
+        // One positive non-root edge makes the whole tree weighted, so B-C is 0
+        // in both writers. The per-pair heuristic used to report 3 in pairwise.
+        let tree = Tree::from_newick("((A:1,B:0)X:0,C:0)Root;").unwrap();
+        let ids = id_of(&tree, &["A", "B", "C", "Root", "X"]);
+
+        let mut pairwise = Vec::new();
+        dist_pairwise(&tree, &ids, &mut pairwise).unwrap();
+        let pairwise = String::from_utf8(pairwise).unwrap();
+        assert!(
+            pairwise.contains("B\tC\t0\n"),
+            "pairwise output: {}",
+            pairwise
+        );
+
+        let mut phylip = Vec::new();
+        dist_phylip(&tree, &ids, &mut phylip).unwrap();
+        let phylip = String::from_utf8(phylip).unwrap();
+        // BTreeMap order is A, B, C, Root, X: column 3 is C.
+        let b_row = phylip
+            .lines()
+            .find(|line| line.starts_with("B "))
+            .expect("row B");
+        let fields: Vec<&str> = b_row.split_whitespace().collect();
+        assert_eq!(fields[3], "0.000000", "phylip row: {}", b_row);
+    }
 }

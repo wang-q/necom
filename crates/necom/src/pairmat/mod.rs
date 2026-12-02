@@ -8,7 +8,8 @@ mod transform;
 pub use condensed::{get_condensed_index, CondensedMatrix};
 pub use named::NamedMatrix;
 pub use output::{
-    extract_common_lower_triangle, write_phylip_matrix, write_subset, MatrixFormat,
+    check_strict_names, extract_common_lower_triangle, write_phylip_matrix,
+    write_subset, MatrixFormat,
 };
 pub use scoring::ScoringMatrix;
 pub use transform::transform_matrix;
