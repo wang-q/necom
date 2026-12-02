@@ -12,7 +12,7 @@ For command-line options and usage examples, see [`docs/help/pl/condense.md`](he
 ## Full Example with Test Data
 
 ```bash
-necom pl condense --taxon tests/pipeline/strains.taxon.tsv \
-    tests/pipeline/minhash.reroot.newick
+necom pl condense --taxon crates/necom-cli/tests/pipeline/strains.taxon.tsv \
+    crates/necom-cli/tests/pipeline/minhash.reroot.newick
 ```
 

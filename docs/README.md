@@ -33,7 +33,7 @@ toolkit's focus on connections between clusters, matrix entries, and tree nodes.
 
 ## Commands
 
-- `necom clust` — `cc`, `dbscan`, `hier`, `k-medoids`, `mcl`, `nj`, `upgma`
+- `necom clust` — `cc`, `dbscan`, `hier`, `k-medoids`, `mcl`, `nj`, `scan-dbscan`, `upgma`
 - `necom cut` — `simple`, `dynamic`, `hybrid`, `scan-simple`, `scan-dynamic`
 - `necom eval` — `compare`, `partition`, `replicate`
 - `necom mat` — `compare`, `format`, `from-vector`, `subset`, `to-pair`, `to-phylip`, `transform`
@@ -73,28 +73,36 @@ necom pl --help
 
 ### Examples
 
+The examples below use the test data shipped in this repository; run them from the repository root.
+
 ```bash
 # Hierarchical clustering from a PHYLIP distance matrix
-necom clust hier tests/mat/IBPA.phy
-# (((((IBPA_ECOLI,IBPA_ESCF3),A0A192CFC5_ECO25):0.0358,IBPA_ECOLI_GA):0.1467,...
+necom clust hier crates/necom-cli/tests/mat/IBPA.phy
+# (((IBPA_ECOLI_GA:0.0358,(A0A192CFC5_ECO25,(IBPA_ECOLI,IBPA_ESCF3)):0.0358):0.1467,...
 
 # Compare two distance matrices
-necom mat compare tests/mat/IBPA.phy tests/mat/IBPA.71.phy
+necom mat compare crates/necom-cli/tests/mat/IBPA.phy \
+    crates/necom-cli/tests/mat/IBPA.71.phy
 # Method  Score
 # pearson 0.935803
 
 # Tree statistics
-necom nwk stat tests/newick/catarrhini.nwk
+necom nwk stat crates/necom-cli/tests/newick/catarrhini.nwk
 # Type    phylogram
 # nodes   19
 # leaves  10
 # rooted  Yes
+# dichotomies     9
+# leaf labels     10
+# internal labels 6
+# edges with length       18
+# edges without length    0
 # cherries        3
 # sackin  36
 # colless 8
 
 # Cut a tree into clusters by height
-necom cut simple --height 0.05 tests/newick/catarrhini.nwk
+necom cut simple --height 0.05 crates/necom-cli/tests/newick/catarrhini.nwk
 # Cercopithecus
 # Colobus
 # Gorilla
@@ -104,8 +112,8 @@ necom cut simple --height 0.05 tests/newick/catarrhini.nwk
 necom eval partition result.tsv --other truth.tsv
 
 # Condense a tree by taxonomy
-necom pl condense --taxon tests/pipeline/strains.taxon.tsv \
-    tests/pipeline/minhash.reroot.newick
+necom pl condense --taxon crates/necom-cli/tests/pipeline/strains.taxon.tsv \
+    crates/necom-cli/tests/pipeline/minhash.reroot.newick
 ```
 
 ## Documentation
