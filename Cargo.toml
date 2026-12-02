@@ -29,4 +29,8 @@ rand = "0.9.0"
 tempfile = "3.14.0"
 
 [profile.release]
+# For the binaries we ship (the release build that `publish.yml` tarballs). It
+# has to sit at the workspace root: Cargo reads profiles from the manifest of
+# the package being built, and a downstream project replaces this one with its
+# own, so `necom`'s consumers are unaffected either way.
 lto = true
