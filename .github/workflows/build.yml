@@ -23,11 +23,14 @@ jobs:
 
     steps:
       - uses: actions/checkout@v6
-      # The action sets `build.warnings = deny`, so any warning fails the job on
-      # every platform, not just on the lint one.
+      # The action defaults `build.warnings` to `deny`, which fails the build on
+      # *any* warning -- including the future-incompatibility notices that
+      # third-party crates emit, which we cannot fix here. Keep our own code
+      # strict (the lint job runs Clippy with `-D warnings`) but let warnings
+      # from dependencies stay warnings.
       - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
-          rustflags: ""
+          build-warnings: warn
 
       - name: Run tests
         run: cargo test --locked -- --test-threads=1
@@ -40,6 +43,10 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
           components: rustfmt, clippy
+          # `-D warnings` is passed to Clippy explicitly below, so it only
+          # applies to this workspace; `deny` would also fail on dependency
+          # future-incompatibility notices.
+          build-warnings: warn
 
       - name: Check formatting
         run: cargo fmt --all --check
