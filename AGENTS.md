@@ -110,7 +110,7 @@
 
 ## 项目概览
 
-**当前状态**：活跃开发中 | **主要语言**：Rust | **版本**：0.4.1 | **MSRV**：1.89（edition 2021）
+**当前状态**：活跃开发中 | **主要语言**：Rust | **版本与 MSRV**：以 `Cargo.toml` 为准（`workspace.package.version`、`rust-version`）
 
 **目录约定**：被 `.gitignore` 完全忽略的目录（`target/`、`ref/`、`.screenshots/`、`.idea/`、`.trae/`）不是本项目的一部分，只作参考资料。
 
@@ -140,8 +140,8 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 - 工具链由 `rust-toolchain.toml` 固定为 stable + `rustfmt` / `clippy` / `rust-src`。
 - `rustfmt.toml`：`max_width = 89`；缩进 4 空格、LF、UTF-8（`.editorconfig`、`.gitattributes`）。
 - 测试会写临时文件；CI 用 `--test-threads=1`，本地遇到偶发失败先按单线程复跑确认是否为并发干扰。
-- CI（`.github/workflows/build.yml`）覆盖：三平台（Linux/macOS/Windows）`cargo test --locked -- --test-threads=1`、`cargo fmt --all --check` + `clippy -D warnings`、以及 `1.89` 上的 MSRV 检查。`publish.yml` 在 `v*` tag 上先跑测试再打包三平台二进制。
-- `Cargo.lock` **提交进仓库**（workspace 产出二进制）；本地与 CI 都加 `--locked`，改依赖后必须同步提交 lock，否则 CI 直接失败。
+- CI（`.github/workflows/build.yml`）覆盖：三平台（Linux/macOS/Windows）`cargo test --locked -- --test-threads=1`、`cargo fmt --all --check` + `clippy -D warnings`、以及 MSRV 检查（版本见 `Cargo.toml` 的 `rust-version`）。`publish.yml` 在 `v*` tag 上先跑测试再打包三平台二进制。
+- `Cargo.lock` **提交进仓库**（workspace 产出二进制）；CI 全部命令带 `--locked`，本地要复现 CI 结果时也加 `--locked`，改依赖后必须同步提交 lock，否则 CI 直接失败。
 - CI 的 `setup-rust-toolchain@v2` **默认**把 `build.warnings` 设为 `deny`（任何警告都让 job 失败，且不失效缓存，所以几十秒内就红）。本项目显式设成 `build-warnings: warn`：`build.warnings` 覆盖**所有** crate，依赖的 future-incompat 通知（如 `proc-macro-error2`）我们改不了，不该拦 CI；自己代码的严格性由 lint job 的 `clippy -- -D warnings` 保证。依赖这类通知时的处理：`cargo report future-incompatibilities` 找到源头，升级到去掉该依赖的版本。
 - 文档：`bash scripts/build-docs.sh` 先把 `README.md` 同步成 `docs/README.md`，再 `mdbook build`；本地预览用 `mdbook serve`。
 - 发版：`release.toml` 由 `cargo-release` 使用；打 tag 触发 `publish.yml` 产出三平台二进制。完整步骤见 `notes/RELEASING.md`。
@@ -218,13 +218,13 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 
 - 新增/删除子命令要同时更新 `docs/SUMMARY.md`，否则 mdBook 目录会漏。
 - `docs/README.md` 是 `README.md` 的同步产物（去掉 `docs/` 链接前缀），**不要手改**；改 `README.md` 后跑 `bash scripts/build-docs.sh`。
-- `docs/help/` 是 `crates/necom-cli/help/` 在构建 mdBook 时的镜像，已在 `.gitignore` 中，**不要手改**；同时它让 `docs/SUMMARY.md` 的 45 条链接在书里仍然可用。改 help 文本请改 `crates/necom-cli/help/`。
+- `docs/help/` 是 `crates/necom-cli/help/` 在构建 mdBook 时的镜像，已在 `.gitignore` 中，**不要手改**；同时它让 `docs/SUMMARY.md` 的链接在书里仍然可用。改 help 文本请改 `crates/necom-cli/help/`。
 - `docs/<cmd>.md` 是用户向的详细说明（英文），`crates/necom-cli/help/<category>/<cmd>.md` 是 `--help` 的 after_help 文本，两者不重复。
 
 ## 测试约定
 
 - 集成测试位于 `crates/necom-cli/tests/`，命名 `cli_<category>_<subject>.rs`（如 `cli_cut_scan_dynamic.rs`、`cli_eval_partition_batch.rs`、`cli_nwk_writer_validation.rs`）。
-- 测试数据放在 `tests/<category>/`（`clust`、`cut`、`eval`、`mat`、`newick`、`nwk`、`pipeline`、`scipy`）；`tests/scipy/` 存放与 scipy 对照的数据。
+- 测试数据放在 `tests/<category>/`（`clust`、`cut`、`eval`、`mat`、`newick`、`pipeline`、`scipy`）；`tests/scipy/` 存放与 scipy 对照的数据。
 - **推荐使用 `NecomCmd`**（`tests/common/mod.rs`）：`NecomCmd::new().args(&[...]).run()` 返回 `(stdout, stderr)`，需要 stdin 时用 `.stdin(...)`。
 - 必须用 `assert_cmd` 定位二进制，以兼容自定义构建目录。
 - 测试函数**不需要**返回 `anyhow::Result<()>`，也不需要以 `Ok(())` 结尾。
@@ -246,14 +246,24 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 
 - **`docs/`**：用户向文档（英文），由 `book.toml` 组成 mdBook 站点（`src = "docs"`），入口 `docs/SUMMARY.md`。目录内每个 md 都会出现在站点里，维护者向文档不放这里。
 - **`notes/`**：开发者向笔记（中文）。`notes/design/README.md` 是索引。
+  - **`issues.md`**：待处理问题清单（现象 / 复现 / 证据 / 影响 / 处理方向 / 验收），按 P0–P2 分级；修完把该节移进「已处理」。
+  - **`dependencies.md`**：依赖与 `Cargo.lock` 策略（为什么提交 lock、升级节奏、何时改回不入库）。
   - **`RELEASING.md`**：发版手册（中文，命令与输出保持原文），放在 `notes/` 顶层、不进 mdBook。
   - **已冻结**：`phylo.md`（`phylo` 架构规范）、`clust-impl.md`（`clust` 内存布局与算法）、`denied.md`（跨命令已决策不实现的功能）。
   - **草稿**：`eval-planned.md`（尚未实现的 `eval tree` / `eval quartet` 设计稿；`partition` / `compare` / `replicate` 已实现）、`eval-boot.md`（bootstrap p-value 设计稿）。
 - 提新功能前先看 `notes/design/denied.md`，避免重复讨论已否决的方案。
 - `notes/design/` 下新增笔记要登记到 `notes/design/README.md` 的对应分区。
 - 引用代码写"文件 + 符号名"，不写行号。
-- 不写会随目录增长的计数（子命令数、测试数、文档篇数）。
 - 改了行为、参数或输出，同步更新对应的 `crates/necom-cli/help/*.md` 与 `docs/*.md`。
+
+### 数字与计数
+
+会在改动后变化、且只能靠清点或计算得到的数字，只在单一来源维护，不在文档里复述：
+
+* **版本号**：唯一来源是 `Cargo.toml` 的 `[workspace.package] version`；`Cargo.lock` 由它生成，`README.md` 的 `Current release:` 行与 `CHANGELOG.md` 标题由 `cargo release` 自动改写。`AGENTS.md`、`notes/*.md`、`docs/*.md` 不写具体版本号，需要时写「见 `Cargo.toml`」。
+* **MSRV**：唯一来源是 `Cargo.toml` 的 `rust-version`；`README.md` 的 MSRV 徽章是静态的，改版本时手工同步这一处，不再新增同类徽章。
+* **计数**：测试 / doctest / 基准数量、子命令数、模块数、文件数、行数、覆盖率，一概不写进文档；用「全部通过」这类定性表述代替，具体数值以运行输出为准。
+* **例外**：`CHANGELOG.md`、审计与复现记录里的版本号是历史快照，记录当时的状态，不要求跟随更新。
 
 ## Git 工作流
 
