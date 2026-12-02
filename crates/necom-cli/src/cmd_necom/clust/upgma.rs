@@ -21,13 +21,15 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let outfile = crate::libs::args::get_outfile(args);
 
     // Load matrix
-    let matrix = necom::pairmat::NamedMatrix::from_relaxed_phylip(infile)?;
+    let matrix = necom::pairmat::NamedMatrix::from_relaxed_phylip_reader(
+        crate::libs::io::reader(infile)?,
+    )?;
 
     // Build tree
     let tree = upgma::upgma(&matrix)?;
 
     // Output tree
-    let mut writer = necom::writer(outfile)
+    let mut writer = crate::libs::io::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
     writer.write_all((tree.to_newick() + "\n").as_ref())?;
 

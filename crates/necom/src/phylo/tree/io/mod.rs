@@ -17,7 +17,8 @@ pub use dot::to_dot;
 pub use forest::to_forest;
 /// Newick file reader and writers.
 pub use newick::{
-    escape_nhx_value, from_file, to_newick, to_newick_subtree, to_newick_with_format,
+    escape_nhx_value, from_file, from_reader, to_newick, to_newick_subtree,
+    to_newick_with_format,
 };
 /// Serialize a tree to SVG format.
 pub use svg::to_svg;

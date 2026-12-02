@@ -34,7 +34,7 @@ pub fn spawn_writer_and_pool(
 
     let output = outfile.to_string();
     let writer_thread = std::thread::spawn(move || {
-        let mut writer = necom::writer(&output)
+        let mut writer = crate::libs::io::writer(&output)
             .with_context(|| format!("failed to open writer for {}", output))?;
         for result in receiver {
             writer
@@ -56,7 +56,7 @@ pub fn spawn_writer_and_pool(
 /// as a one-path-per-line list; otherwise treat `infile` itself as the path.
 pub fn resolve_paths(infile: &str, is_list: bool) -> anyhow::Result<Vec<String>> {
     if is_list {
-        necom::io::read_names::<Vec<String>>(infile)
+        crate::libs::io::read_names::<Vec<String>>(infile)
     } else {
         Ok(vec![infile.to_string()])
     }

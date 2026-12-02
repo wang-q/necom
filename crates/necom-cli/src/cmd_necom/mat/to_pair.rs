@@ -21,11 +21,13 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // Load the matrix before opening the writer so input-loading failures do
     // not truncate an existing outfile.
-    let matrix = necom::pairmat::NamedMatrix::from_relaxed_phylip(infile)?;
+    let matrix = necom::pairmat::NamedMatrix::from_relaxed_phylip_reader(
+        crate::libs::io::reader(infile)?,
+    )?;
     let names = matrix.get_names();
 
     let outfile = crate::libs::args::get_outfile(args);
-    let mut writer = necom::writer(outfile)
+    let mut writer = crate::libs::io::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 
     // Output pairwise distances (lower triangle including diagonal).

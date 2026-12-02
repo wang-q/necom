@@ -23,7 +23,9 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // Load the matrix before opening the writer so input-loading failures do
     // not truncate an existing outfile.
-    let matrix = necom::pairmat::NamedMatrix::from_relaxed_phylip(infile)?;
+    let matrix = necom::pairmat::NamedMatrix::from_relaxed_phylip_reader(
+        crate::libs::io::reader(infile)?,
+    )?;
     let fmt = necom::pairmat::MatrixFormat::from_mode(opt_mode)?;
     // Validate strict name truncation before opening the writer so a name
     // collision cannot truncate an existing outfile.
@@ -32,7 +34,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     }
 
     let outfile = crate::libs::args::get_outfile(args);
-    let mut writer = necom::writer(outfile)
+    let mut writer = crate::libs::io::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 
     necom::pairmat::write_phylip_matrix(&matrix, fmt, None, &mut writer)?;

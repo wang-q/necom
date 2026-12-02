@@ -10,8 +10,8 @@ use std::io::{Read, Write};
 /// can report which of its inputs was empty; a non-empty input that does not
 /// parse is an error here.
 fn load_trees(infile: &str) -> anyhow::Result<Vec<Tree>> {
-    let mut reader =
-        necom::reader(infile).with_context(|| format!("failed to open {}", infile))?;
+    let mut reader = crate::libs::io::reader(infile)
+        .with_context(|| format!("failed to open {}", infile))?;
     let mut content = String::new();
     reader
         .read_to_string(&mut content)
@@ -158,7 +158,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     // has succeeded, so that any failure during those steps does not truncate
     // an existing output file.
     let outfile = crate::libs::args::get_outfile(args);
-    let mut writer = necom::writer(outfile)
+    let mut writer = crate::libs::io::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 
     // 5. Annotate Target Trees

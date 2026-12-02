@@ -90,8 +90,12 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // Load matrices first so input-loading failures do not truncate an
     // existing outfile when `-o` points to a real file.
-    let matrix1 = necom::pairmat::NamedMatrix::from_relaxed_phylip(matrix1_file)?;
-    let matrix2 = necom::pairmat::NamedMatrix::from_relaxed_phylip(matrix2_file)?;
+    let matrix1 = necom::pairmat::NamedMatrix::from_relaxed_phylip_reader(
+        crate::libs::io::reader(matrix1_file)?,
+    )?;
+    let matrix2 = necom::pairmat::NamedMatrix::from_relaxed_phylip_reader(
+        crate::libs::io::reader(matrix2_file)?,
+    )?;
 
     // Report sequence counts
     log::info!(
@@ -107,7 +111,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     log::info!("Common sequences: {}", common_names.len());
 
     let outfile = crate::libs::args::get_outfile(args);
-    let mut writer = necom::writer(outfile)
+    let mut writer = crate::libs::io::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 
     // Write header

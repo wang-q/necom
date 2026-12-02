@@ -1,6 +1,7 @@
 use super::LabelMap;
 use std::collections::HashMap;
-use std::io::BufRead;
+use std::fs::File;
+use std::io::{BufRead, BufReader};
 use std::path::Path;
 
 /// Supported partition file formats for clustering evaluation.
@@ -24,7 +25,7 @@ impl std::str::FromStr for PartitionFormat {
     }
 }
 
-/// Load a partition from a file.
+/// Load a partition from a reader.
 ///
 /// Supported formats:
 /// 1. Cluster-based: Each line is a cluster, items separated by whitespace.
@@ -37,15 +38,11 @@ impl std::str::FromStr for PartitionFormat {
 ///
 ///    Additional columns are ignored.
 /// 3. Long: Returns an error — Long format contains multiple partitions and
-///    must be loaded via [`load_batch_partitions`] instead.
-///
-/// Accepts `"stdin"` to read from standard input, consistent with
-/// `--matrix` and `--tree`.
-pub fn load_partition<P: AsRef<Path>>(
-    path: P,
+///    must be loaded via [`load_batch_partitions_from_reader`] instead.
+pub fn load_partition_from_reader<R: BufRead>(
+    reader: R,
     format: PartitionFormat,
 ) -> anyhow::Result<LabelMap> {
-    let reader = crate::reader(path)?;
     let mut lines = Vec::new();
     for line in reader.lines() {
         let line = line?;
@@ -65,6 +62,15 @@ pub fn load_partition<P: AsRef<Path>>(
             "Long format is for batch processing. Use load_batch_partitions instead."
         ),
     }
+}
+
+/// Load a partition from a file.
+pub fn load_partition<P: AsRef<Path>>(
+    path: P,
+    format: PartitionFormat,
+) -> anyhow::Result<LabelMap> {
+    let reader = BufReader::new(File::open(path)?);
+    load_partition_from_reader(reader, format)
 }
 
 fn parse_pair_format(lines: &[String]) -> anyhow::Result<LabelMap> {
@@ -109,17 +115,12 @@ fn parse_cluster_format(lines: &[String]) -> anyhow::Result<LabelMap> {
     Ok(partition)
 }
 
-/// Load batch partitions from a file in Long format.
+/// Load batch partitions from a reader in Long format.
 /// Format: GroupID `tab` ClusterID `tab` SampleID
 /// Returns a list of (GroupID, LabelMap).
-///
-/// Accepts `"stdin"` to read from standard input, consistent with
-/// `--matrix` and `--tree`.
-pub fn load_batch_partitions<P: AsRef<Path>>(
-    path: P,
+pub fn load_batch_partitions_from_reader<R: BufRead>(
+    reader: R,
 ) -> anyhow::Result<Vec<(String, LabelMap)>> {
-    let reader = crate::reader(path)?;
-
     let mut groups: Vec<String> = Vec::new();
     let mut group_indices: HashMap<String, usize> = HashMap::new();
     let mut partitions: Vec<LabelMap> = Vec::new();
@@ -183,6 +184,14 @@ pub fn load_batch_partitions<P: AsRef<Path>>(
 
     let result = groups.into_iter().zip(partitions).collect();
     Ok(result)
+}
+
+/// Load batch partitions from a file in Long format.
+pub fn load_batch_partitions<P: AsRef<Path>>(
+    path: P,
+) -> anyhow::Result<Vec<(String, LabelMap)>> {
+    let reader = BufReader::new(File::open(path)?);
+    load_batch_partitions_from_reader(reader)
 }
 
 /// Remove singleton clusters (clusters with only one member) from a partition.

@@ -1,3 +1,9 @@
+//! Reader and writer helpers for CLI paths.
+//!
+//! These own the `"stdin"` / `"stdout"` sentinels: the library accepts only
+//! real paths or explicit readers, so the translation from a user-supplied
+//! argument to a stream lives in the CLI.
+
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Write};

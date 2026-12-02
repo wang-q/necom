@@ -4,12 +4,21 @@ use super::super::Tree;
 use crate::phylo::node::NodeId;
 use crate::phylo::parser::is_newick_reserved;
 use std::fmt::Write as _;
-use std::io::Read;
+use std::fs::File;
+use std::io::{BufReader, Read};
 
-/// Read a Newick tree from a file.
+/// Read Newick trees from a reader.
 ///
-/// # Arguments
-/// * `infile` - Path to the input file (or "stdin" for stdin).
+/// The whole input is consumed before parsing, so only [`Read`] is required.
+pub fn from_reader<R: Read>(mut reader: R) -> anyhow::Result<Vec<Tree>> {
+    let mut newick = String::new();
+    reader
+        .read_to_string(&mut newick)
+        .map_err(|e| anyhow::anyhow!("Read error: {}", e))?;
+    Ok(Tree::from_newick_multi(newick.as_str())?)
+}
+
+/// Read Newick trees from a file.
 ///
 /// # Example
 /// ```
@@ -23,12 +32,8 @@ use std::io::Read;
 /// # Ok::<(), anyhow::Error>(())
 /// ```
 pub fn from_file(infile: &str) -> anyhow::Result<Vec<Tree>> {
-    let mut reader = crate::reader(infile)?;
-    let mut newick = String::new();
-    reader
-        .read_to_string(&mut newick)
-        .map_err(|e| anyhow::anyhow!("Read error: {}", e))?;
-    Tree::from_newick_multi(newick.as_str())
+    let reader = BufReader::new(File::open(infile)?);
+    from_reader(reader)
         .map_err(|e| anyhow::anyhow!("failed to parse '{}': {}", infile, e))
 }
 

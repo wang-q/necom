@@ -190,7 +190,7 @@ fn command_pl_condense_help() {
 #[test]
 fn command_pl_condense_stdin() {
     // Regression test: stdin input must be buffered internally so that both
-    // Tree::from_file (for leaf names) and the `nwk indent` subprocess can read
+    // Tree::from_reader (for leaf names) and the `nwk indent` subprocess can read
     // the tree. Previously stdin was consumed twice, producing empty/wrong output.
     let newick_content = fs::read_to_string("tests/pipeline/minhash.reroot.newick")
         .expect("Failed to read test newick file");

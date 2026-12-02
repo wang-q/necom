@@ -26,7 +26,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // 2. Load Graph & Clustering (before opening writer so input failures do
     //    not truncate the output file).
-    let reader = necom::reader(infile)
+    let reader = crate::libs::io::reader(infile)
         .with_context(|| format!("Failed to open reader for {}", infile))?;
     let (names_vec, mut scc) = necom::clust::connected_components(reader)?;
 
@@ -38,7 +38,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         |c| c.first().copied(),
     )?;
 
-    let mut writer = necom::writer(outfile)
+    let mut writer = crate::libs::io::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
     writer.write_all(out.as_bytes())?;
 

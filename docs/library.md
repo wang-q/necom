@@ -2,7 +2,7 @@
 
 The project is split into two crates:
 
-* `necom` — algorithms only. No `clap`, no command-line parsing, no `stdout` writes.
+* `necom` — algorithms only. No `clap`, no command-line parsing, no implicit `stdin`/`stdout`.
 * `necom-cli` — the `necom` binary, a thin shell over `necom`.
 
 Depend on `necom` when you want the algorithms inside another Rust program: a pipeline driver, a
@@ -15,8 +15,8 @@ web service, a notebook-style analysis tool, or a test harness.
 necom = "0.4"
 ```
 
-Until the first crates.io release lands, point `Cargo.toml` at the repository or a local checkout
-instead:
+The crate is not published on crates.io yet; point `Cargo.toml` at the repository or a local
+checkout instead:
 
 ```toml
 [dependencies]
@@ -26,8 +26,7 @@ necom = { git = "https://github.com/wang-q/necom" }
 # necom = { path = "../necom/crates/necom" }
 ```
 
-Everything lives directly under `necom::`; the crate root additionally re-exports the I/O helpers
-(`necom::read_lines`, `necom::reader`, `necom::writer`).
+Everything lives directly under `necom::`.
 
 ## Module map
 
@@ -40,7 +39,6 @@ Everything lives directly under `necom::`; the crate root additionally re-export
 | `phylo` | `Tree`, `Node`, Newick I/O, comparisons, rendering |
 | `feature` | `FeatureVector` for `mat from-vector` and coordinate metrics |
 | `linalg` | Distance and similarity primitives |
-| `io` | `read_lines`, `reader`, `writer` |
 
 All fallible functions return `anyhow::Result`, so a `main` returning `anyhow::Result<()>` can use
 `?` directly.
@@ -207,7 +205,7 @@ docs for the exact input types.
 * **No feature flags, and no thread pool.** Every algorithm runs on the calling thread, so the
   library has no `rayon` dependency. Parallelise across inputs in your own code if you need to; the
   CLI's writer-thread + rayon helper stays in `necom-cli`.
-* **Output formatting is not your concern.** The `format` submodules in `clust`, `cut`, and `eval`
+* **Output formatting is not your concern.** The `format` submodules in `clust` and `eval`
   produce the exact text that the CLI prints; reuse them if you want identical output.
 
 ## Related documentation

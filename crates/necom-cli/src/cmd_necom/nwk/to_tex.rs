@@ -46,7 +46,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
 
     let out_string = if args.get_flag("forest") {
-        let mut reader = necom::reader(infile)
+        let mut reader = crate::libs::io::reader(infile)
             .with_context(|| format!("Failed to open reader for {}", infile))?;
         let mut s = String::new();
         reader
@@ -55,7 +55,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
         s
     } else {
-        let trees = Tree::from_file(infile)?;
+        let trees = Tree::from_reader(crate::libs::io::reader(infile)?)?;
         if trees.len() > 1 {
             log::warn!(
                 "file contains {} trees, only the first will be processed",
@@ -140,7 +140,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     template.replace_range(style_begin..style_after_end, &style_replacement);
 
     let outfile = crate::libs::args::get_outfile(args);
-    let mut writer = necom::writer(outfile)
+    let mut writer = crate::libs::io::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 
     writer.write_all(template.as_ref())?;

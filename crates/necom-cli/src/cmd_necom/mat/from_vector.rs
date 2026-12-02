@@ -59,7 +59,10 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     // input-loading failures do not truncate an existing outfile.
     let (entries1, entries2) = par::load_two_sets(&infiles, false, |paths| {
         // is_list=false guarantees paths has exactly one element
-        necom::feature::load_feature_vectors(&paths[0], is_bin)
+        necom::feature::load_feature_vectors_from_reader(
+            crate::libs::io::reader(&paths[0])?,
+            is_bin,
+        )
     })?;
 
     // Validate vector lengths before opening the writer so length-mismatch

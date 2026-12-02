@@ -3,8 +3,9 @@
 Core algorithms for **clustering**, **distance-matrix processing**, and **phylogenetic-tree
 manipulation**, extracted from the [`necom`](https://github.com/wang-q/necom) command-line toolkit.
 
-This crate contains no `clap` dependency and performs no `stdout` writes, so it can be embedded in
-other Rust programs. Everything is reachable directly from the crate root.
+This crate contains no `clap` dependency and performs no implicit `stdin`/`stdout` handling, so it
+can be embedded in other Rust programs. Loaders accept explicit readers, and the crate never writes
+to `stdout`.
 
 ## What's inside
 

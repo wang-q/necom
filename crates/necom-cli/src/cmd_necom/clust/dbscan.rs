@@ -82,8 +82,11 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // 2. Load Matrix (before opening writer so input failures do not
     //    truncate the output file).
-    let matrix =
-        necom::pairmat::NamedMatrix::from_pair_scores(infile, opt_same, opt_missing)?;
+    let matrix = necom::pairmat::NamedMatrix::from_pair_scores_reader(
+        crate::libs::io::reader(infile)?,
+        opt_same,
+        opt_missing,
+    )?;
     let names: Vec<String> = matrix.get_names().iter().map(|s| s.to_string()).collect();
     let opt_min_points = resolve_min_points(args, names.len())?;
 
@@ -102,7 +105,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         opt_format,
     )?;
 
-    let mut writer = necom::writer(outfile)
+    let mut writer = crate::libs::io::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
     writer.write_all(out.as_bytes())?;
 

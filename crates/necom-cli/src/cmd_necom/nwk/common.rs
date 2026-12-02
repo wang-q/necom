@@ -118,7 +118,7 @@ fn collect_name_selection(
 
     if args.try_contains_id(name_list_key).unwrap_or(false) {
         if let Some(file) = args.get_one::<String>(name_list_key) {
-            for name in necom::io::read_names::<Vec<String>>(file)?.iter() {
+            for name in crate::libs::io::read_names::<Vec<String>>(file)?.iter() {
                 if let Some(id) = id_of.get(name) {
                     warn_duplicate_name(&duplicates, name);
                     ids.insert(*id);

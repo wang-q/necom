@@ -32,7 +32,8 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .with_context(|| format!("invalid --method '{}'", method_str))?;
 
     // Read matrix
-    let matrix = NamedMatrix::from_relaxed_phylip(infile)?;
+    let matrix =
+        NamedMatrix::from_relaxed_phylip_reader(crate::libs::io::reader(infile)?)?;
 
     // Perform clustering
     let (names, condensed) = matrix.into_parts();
@@ -45,7 +46,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let newick = tree.to_newick();
 
     // Write output
-    let mut writer = necom::writer(outfile)
+    let mut writer = crate::libs::io::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
     writer.write_all((newick + "\n").as_ref())?;
 

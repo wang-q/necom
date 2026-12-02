@@ -28,11 +28,14 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // Load matrix from pairwise distances before opening the writer so
     // input-loading failures do not truncate an existing outfile.
-    let matrix =
-        necom::pairmat::NamedMatrix::from_pair_scores(infile, opt_same, opt_missing)?;
+    let matrix = necom::pairmat::NamedMatrix::from_pair_scores_reader(
+        crate::libs::io::reader(infile)?,
+        opt_same,
+        opt_missing,
+    )?;
 
     let outfile = crate::libs::args::get_outfile(args);
-    let mut writer = necom::writer(outfile)
+    let mut writer = crate::libs::io::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 
     necom::pairmat::write_phylip_matrix(

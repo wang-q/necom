@@ -85,13 +85,13 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     let _cwd_guard = ctx.enter()?;
 
-    // For stdin: read once into tempdir/input.nwk so both Tree::from_file and
+    // For stdin: read once into tempdir/input.nwk so both Tree::from_reader and
     // the `nwk indent` subprocess can read it. stdin cannot be rewound.
     let abs_infile = match abs_infile_opt {
         Some(p) => p,
         None => {
             let input_path = ctx.tempdir.path().join("input.nwk");
-            let mut reader = necom::reader("stdin")?;
+            let mut reader = crate::libs::io::reader("stdin")?;
             let mut content = String::new();
             reader
                 .read_to_string(&mut content)
@@ -103,7 +103,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     };
 
     // Read tree leaf names for filtering
-    let trees = Tree::from_file(&abs_infile)?;
+    let trees = Tree::from_reader(crate::libs::io::reader(&abs_infile)?)?;
     let leaf_names: BTreeSet<String> = if let Some(tree) = trees.first() {
         tree.get_leaf_names().into_iter().flatten().collect()
     } else {
@@ -115,7 +115,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     // Read taxonomy TSV
     run_cmd!(info "==> Read taxonomy TSV")?;
 
-    let taxon_reader = necom::reader(&abs_taxon)
+    let taxon_reader = crate::libs::io::reader(&abs_taxon)
         .with_context(|| format!("Failed to open reader for {}", abs_taxon))?;
     let taxon_table = necom::phylo::read_taxonomy(taxon_reader, &ranks, &leaf_names)?;
     let taxon_map = taxon_table.taxon_map;
@@ -170,7 +170,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             }
 
             // Write node list to a reusable file
-            let mut writer = necom::writer("nodes.txt")
+            let mut writer = crate::libs::io::writer("nodes.txt")
                 .with_context(|| "Failed to open writer for nodes.txt")?;
             for node in &nodes_in_group {
                 writeln!(writer, "{}", node)?;
@@ -224,7 +224,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     // Only persist condensed.tsv to tempdir when --map is requested; otherwise
     // the file is unused and writing it is pure I/O waste.
     if args.get_flag("map") {
-        let mut writer = necom::writer("condensed.tsv")
+        let mut writer = crate::libs::io::writer("condensed.tsv")
             .with_context(|| "Failed to open writer for condensed.tsv")?;
         for line in condensed.iter() {
             writeln!(writer, "{}", line)?;

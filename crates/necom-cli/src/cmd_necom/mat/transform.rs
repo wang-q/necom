@@ -124,7 +124,11 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     // Load and Transform the matrix before opening the writer so input-loading
     // (and transform) failures do not truncate an existing outfile.
     let matrix = if format == "pair" {
-        necom::pairmat::NamedMatrix::from_pair_scores(infile, opt_same, opt_missing)?
+        necom::pairmat::NamedMatrix::from_pair_scores_reader(
+            crate::libs::io::reader(infile)?,
+            opt_same,
+            opt_missing,
+        )?
     } else {
         // --same / --missing only apply to pairwise input; warn if the user
         // explicitly provided them with PHYLIP input so the silent ignore
@@ -147,7 +151,9 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
                 "--missing is ignored with --input-format phylip (all pairs are read from the input)"
             );
         }
-        necom::pairmat::NamedMatrix::from_relaxed_phylip(infile)?
+        necom::pairmat::NamedMatrix::from_relaxed_phylip_reader(
+            crate::libs::io::reader(infile)?,
+        )?
     };
 
     let matrix = necom::pairmat::transform_matrix(
@@ -155,7 +161,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     )?;
 
     let outfile = crate::libs::args::get_outfile(args);
-    let mut writer = necom::writer(outfile)
+    let mut writer = crate::libs::io::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 
     necom::pairmat::write_phylip_matrix(

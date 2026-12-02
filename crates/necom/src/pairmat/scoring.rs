@@ -1,5 +1,6 @@
 use std::collections::HashMap;
-use std::io::BufRead;
+use std::fs::File;
+use std::io::{BufRead, BufReader};
 
 use super::MatrixView;
 
@@ -196,20 +197,20 @@ where
 }
 
 impl ScoringMatrix<f32> {
-    /// Load a `ScoringMatrix<f32>` and ordered name list from a 3-column pairwise TSV.
-    /// Self-pairs default to `same`; missing pairs default to `missing`.
+    /// Load a `ScoringMatrix<f32>` and ordered name list from a 3-column
+    /// pairwise TSV read from `reader`.
     ///
+    /// Self-pairs default to `same`; missing pairs default to `missing`.
     /// Parsed entries are stored as numeric indices rather than strings to keep
     /// peak memory low for large inputs.
-    pub fn from_pair_scores(
-        infile: &str,
+    pub fn from_pair_scores_reader<R: BufRead>(
+        reader: R,
         same: f32,
         missing: f32,
     ) -> anyhow::Result<(Self, Vec<String>)> {
         let mut names = indexmap::IndexSet::new();
         let mut entries: Vec<(usize, usize, f32)> = Vec::new();
 
-        let reader = crate::reader(infile)?;
         for line in reader.lines() {
             let line = line?;
             let line = line.trim();
@@ -280,6 +281,19 @@ impl ScoringMatrix<f32> {
         }
 
         Ok((matrix, names.into_iter().collect()))
+    }
+
+    /// Load a `ScoringMatrix<f32>` and ordered name list from a 3-column
+    /// pairwise TSV file.
+    ///
+    /// Self-pairs default to `same`; missing pairs default to `missing`.
+    pub fn from_pair_scores(
+        infile: &str,
+        same: f32,
+        missing: f32,
+    ) -> anyhow::Result<(Self, Vec<String>)> {
+        let reader = BufReader::new(File::open(infile)?);
+        Self::from_pair_scores_reader(reader, same, missing)
     }
 }
 

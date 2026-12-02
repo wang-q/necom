@@ -70,8 +70,11 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let outfile = crate::libs::args::get_outfile(args);
 
     // 2. Load matrix and resolve min_points
-    let matrix =
-        necom::pairmat::NamedMatrix::from_pair_scores(infile, opt_same, opt_missing)?;
+    let matrix = necom::pairmat::NamedMatrix::from_pair_scores_reader(
+        crate::libs::io::reader(infile)?,
+        opt_same,
+        opt_missing,
+    )?;
     let names: Vec<String> = matrix.get_names().into_iter().cloned().collect();
     let opt_min_points = resolve_min_points(args, names.len())?;
 
@@ -79,7 +82,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let values = eps_values(start, end, step)?;
     let rows = scan(&matrix, &values, opt_min_points)?;
 
-    let mut writer = necom::writer(outfile)
+    let mut writer = crate::libs::io::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 
     // 4. Output

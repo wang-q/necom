@@ -30,8 +30,10 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
     let min_size = *args.get_one::<usize>("min_size").unwrap();
 
     let matrix_file = args.get_one::<String>("matrix").unwrap();
-    let matrix = necom::pairmat::NamedMatrix::from_relaxed_phylip(matrix_file)
-        .with_context(|| format!("Failed to load matrix from {}", matrix_file))?;
+    let matrix = necom::pairmat::NamedMatrix::from_relaxed_phylip_reader(
+        crate::libs::io::reader(matrix_file)?,
+    )
+    .with_context(|| format!("Failed to load matrix from {}", matrix_file))?;
 
     let max_pam_dist = args.get_one::<f64>("max_pam_dist").copied();
     let no_pam_dendro = args.get_flag("no_pam_dendro");

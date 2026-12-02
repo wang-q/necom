@@ -1,5 +1,6 @@
 use std::collections::HashSet;
-use std::io::BufRead;
+use std::fs::File;
+use std::io::{BufRead, BufReader};
 
 use indexmap::{IndexMap, IndexSet};
 
@@ -204,7 +205,8 @@ impl NamedMatrix {
         }
     }
 
-    /// Build a NamedMatrix from a 3-column pairwise TSV (`name1<tab>name2<tab>score`).
+    /// Build a `NamedMatrix` from a 3-column pairwise TSV read from `reader`.
+    ///
     /// Self-pairs default to `same`; missing pairs default to `missing`.
     ///
     /// Malformed rows (wrong column count, invalid score, empty name) are
@@ -217,15 +219,14 @@ impl NamedMatrix {
     /// Parsed entries are stored as numeric indices rather than strings, and off-diagonal
     /// duplicate detection uses a dense `Vec<bool>` instead of a hash set, so dense inputs
     /// only pay for the matrix itself plus one byte per pair during construction.
-    pub fn from_pair_scores(
-        infile: &str,
+    pub fn from_pair_scores_reader<R: BufRead>(
+        reader: R,
         same: f32,
         missing: f32,
     ) -> anyhow::Result<Self> {
         let mut names = IndexSet::new();
         let mut entries: Vec<(usize, usize, f32)> = Vec::new();
 
-        let reader = crate::reader(infile)?;
         for line in reader.lines() {
             let line = line?;
             let line = line.trim();
@@ -326,12 +327,33 @@ impl NamedMatrix {
         })
     }
 
-    /// Creates a new matrix from a relaxed PHYLIP format file.
+    /// Build a NamedMatrix from a 3-column pairwise TSV
+    /// (`name1<tab>name2<tab>score`).
     ///
-    /// Accepts full, lower-triangular-with-diagonal, or lower-triangular-without-diagonal
-    /// layouts. The optional first line may declare the sequence count; if absent, it is
-    /// inferred from the data rows.
-    pub fn from_relaxed_phylip(infile: &str) -> anyhow::Result<Self> {
+    /// Self-pairs default to `same`; missing pairs default to `missing`.
+    /// This delegates to [`NamedMatrix::from_pair_scores_reader`], which skips
+    /// malformed rows with a warning instead of failing.
+    pub fn from_pair_scores(
+        infile: &str,
+        same: f32,
+        missing: f32,
+    ) -> anyhow::Result<Self> {
+        let reader = BufReader::new(File::open(infile)?);
+        Self::from_pair_scores_reader(reader, same, missing)
+    }
+
+    /// Creates a new matrix from relaxed PHYLIP data read from `reader`.
+    ///
+    /// ```rust
+    /// use necom::pairmat::NamedMatrix;
+    /// use std::io::Cursor;
+    ///
+    /// let data = "3\nA\nB\t1.0\nC\t2.0\t3.0\n";
+    /// let matrix = NamedMatrix::from_relaxed_phylip_reader(Cursor::new(data))?;
+    /// assert_eq!(matrix.size(), 3);
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
+    pub fn from_relaxed_phylip_reader<R: BufRead>(reader: R) -> anyhow::Result<Self> {
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         enum Layout {
             Full,
@@ -343,7 +365,6 @@ impl NamedMatrix {
         let mut declared_size: Option<usize> = None;
         let mut seen = HashSet::new();
 
-        let reader = crate::reader(infile)?;
         let mut lines = reader.lines();
 
         // Find the first non-empty line and treat it as the optional sequence
@@ -507,6 +528,16 @@ impl NamedMatrix {
 
         matrix.set_diags(diags)?;
         Ok(matrix)
+    }
+
+    /// Creates a new matrix from a relaxed PHYLIP format file.
+    ///
+    /// Accepts full, lower-triangular-with-diagonal, or lower-triangular-without-diagonal
+    /// layouts. The optional first line may declare the sequence count; if absent, it is
+    /// inferred from the data rows.
+    pub fn from_relaxed_phylip(infile: &str) -> anyhow::Result<Self> {
+        let reader = BufReader::new(File::open(infile)?);
+        Self::from_relaxed_phylip_reader(reader)
     }
 
     /// Parse a single non-empty PHYLIP data line into `(name, raw_values)`.

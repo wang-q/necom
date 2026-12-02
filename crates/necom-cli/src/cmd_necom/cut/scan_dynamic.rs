@@ -39,7 +39,7 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
         dynamic_tree: true,
     };
 
-    let mut writer = necom::writer("stdout")?;
+    let mut writer = crate::libs::io::writer("stdout")?;
     let mut stats_writer = init_stats_writer(args)?;
 
     cut::scan::run_scan(

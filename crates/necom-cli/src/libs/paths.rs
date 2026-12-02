@@ -2,7 +2,7 @@
 //!
 //! Resolving relative paths against the working directory and turning paths
 //! into UTF-8 strings is a command-line concern: the library is given paths it
-//! can use directly, so these live here rather than in `necom::io`.
+//! can use directly, so these live here rather than in the library.
 
 use std::path::{Component, Path, PathBuf};
 

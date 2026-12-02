@@ -6,7 +6,8 @@
 //! evaluation metrics (Davies-Bouldin, Calinski-Harabasz, etc.).
 
 use anyhow::anyhow;
-use std::io::BufRead;
+use std::fs::File;
+use std::io::{BufRead, BufReader};
 
 //----------------------------
 // FeatureVector
@@ -107,13 +108,12 @@ impl std::fmt::Display for FeatureVector {
     }
 }
 
-/// Load feature vectors from a file, optionally binarizing values to 0.0/1.0.
-pub fn load_feature_vectors(
-    infile: &str,
+/// Load feature vectors from a reader, optionally binarizing values to 0.0/1.0.
+pub fn load_feature_vectors_from_reader<R: BufRead>(
+    reader: R,
     is_bin: bool,
 ) -> anyhow::Result<Vec<FeatureVector>> {
     let mut entries = vec![];
-    let reader = crate::io::reader(infile)?;
     for line in reader.lines() {
         let line = line?;
         let mut entry = FeatureVector::parse(&line)?;
@@ -131,6 +131,15 @@ pub fn load_feature_vectors(
         entries.push(entry);
     }
     Ok(entries)
+}
+
+/// Load feature vectors from a file, optionally binarizing values to 0.0/1.0.
+pub fn load_feature_vectors(
+    infile: &str,
+    is_bin: bool,
+) -> anyhow::Result<Vec<FeatureVector>> {
+    let reader = BufReader::new(File::open(infile)?);
+    load_feature_vectors_from_reader(reader, is_bin)
 }
 
 /// Validate that all feature vectors across both sets share the same length.

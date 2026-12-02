@@ -2,8 +2,7 @@
 //!
 //! This is the library half of the `necom` toolkit. It does not depend on
 //! `clap`, so it can be embedded in other programs without pulling in a CLI
-//! framework. Every module is a direct child of the crate root; the root also
-//! re-exports the I/O helpers used by most callers.
+//! framework. Every module is a direct child of the crate root.
 //!
 //! # Module map
 //!
@@ -43,9 +42,6 @@ pub mod clust;
 pub mod cut;
 pub mod eval;
 pub mod feature;
-pub mod io;
 pub mod linalg;
 pub mod pairmat;
 pub mod phylo;
-
-pub use io::{read_lines, reader, writer};

@@ -364,6 +364,24 @@ impl Tree {
 
     // --- Delegation to io ---
 
+    /// Read Newick trees from a reader.
+    ///
+    /// The whole input is consumed before parsing, so only `std::io::Read` is
+    /// required.
+    ///
+    /// # Example
+    /// ```
+    /// use std::io::Cursor;
+    ///
+    /// let trees = necom::phylo::tree::Tree::from_reader(Cursor::new("((A:1,B:2):3,C:4);"))?;
+    /// assert_eq!(trees.len(), 1);
+    /// assert_eq!(trees[0].get_leaves().len(), 3);
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
+    pub fn from_reader<R: std::io::Read>(reader: R) -> anyhow::Result<Vec<Tree>> {
+        io::from_reader(reader)
+    }
+
     /// Read Newick trees from a file.
     pub fn from_file(infile: &str) -> anyhow::Result<Vec<Tree>> {
         io::from_file(infile)

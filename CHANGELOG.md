@@ -16,15 +16,18 @@
     `crossbeam-channel`, which drops seven crates from a library user's
     dependency tree (crossbeam-channel/-deque/-epoch/-utils, either, rayon,
     rayon-core).
-*   Moved the path helpers (`current_exe_string`, `path_to_str`,
-    `absolute_path`) out of `necom::io` into the CLI, which is their only
-    consumer. `necom::io` keeps the stream helpers (`reader`, `writer`,
-    `read_lines`, `read_names`, `read_replace_tsv`).
+*   Moved all I/O plumbing out of the library. The path helpers
+    (`current_exe_string`, `path_to_str`, `absolute_path`) and the stream
+    helpers (`reader`, `writer`, `read_lines`, `read_names`,
+    `read_replace_tsv`) now live in the CLI, their only consumer. The
+    library's loaders gained explicit `*_from_reader` entry points, while
+    their path-based variants open real files only, so a file literally named
+    `stdin` no longer resolves to standard input.
 *   Collected the CLI's non-command code under `crates/necom-cli/src/libs/`:
-    the shared `clap` argument builders (`args.rs`), the parallel output
-    pipeline (`par.rs`), the `pl condense` working-directory context
-    (`ctx.rs`), and the path helpers (`paths.rs`). `src/cmd_necom/` now holds
-    subcommand modules only.
+    the shared `clap` argument builders (`args.rs`), the reader/writer helpers
+    (`io.rs`), the parallel output pipeline (`par.rs`), the `pl condense`
+    working-directory context (`ctx.rs`), and the path helpers (`paths.rs`).
+    `src/cmd_necom/` now holds subcommand modules only.
 *   Split the project into a Cargo workspace:
     `crates/necom` (publish=true, core algorithms only) and
     `crates/necom-cli` (publish=true, command-line toolkit).

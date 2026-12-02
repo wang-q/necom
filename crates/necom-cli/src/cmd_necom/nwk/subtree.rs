@@ -53,7 +53,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let infile = args
         .get_one::<String>("infile")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
-    let mut trees = Tree::from_file(infile)?;
+    let mut trees = Tree::from_reader(crate::libs::io::reader(infile)?)?;
 
     if trees.is_empty() {
         return Ok(());
@@ -151,7 +151,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     }
 
     let outfile = crate::libs::args::get_outfile(args);
-    let mut writer = necom::writer(outfile)
+    let mut writer = crate::libs::io::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
     writer.write_all(output.as_bytes())?;
     writer.flush()?;

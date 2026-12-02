@@ -1,8 +1,9 @@
 use anyhow::Context;
 use clap::{Arg, ArgMatches, Command};
 use necom::eval::{
-    load_batch_partitions, load_partition, remove_singletons, run_batch, run_single,
-    Coordinates, EvalTarget, LabelMap, PartitionFormat, TreeDistance,
+    load_batch_partitions_from_reader, load_partition_from_reader, remove_singletons,
+    run_batch, run_single, Coordinates, EvalTarget, LabelMap, PartitionFormat,
+    TreeDistance,
 };
 use necom::pairmat::NamedMatrix;
 use necom::phylo::tree::Tree;
@@ -162,7 +163,7 @@ fn resolve_other_format(
 
 /// Load a tree file that must contain exactly one tree.
 fn load_single_tree(path: &str) -> anyhow::Result<Tree> {
-    let mut trees = Tree::from_file(path)?;
+    let mut trees = Tree::from_reader(crate::libs::io::reader(path)?)?;
     if trees.len() != 1 {
         anyhow::bail!("Tree file must contain exactly one tree.");
     }
@@ -178,7 +179,8 @@ fn load_targets(
     partitions: &[&LabelMap],
 ) -> anyhow::Result<Targets> {
     let other = if let Some(path) = args.get_one::<String>("other") {
-        let mut truth = load_partition(path, other_format)?;
+        let mut truth =
+            load_partition_from_reader(crate::libs::io::reader(path)?, other_format)?;
         if remove_singletons_flag {
             remove_singletons(&mut truth);
         }
@@ -192,7 +194,8 @@ fn load_targets(
     };
 
     let matrix = if let Some(path) = args.get_one::<String>("matrix") {
-        let matrix = NamedMatrix::from_relaxed_phylip(path)?;
+        let matrix =
+            NamedMatrix::from_relaxed_phylip_reader(crate::libs::io::reader(path)?)?;
         let matrix_names: HashSet<String> =
             matrix.get_names().into_iter().cloned().collect();
         for partition in partitions {
@@ -216,7 +219,7 @@ fn load_targets(
     };
 
     let coords = if let Some(path) = args.get_one::<String>("coords") {
-        let coords = Coordinates::from_path(path)?;
+        let coords = Coordinates::from_reader(crate::libs::io::reader(path)?)?;
         for partition in partitions {
             ensure_coords_cover_partition(partition, &coords)?;
         }
@@ -307,7 +310,8 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     if format == PartitionFormat::Long {
         // Batch Mode
-        let batches = load_batch_partitions(p1_path)?;
+        let batches =
+            load_batch_partitions_from_reader(crate::libs::io::reader(p1_path)?)?;
         if batches.is_empty() {
             anyhow::bail!("no batch groups found in partition file");
         }
@@ -355,7 +359,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         let eval_targets = targets.eval_targets();
 
         // Open the writer only after all inputs have been loaded and validated.
-        let mut writer = necom::writer(outfile)
+        let mut writer = crate::libs::io::writer(outfile)
             .with_context(|| format!("Failed to open writer for {}", outfile))?;
         run_batch(processed_batches, &eval_targets, &mut writer)?;
         writer.flush()?;
@@ -363,7 +367,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     }
 
     // Single Mode
-    let mut p1 = load_partition(p1_path, format)?;
+    let mut p1 = load_partition_from_reader(crate::libs::io::reader(p1_path)?, format)?;
     ensure_non_empty(&p1, "partition p1")?;
 
     // `--other-format` overrides the p1 format for the `--other` file.
@@ -387,7 +391,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     }
 
     // Open the writer only after all inputs have been loaded and validated.
-    let mut writer = necom::writer(outfile)
+    let mut writer = crate::libs::io::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
     run_single(&p1, targets.single_eval_target()?, &mut writer)?;
     writer.flush()?;

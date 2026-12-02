@@ -93,14 +93,14 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let infile = args
         .get_one::<String>("infile")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
-    let mut trees = Tree::from_file(infile)?;
+    let mut trees = Tree::from_reader(crate::libs::io::reader(infile)?)?;
 
     let mut names = vec![];
     if args.contains_id("name_list") {
         let list_file = args
             .get_one::<String>("name_list")
             .ok_or_else(|| anyhow::anyhow!("missing required argument: name_list"))?;
-        names = necom::io::read_names::<Vec<String>>(list_file)?;
+        names = crate::libs::io::read_names::<Vec<String>>(list_file)?;
     }
 
     let is_deladderize = args.get_flag("deladderize");
@@ -125,11 +125,15 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             let missing = *args
                 .get_one::<f32>("missing")
                 .context("missing required argument: missing")?;
-            Some(necom::pairmat::NamedMatrix::from_pair_scores(
-                path, same, missing,
+            Some(necom::pairmat::NamedMatrix::from_pair_scores_reader(
+                crate::libs::io::reader(path)?,
+                same,
+                missing,
             )?)
         } else {
-            Some(necom::pairmat::NamedMatrix::from_relaxed_phylip(path)?)
+            Some(necom::pairmat::NamedMatrix::from_relaxed_phylip_reader(
+                crate::libs::io::reader(path)?,
+            )?)
         }
     } else {
         None
@@ -175,7 +179,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     }
 
     let outfile = crate::libs::args::get_outfile(args);
-    let mut writer = necom::writer(outfile)
+    let mut writer = crate::libs::io::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
     writer.write_all(output.as_bytes())?;
     writer.flush()?;

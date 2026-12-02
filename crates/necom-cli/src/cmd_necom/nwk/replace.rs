@@ -42,12 +42,12 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let rfile = args
         .get_one::<String>("replace_tsv")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: replace_tsv"))?;
-    let replace_map = necom::io::read_replace_tsv(rfile)?;
+    let replace_map = crate::libs::io::read_replace_tsv(rfile)?;
 
-    let mut trees = Tree::from_file(infile)?;
+    let mut trees = Tree::from_reader(crate::libs::io::reader(infile)?)?;
 
     let outfile = crate::libs::args::get_outfile(args);
-    let mut writer = necom::writer(outfile)
+    let mut writer = crate::libs::io::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 
     for tree in &mut trees {

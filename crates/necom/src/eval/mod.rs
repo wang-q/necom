@@ -19,7 +19,8 @@ pub use format::{
 };
 pub use pairwise::{evaluate, Metrics};
 pub use partition::{
-    load_batch_partitions, load_partition, remove_singletons, PartitionFormat,
+    load_batch_partitions, load_batch_partitions_from_reader, load_partition,
+    load_partition_from_reader, remove_singletons, PartitionFormat,
 };
 
 use std::collections::HashMap;

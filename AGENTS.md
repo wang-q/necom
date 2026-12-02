@@ -77,7 +77,7 @@
 
 **复杂逻辑放 `crates/necom/src/`（库的某个模块），`crates/necom-cli/src/cmd_necom/` 保持薄壳。**
 
-- `crates/necom/src/` 下的各模块（`clust/`、`cut/`、`eval/`、`pairmat/`、`phylo/`、`feature.rs`、`linalg.rs`、`io.rs`）是算法、数据结构、格式 I/O、共享工具的归宿。
+- `crates/necom/src/` 下的各模块（`clust/`、`cut/`、`eval/`、`pairmat/`、`phylo/`、`feature.rs`、`linalg.rs`）是算法、数据结构、格式 I/O、共享工具的归宿。
 - `cmd_necom/` 仅负责：CLI 参数解析、参数转换、调用 `necom::*`、输出格式化。
 - 并发/流式输出这类管道设施（线程池、写线程、channel）属 CLI 层，放 `src/libs/par.rs`，不进库——库不该为它引入 `rayon` 与 `crossbeam-channel`。
 - 相对路径解析、路径转 UTF-8 字符串（`absolute_path` / `path_to_str` / `current_exe_string`）属 CLI 层，放 `src/libs/paths.rs`——库收到的是可直接使用的路径。
@@ -152,7 +152,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 
 - **依赖声明**：`[workspace.dependencies]` 只是版本表，条目要经 `foo.workspace = true` 才进入某个 crate 的依赖图。只有**两个以上 crate 都声明**的依赖放这里（如 `anyhow`、`log`、`tempfile`），只被一个 crate 用的直接写在该 crate 的 `[dependencies]` 里——否则读依赖要翻两个文件。改完用 `cargo tree -p <crate> --depth 1` 复核归属。
 - **`crates/necom/`** — 核心算法库。
-  - **`src/lib.rs`** — 库入口，声明 `pub mod clust / cut / eval / feature / io / linalg / pairmat / phylo;`，并 re-export `io` 的 `read_lines` / `reader` / `writer`。下游直接 `use necom::clust::hier::...`。
+  - **`src/lib.rs`** — 库入口，声明 `pub mod clust / cut / eval / feature / linalg / pairmat / phylo;`。下游直接 `use necom::clust::hier::...`。
   - **`src/` 下的模块** — 库的全部实现，没有中间层目录；新增模块要同时加进 `lib.rs` 的 `pub mod` 列表与 crate 文档的模块表：
     - **`clust/`** — 聚类与建树。`hier.rs`（NN-chain 层次聚类）、`dbscan.rs`、`mcl.rs`、`k_medoids.rs` + `medoid.rs`、`nj.rs`、`upgma.rs`、`format.rs`；`mod.rs` 里的 `connected_components` 实现 `cc`。
     - **`cut/`** — 树切分。`method.rs`（方法名与调度）、`simple.rs`、`dynamic.rs`、`hybrid.rs`、`scan.rs`、`inconsistent.rs`、`clade.rs`、`link.rs`、`partition.rs`（分区表示与输出）。
@@ -160,11 +160,11 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
     - **`phylo/`** — 系统发育核心。`node.rs` / `parser.rs`（Newick）/ `error.rs` / `taxonomy.rs` / `cmp.rs`（`TreeComparison`，Robinson-Foulds 等）；`tree/` 下 `ops.rs` / `algo.rs`（节点操作与算法）、`traversal.rs` / `query.rs`（遍历与 LCA/路径/距离/单系性）、`stat.rs` / `balance.rs` / `distance.rs` / `support.rs`、`io/`（`newick.rs`、`dot.rs`、`svg.rs`、`forest.rs`、`visual.rs`、`util.rs`）。
     - **`pairmat/`** — 配对距离矩阵。`named.rs`（`NamedMatrix`）、`condensed.rs`、`output.rs`、`scoring.rs`、`transform.rs`。
     - **`feature.rs`** — `FeatureVector`，`mat from-vector` 与 `eval` 坐标指标共用的输入类型。
-    - **`linalg.rs`** / **`io.rs`** — 线性代数与距离辅助、I/O 辅助。
+    - **`linalg.rs`** — 线性代数与距离辅助。
 - **`crates/necom-cli/`** — 命令行工具。
   - **`src/necom.rs`** — bin 入口（`[[bin]] name = "necom"`），负责 `clap` 解析与分发。
   - **`src/cmd_necom/`** — 命令实现：`clust`、`cut`、`eval`、`mat`、`nwk`、`pl`，每个文件只做参数解析 → 调用库 → 输出。
-  - **`src/libs/`** — CLI 内部的共享工具，不属任何命令族：`args.rs`（跨子命令的 `clap::Arg` 构建器）、`par.rs`（写线程 + rayon 池 + 成对迭代，`mat from-vector` 用）、`ctx.rs` / `paths.rs`（`pl condense` 的工作目录上下文与路径工具）。依赖 `cmd_lib` / `tempfile` / `rayon` / `crossbeam-channel`，不进 `crates/necom/`。
+  - **`src/libs/`** — CLI 内部的共享工具，不属任何命令族：`args.rs`（跨子命令的 `clap::Arg` 构建器）、`io.rs`（用户路径与 `"stdin"` / `"stdout"` 到流的转换）、`par.rs`（写线程 + rayon 池 + 成对迭代，`mat from-vector` 用）、`ctx.rs` / `paths.rs`（`pl condense` 的工作目录上下文与路径工具）。依赖 `cmd_lib` / `tempfile` / `rayon` / `crossbeam-channel`，不进 `crates/necom/`。
   - **`src/assets/template.tex`** — `nwk to-tex` 的 LaTeX 模板。
   - **`help/`** — 每个子命令的 `--help` after_help 文本（`include_str!` 内嵌）。**唯一手写源**，随 crate 一起发布；`docs/help/` 是构建时生成的镜像。
   - **`tests/`** — 集成测试与测试数据。
