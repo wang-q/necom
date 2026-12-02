@@ -25,7 +25,7 @@ necom = { path = "crates/necom", version = "0.4.3" }
 anyhow = "1.0.93"
 regex = "1.11.1"
 log = "0.4"
-rand = "0.9.0"
+rand = "0.10.4"
 tempfile = "3.14.0"
 
 [profile.release]
