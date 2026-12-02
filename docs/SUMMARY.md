@@ -30,6 +30,7 @@
 - [clust](help/clust.md)
 - [cc](help/clust/cc.md)
 - [dbscan](help/clust/dbscan.md)
+- [scan-dbscan](help/clust/scan-dbscan.md)
 - [hier](help/clust/hier.md)
 - [k-medoids](help/clust/k-medoids.md)
 - [mcl](help/clust/mcl.md)

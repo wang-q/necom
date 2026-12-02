@@ -488,6 +488,96 @@ fn parse_subtree(input: &str) -> IResult<&str, ParsedNode, DetailedError<'_>> {
 // Entry Points
 // ================================================================================================
 
+/// Maximum supported Newick nesting depth.
+///
+/// The parser and the intermediate tree structure are recursive; deeper input
+/// is rejected with a parse error instead of risking a stack overflow.
+const MAX_NEWICK_DEPTH: usize = 4096;
+
+/// Reject input whose parenthesis nesting exceeds [`MAX_NEWICK_DEPTH`].
+///
+/// Quotes and comments are skipped so that parentheses inside labels or
+/// comments do not count as nesting.
+fn check_nesting_depth(input: &str) -> Result<(), TreeError> {
+    let mut depth = 0usize;
+    let mut quote: Option<char> = None;
+    let mut comment_depth = 0usize;
+    let mut escaped = false;
+    let mut chars = input.char_indices().peekable();
+
+    while let Some((idx, c)) = chars.next() {
+        if comment_depth > 0 {
+            if escaped {
+                escaped = false;
+            } else {
+                match c {
+                    '\\' => escaped = true,
+                    '[' => comment_depth += 1,
+                    ']' => comment_depth -= 1,
+                    _ => {}
+                }
+            }
+            continue;
+        }
+        if let Some(q) = quote {
+            if c == q {
+                if chars.peek().map(|&(_, next)| next) == Some(q) {
+                    chars.next();
+                } else {
+                    quote = None;
+                }
+            }
+            continue;
+        }
+        match c {
+            '\'' | '"' => quote = Some(c),
+            '[' => comment_depth = 1,
+            '(' => {
+                depth += 1;
+                if depth > MAX_NEWICK_DEPTH {
+                    let (line, column) = line_column(input, idx);
+                    return Err(TreeError::ParseError {
+                        message: format!(
+                            "tree nesting depth exceeds the supported maximum of {}",
+                            MAX_NEWICK_DEPTH
+                        ),
+                        line,
+                        column,
+                        snippet: input[idx..].chars().take(50).collect(),
+                    });
+                }
+            }
+            ')' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// Run the recursive parser on a thread with a large stack.
+///
+/// The parser recurses once per nesting level and the caller's stack (often
+/// the 1 MiB main thread stack) is far too small for deep trees; the depth cap
+/// guarantees that this stack is always sufficient.
+fn with_parser_stack<T, F>(f: F) -> Result<T, TreeError>
+where
+    T: Send,
+    F: FnOnce() -> Result<T, TreeError> + Send,
+{
+    std::thread::scope(|scope| {
+        let handle = std::thread::Builder::new()
+            .name("newick-parser".to_string())
+            .stack_size(64 * 1024 * 1024)
+            .spawn_scoped(scope, f)
+            .map_err(|e| {
+                TreeError::LogicError(format!("failed to spawn parser thread: {}", e))
+            })?;
+        handle.join().unwrap_or_else(|_| {
+            Err(TreeError::LogicError("parser thread panicked".to_string()))
+        })
+    })
+}
+
 // 6. Entry point - Single Tree
 /// Parses a single Newick tree string.
 /// Expects the tree to end with a semicolon ';'.
@@ -498,6 +588,12 @@ fn parse_subtree(input: &str) -> IResult<&str, ParsedNode, DetailedError<'_>> {
 /// # Returns
 /// * `Result<Tree, TreeError>` - The parsed tree or an error.
 pub fn parse_newick(input: &str) -> Result<Tree, TreeError> {
+    let input = input.trim_start_matches('\u{feff}');
+    check_nesting_depth(input)?;
+    with_parser_stack(|| parse_newick_impl(input))
+}
+
+fn parse_newick_impl(input: &str) -> Result<Tree, TreeError> {
     let mut parser = (ws(parse_subtree), ws(char(';')));
 
     match parser.parse(input) {
@@ -533,6 +629,12 @@ pub fn parse_newick(input: &str) -> Result<Tree, TreeError> {
 ///
 /// This is useful for parsing files that contain multiple trees or have metadata headers.
 pub fn parse_newick_multi(input: &str) -> Result<Vec<Tree>, TreeError> {
+    let input = input.trim_start_matches('\u{feff}');
+    check_nesting_depth(input)?;
+    with_parser_stack(|| parse_newick_multi_impl(input))
+}
+
+fn parse_newick_multi_impl(input: &str) -> Result<Vec<Tree>, TreeError> {
     // A valid tree is a subtree followed by a semicolon
     let valid_tree = map((ws(parse_subtree), ws(char(';'))), |(root, _)| Some(root));
 
@@ -1102,11 +1204,52 @@ mod tests {
 
     #[test]
     fn test_deep_tree_round_trip() {
-        // A 200-level nested cladogram should parse and serialize without panic.
-        let deep_tree = "(".repeat(200) + "A" + &")".repeat(200) + ";";
+        // Deep cladograms must parse and serialize without overflowing the
+        // caller's stack.
+        let deep_tree = "(".repeat(2000) + "A" + &")".repeat(2000) + ";";
         let trees = Tree::from_newick_multi(&deep_tree).unwrap();
         assert_eq!(trees.len(), 1);
-        assert!(trees[0].to_newick().contains("A"));
+        let serialized = trees[0].to_newick();
+        assert!(serialized.contains("A"));
+        assert_eq!(
+            Tree::from_newick(&serialized).unwrap().to_newick(),
+            serialized
+        );
+    }
+
+    #[test]
+    fn test_excessive_nesting_is_rejected() {
+        let deep_tree = "(".repeat(MAX_NEWICK_DEPTH + 1)
+            + "A"
+            + &")".repeat(MAX_NEWICK_DEPTH + 1)
+            + ";";
+        let res = Tree::from_newick(&deep_tree);
+        match res {
+            Err(TreeError::ParseError { message, line, .. }) => {
+                assert!(message.contains("nesting depth"), "{}", message);
+                assert_eq!(line, 1);
+            }
+            _ => panic!("expected nesting-depth parse error"),
+        }
+    }
+
+    #[test]
+    fn test_nesting_check_ignores_quotes_and_comments() {
+        let depth = MAX_NEWICK_DEPTH - 2;
+        let input = format!(
+            "{}('{}',B)R[{}]{};",
+            "(".repeat(depth),
+            "(".repeat(10),
+            "(".repeat(10),
+            ")".repeat(depth)
+        );
+        assert!(Tree::from_newick(&input).is_ok());
+    }
+
+    #[test]
+    fn test_utf8_bom_is_stripped() {
+        let tree = Tree::from_newick("\u{feff}(A,B);").unwrap();
+        assert_eq!(tree.get_leaf_names().len(), 2);
     }
 
     #[test]

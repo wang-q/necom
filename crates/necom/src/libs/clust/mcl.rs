@@ -166,7 +166,23 @@ impl Mcl {
         // connected components. `tarjan_scc` returns Vec<Vec<NodeId>> directly,
         // which is more convenient here than `petgraph::algo::connected_components`
         // (the latter returns only a count, requiring manual BFS aggregation).
-        petgraph::algo::tarjan_scc(&graph)
+        let mut clusters = petgraph::algo::tarjan_scc(&graph);
+
+        // Samples whose similarities were all below the sparse threshold never
+        // enter the graph; report each as its own cluster instead of dropping it.
+        let mut clustered = vec![false; matrix.size];
+        for cluster in &clusters {
+            for &id in cluster {
+                clustered[id] = true;
+            }
+        }
+        for (id, seen) in clustered.iter().enumerate() {
+            if !seen {
+                clusters.push(vec![id]);
+            }
+        }
+
+        clusters
     }
 }
 

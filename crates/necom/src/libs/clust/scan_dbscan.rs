@@ -1,6 +1,7 @@
 //! DBSCAN epsilon scanning with internal clustering metrics.
 
 use crate::libs::clust::dbscan::Dbscan;
+use crate::libs::cut::scan::MAX_SCAN_STEPS;
 use crate::libs::eval::{davies_bouldin_distance_score, silhouette_score, LabelMap};
 use crate::libs::pairmat::NamedMatrix;
 use anyhow::Result;
@@ -58,17 +59,18 @@ impl EpsCriterion {
 /// Expand a scan range into epsilon values, including the explicit endpoint.
 pub fn eps_values(start: f64, end: f64, step: f64) -> Result<Vec<f32>> {
     let n_steps_f = ((end - start) / step).floor();
-    if !n_steps_f.is_finite() || n_steps_f < 0.0 || n_steps_f > i64::MAX as f64 {
+    if !n_steps_f.is_finite() || n_steps_f < 0.0 || n_steps_f >= MAX_SCAN_STEPS as f64 {
         anyhow::bail!(
-            "scan range too large: start={}, end={}, step={}",
+            "scan range too large: start={}, end={}, step={} (maximum {} steps)",
             start,
             end,
-            step
+            step,
+            MAX_SCAN_STEPS
         );
     }
-    let n_steps = n_steps_f as i64;
+    let n_steps = n_steps_f as usize;
 
-    let mut values: Vec<f32> = Vec::with_capacity((n_steps + 2) as usize);
+    let mut values: Vec<f32> = Vec::with_capacity(n_steps + 2);
     for i in 0..=n_steps {
         values.push((start + (i as f64) * step) as f32);
     }

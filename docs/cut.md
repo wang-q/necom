@@ -61,6 +61,10 @@ below. All static methods are invoked through `necom cut simple <infile> --<METH
 
 - **Definition**: Split the tree into $K$ clusters produced by $K-1$ cuts. Cutting order is based
   on node height (distance to the farthest leaf), prioritizing nodes with the largest height.
+    - At a multifurcating node, edges are cut one at a time (tallest child first) instead of
+      splitting every child at once, so the requested cluster count is reached exactly and is not
+      overshot.
+    - If $K$ exceeds the number of leaves, every leaf becomes its own cluster.
 - **Complexity**: $O(N \log N)$, where $N$ is the number of leaves. Requires sorting all internal
   nodes by height.
 - **Use case**: Exploratory analysis when you only want a fixed number of groups and do not care
@@ -178,8 +182,9 @@ below. All static methods are invoked through `necom cut simple <infile> --<METH
 ### 10. Cut by Inconsistency Coefficient (`--inconsistent`)
 
 - **Definition**: Cut based on the "inconsistency" of a node relative to its subtrees.
-    - For each non-leaf node $i$, compute its inconsistency coefficient $I_i = \frac{h_i - \mu}{\sigma}$, where $H$ is the set of all merge heights within $d$ levels (`--deep`) below node $i$, $h_i$ is the height of node $i$, and $\mu$, $\sigma$ are the mean and standard deviation of $H$.
+    - For each non-leaf node $i$, compute its inconsistency coefficient $I_i = \frac{h_i - \mu}{\sigma}$, where $H$ contains the merge height of node $i$ itself plus those of the internal nodes up to $d - 1$ levels below it, $h_i$ is the height of node $i$, and $\mu$, $\sigma$ are the mean and standard deviation of $H$. `--deep` is SciPy's $d$, so it counts node $i$ as the first level.
     - **SciPy reference**: `scipy.cluster.hierarchy.inconsistent`.
+    - Merge heights are node heights (distance from the node to its deepest leaf); for ultrametric trees these equal the linkage distances used by SciPy.
     - Traverse from the root downward for each node $i$:
         - Compute the maximum inconsistency coefficient $M_i$ in the subtree rooted at $i$.
         - If $M_i \le T$, the subtree is sufficiently "consistent"; treat $i$ and its leaves as one
@@ -392,7 +397,8 @@ Scan subcommands always emit long format:
     - The `Group` column is formatted as `Method=Value` (e.g., `height=0.5`, `max-clade=0.02`),
       making it easy to distinguish different cutting parameters.
     - This format can be directly used as input for `necom eval partition --input-format long` for
-      batch evaluation.
+      batch evaluation after removing rows whose `ClusterID` is `0` (unassigned samples), e.g.
+      `awk '$2 != 0' partitions.tsv > assigned.tsv`.
 2. **Statistics output (`--stats-out`)**: If specified, writes the summary statistics
    table (threshold, cluster count, singleton count, non-singleton count, max cluster size) to that
    file.

@@ -43,6 +43,17 @@ pub fn make_subcommand() -> Command {
 /// Execute the condense command.
 pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let outfile = crate::cmd_necom::args::get_outfile(args);
+    let map_requested = args.get_flag("map");
+    if map_requested && outfile != "stdout" {
+        let map_path = necom::libs::io::absolute_path("condensed.tsv")?;
+        let out_path = necom::libs::io::absolute_path(outfile)?;
+        anyhow::ensure!(
+            map_path != out_path,
+            "--map writes condensed.tsv, which conflicts with the --outfile '{}'; \
+             choose a different --outfile or drop --map",
+            outfile
+        );
+    }
     let taxon_file = args.get_one::<String>("taxon").unwrap();
 
     let ranks: Vec<usize> = if args.contains_id("rank") {

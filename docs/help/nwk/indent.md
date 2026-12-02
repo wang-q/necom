@@ -9,6 +9,7 @@ Notes:
 * By default, prints the tree indented with two spaces (`--text "  "`).
 * Use `--text` to customize the indentation string.
 * Use `--compact` / `-c` to output the tree as a single line.
+* `--text` and `--compact` cannot be combined.
 * The default output is valid Newick.
 * Using non-whitespace characters for `--text` may produce invalid Newick.
 

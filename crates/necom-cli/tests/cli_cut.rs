@@ -461,8 +461,9 @@ fn test_scipy_workflow() {
     );
 
     // 5. Verify fcluster_inconsistent (t=0.8, depth=2)
-    // necom implementation yields slightly different topology/inconsistency due to tie-breaking,
-    // so we verify against necom's own stable output for regression testing.
+    // SciPy's `d` counts the cluster itself, so depth 2 compares each node with
+    // its immediate internal children. necom's topology still differs slightly
+    // from SciPy due to tie-breaking, so this pins necom's own stable output.
     let expected_inc_0_8 = create_expected_clusters(vec![
         vec!["0", "4"],
         vec!["1", "2", "5"],
@@ -470,18 +471,8 @@ fn test_scipy_workflow() {
         vec!["6", "8"],
         vec!["7"],
         vec!["9"],
-        vec!["10", "17"],
-        vec!["11"],
-        vec!["12"],
-        vec!["13", "14", "18", "19"],
-        vec!["15"],
-        vec!["16"],
-        vec!["20"],
-        vec!["21", "22"],
-        vec!["23", "25", "26", "28"],
-        vec!["24"],
-        vec!["27"],
-        vec!["29"],
+        vec!["10", "11", "12", "13", "14", "15", "16", "17", "18", "19"],
+        vec!["20", "21", "22", "23", "24", "25", "26", "27", "28", "29"],
     ]);
 
     let (cut_out_inc, _stderr) = NecomCmd::new()

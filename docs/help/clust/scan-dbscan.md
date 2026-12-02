@@ -17,7 +17,7 @@ Output:
 
 Notes:
 
-* `--scan <start,end,step>`: required. Epsilon scan range. All values must be positive finite numbers and `start <= end`. The explicit `end` value is always included.
+* `--scan <start,end,step>`: required. Epsilon scan range. All values must be positive finite numbers, `start <= end`, and the range must contain at most 1,000,000 steps. The explicit `end` value is always included.
 * `--min-points <N>`: minimum number of points (including the point itself) to form a dense region (default: `4`).
 * `--min-pct <P>`: alternative to `--min-points`; specify the minimum as a fraction of the total number of samples (range `(0, 1]`). The effective value is `ceil(P * n_samples)`. Mutually exclusive with `--min-points`.
 * `--same <V>`: default score of identical element pairs (default: `0.0`).

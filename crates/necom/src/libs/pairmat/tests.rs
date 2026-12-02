@@ -135,6 +135,45 @@ fn test_from_relaxed_phylip_malformed() {
 }
 
 #[test]
+fn test_from_relaxed_phylip_utf8_bom_header() {
+    use std::io::Write;
+
+    let mut tmp = tempfile::NamedTempFile::new().unwrap();
+    write!(tmp, "\u{feff}2\nA 0.0 0.1\nB 0.1 0.0\n").unwrap();
+
+    let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
+    assert_eq!(matrix.size(), 2);
+    assert!((matrix.get(0, 1) - 0.1).abs() < 1e-6);
+    assert_eq!(
+        matrix
+            .get_names()
+            .iter()
+            .map(|name| name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["A", "B"]
+    );
+}
+
+#[test]
+fn test_from_relaxed_phylip_leading_blank_lines() {
+    use std::io::Write;
+
+    let mut tmp = tempfile::NamedTempFile::new().unwrap();
+    write!(tmp, "\n\n2\nA 0.0 0.1\nB 0.1 0.0\n").unwrap();
+
+    let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
+    assert_eq!(matrix.size(), 2);
+    assert_eq!(
+        matrix
+            .get_names()
+            .iter()
+            .map(|name| name.as_str())
+            .collect::<Vec<_>>(),
+        vec!["A", "B"]
+    );
+}
+
+#[test]
 fn test_transform_log_non_positive() {
     use std::io::Write;
 

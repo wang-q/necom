@@ -20,22 +20,30 @@ pub struct ScanParams {
 
 /// Parse a `--range` argument of the form `start,end,step` for floating-point methods.
 pub fn parse_scan_range(scan_str: &str) -> anyhow::Result<(f64, f64, f64)> {
+    parse_scan_range_named(scan_str, "--range")
+}
+
+/// Parse a `start,end,step` scan argument for the command-line flag `flag`.
+pub fn parse_scan_range_named(
+    scan_str: &str,
+    flag: &str,
+) -> anyhow::Result<(f64, f64, f64)> {
     let parts: Vec<&str> = scan_str.split(',').collect();
     if parts.len() != 3 {
-        anyhow::bail!("--range format must be start,end,step");
+        anyhow::bail!("{} format must be start,end,step", flag);
     }
     let start: f64 = parts[0].parse()?;
     let end: f64 = parts[1].parse()?;
     let step: f64 = parts[2].parse()?;
 
     if !start.is_finite() || !end.is_finite() || !step.is_finite() {
-        anyhow::bail!("--range values must be finite numbers");
+        anyhow::bail!("{} values must be finite numbers", flag);
     }
     if start > end {
-        anyhow::bail!("--range start must not exceed end");
+        anyhow::bail!("{} start must not exceed end", flag);
     }
     if step <= 0.0 {
-        anyhow::bail!("--range step must be positive");
+        anyhow::bail!("{} step must be positive", flag);
     }
     Ok((start, end, step))
 }
@@ -164,19 +172,23 @@ pub fn run_scan(
     Ok(())
 }
 
+/// Maximum number of thresholds a single scan range may expand to.
+pub const MAX_SCAN_STEPS: usize = 1_000_000;
+
 /// Compute the number of scan steps using integer arithmetic to avoid
 /// floating-point drift.
-fn compute_n_steps(start: f64, end: f64, step: f64) -> anyhow::Result<i64> {
+fn compute_n_steps(start: f64, end: f64, step: f64) -> anyhow::Result<usize> {
     let n_steps_f = ((end - start) / step).floor();
-    if !n_steps_f.is_finite() || n_steps_f < 0.0 || n_steps_f > i64::MAX as f64 {
+    if !n_steps_f.is_finite() || n_steps_f < 0.0 || n_steps_f >= MAX_SCAN_STEPS as f64 {
         anyhow::bail!(
-            "scan range too large: start={}, end={}, step={}",
+            "scan range too large: start={}, end={}, step={} (maximum {} steps)",
             start,
             end,
-            step
+            step,
+            MAX_SCAN_STEPS
         );
     }
-    Ok(n_steps_f as i64)
+    Ok(n_steps_f as usize)
 }
 
 /// Format a scan threshold value for display, stripping trailing zeros and

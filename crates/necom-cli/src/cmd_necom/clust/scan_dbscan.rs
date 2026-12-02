@@ -63,7 +63,8 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     }
 
     let scan_range = args.get_one::<String>("scan").unwrap();
-    let (start, end, step) = necom::libs::cut::scan::parse_scan_range(scan_range)?;
+    let (start, end, step) =
+        necom::libs::cut::scan::parse_scan_range_named(scan_range, "--scan")?;
     if start <= 0.0 {
         anyhow::bail!("--scan start must be a positive number, got {}", start);
     }
@@ -133,8 +134,9 @@ fn format_metric(value: f64) -> String {
     }
 }
 
-/// Format an eps value for output, stripping floating-point drift.
+/// Format an eps value for output using the shortest round-trip form, so that
+/// f32 drift does not leak into the table and tiny positive values never print
+/// as `0`.
 fn format_eps(value: f32) -> String {
-    let s = format!("{:.10}", value);
-    s.trim_end_matches('0').trim_end_matches('.').to_string()
+    format!("{}", value)
 }

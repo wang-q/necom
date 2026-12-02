@@ -68,9 +68,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     let tab_sep = args.get_flag("tab");
 
-    let outfile = crate::cmd_necom::args::get_outfile(args);
-    let mut writer = necom::writer(outfile)
-        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    let mut output = String::new();
 
     for tree in &trees {
         let mut collected_labels = Vec::new();
@@ -86,12 +84,14 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
                     if tab_sep {
                         collected_labels.push(out_string);
                     } else {
-                        writer.write_fmt(format_args!("{}\n", out_string))?;
+                        output.push_str(&out_string);
+                        output.push('\n');
                     }
                 }
             }
             if tab_sep && !collected_labels.is_empty() {
-                writer.write_fmt(format_args!("{}\n", collected_labels.join("\t")))?;
+                output.push_str(&collected_labels.join("\t"));
+                output.push('\n');
             }
             continue;
         }
@@ -110,6 +110,10 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         // Print nothing if the selected nodes do not form a clade.
         let ids_vec: Vec<usize> = ids.iter().cloned().collect();
         if is_monophyly && !tree.is_clade(&ids_vec) {
+            log::warn!(
+                "selected nodes do not form a clade (a clade requires at least two nodes); \
+                 no labels written for this tree"
+            );
             continue;
         }
 
@@ -123,17 +127,23 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
                     if tab_sep {
                         collected_labels.push(out_string);
                     } else {
-                        writer.write_fmt(format_args!("{}\n", out_string))?;
+                        output.push_str(&out_string);
+                        output.push('\n');
                     }
                 }
             }
         }
 
         if tab_sep && !collected_labels.is_empty() {
-            writer.write_fmt(format_args!("{}\n", collected_labels.join("\t")))?;
+            output.push_str(&collected_labels.join("\t"));
+            output.push('\n');
         }
     }
 
+    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let mut writer = necom::writer(outfile)
+        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    writer.write_all(output.as_bytes())?;
     writer.flush()?;
     Ok(())
 }

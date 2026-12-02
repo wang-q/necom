@@ -133,9 +133,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         None
     };
 
-    let outfile = crate::cmd_necom::args::get_outfile(args);
-    let mut writer = necom::writer(outfile)
-        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    let mut output = String::new();
 
     for tree in &mut trees {
         if let Some(ref matrix) = olo_matrix {
@@ -170,9 +168,14 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         }
 
         let out_string = tree.to_newick();
-        writer.write_fmt(format_args!("{}\n", out_string))?;
+        output.push_str(&out_string);
+        output.push('\n');
     }
 
+    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let mut writer = necom::writer(outfile)
+        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    writer.write_all(output.as_bytes())?;
     writer.flush()?;
     Ok(())
 }

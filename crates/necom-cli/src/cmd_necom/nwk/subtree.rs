@@ -59,9 +59,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         return Ok(());
     }
 
-    let outfile = crate::cmd_necom::args::get_outfile(args);
-    let mut writer = necom::writer(outfile)
-        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    let mut output = String::new();
 
     for tree in &mut trees {
         // IDs matching names
@@ -120,14 +118,20 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             tree.condense_subtree(sub_root_id, name, member_count)?;
 
             let out_string = tree.to_newick();
-            writer.write_fmt(format_args!("{}\n", out_string))?;
+            output.push_str(&out_string);
+            output.push('\n');
         } else {
             // Extract subtree
             let out_string = tree.to_newick_subtree(sub_root_id);
-            writer.write_fmt(format_args!("{}\n", out_string))?;
+            output.push_str(&out_string);
+            output.push('\n');
         }
     }
 
+    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let mut writer = necom::writer(outfile)
+        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    writer.write_all(output.as_bytes())?;
     writer.flush()?;
     Ok(())
 }

@@ -27,9 +27,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
     let trees = Tree::from_file(infile)?;
 
-    let outfile = crate::cmd_necom::args::get_outfile(args);
-    let mut writer = necom::writer(outfile)
-        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    let mut output = String::new();
 
     for mut tree in trees {
         let target_ids = super::common::match_names(&tree, args, false)?;
@@ -41,7 +39,8 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             // No selector given: pruning is destructive, so keep the tree
             // unchanged rather than defaulting to all named nodes.
             log::warn!("no --node/--name-list/--regex provided; leaving tree unchanged");
-            writer.write_fmt(format_args!("{}\n", tree.to_newick()))?;
+            output.push_str(&tree.to_newick());
+            output.push('\n');
             continue;
         }
 
@@ -71,9 +70,14 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         algo::prune_nodes(&mut tree, to_remove)?;
 
         let out_string = tree.to_newick();
-        writer.write_fmt(format_args!("{}\n", out_string))?;
+        output.push_str(&out_string);
+        output.push('\n');
     }
 
+    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let mut writer = necom::writer(outfile)
+        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    writer.write_all(output.as_bytes())?;
     writer.flush()?;
     Ok(())
 }

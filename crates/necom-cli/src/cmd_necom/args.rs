@@ -276,7 +276,7 @@ pub fn min_pct_arg() -> Arg {
         .long("min-pct")
         .num_args(1)
         .value_parser(clap::value_parser!(f64))
-        .help("Minimum points as a fraction of total samples (0..1). Alternative to --min-points")
+        .help("Minimum points as a fraction of total samples in (0, 1]. Alternative to --min-points")
 }
 
 /// `--inflation` argument for MCL (default: 2.0).

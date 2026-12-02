@@ -113,17 +113,18 @@ mod tests {
     #[test]
     fn test_cut_inconsistent_depth_changes_result() {
         // Tree: (((A:1,B:1):1,C:1):1,D:1);
-        // Depth 1 vs depth 2 gives different root inconsistency, so the same
-        // threshold can produce different numbers of clusters.
+        // With depth 2, Root and X see only their immediate internal child;
+        // depth 3 additionally reaches Y. The same threshold can therefore
+        // produce different partitions.
         let tree = parse_tree("(((A:1,B:1):1,C:1):1,D:1);");
 
-        let part_depth1 = cut_inconsistent(&tree, 0.8, 1).unwrap();
+        let part_depth1 = cut_inconsistent(&tree, 0.5, 1).unwrap();
         let clusters_depth1 = cluster_names(&part_depth1, &tree);
         assert_eq!(clusters_depth1, vec![vec!["A", "B", "C", "D"]]);
 
-        let part_depth2 = cut_inconsistent(&tree, 0.8, 2).unwrap();
+        let part_depth2 = cut_inconsistent(&tree, 0.5, 2).unwrap();
         let clusters_depth2 = cluster_names(&part_depth2, &tree);
-        assert_eq!(clusters_depth2, vec![vec!["A", "B", "C"], vec!["D"]]);
+        assert_eq!(clusters_depth2, vec![vec!["A", "B"], vec!["C"], vec!["D"]]);
     }
 
     #[test]

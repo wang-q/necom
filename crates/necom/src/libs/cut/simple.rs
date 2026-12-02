@@ -32,7 +32,7 @@ pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
     // Priority queue of (height, node_id)
     // We want to split the node with the largest height
     use std::cmp::Ordering;
-    use std::collections::BinaryHeap;
+    use std::collections::{BinaryHeap, HashSet};
 
     #[derive(PartialEq)]
     struct NodeHeight {
@@ -57,28 +57,51 @@ pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
         }
     }
 
-    let mut leaves_clusters = Vec::new();
+    // Nodes whose edge to their parent has been cut. A leaf belongs to the
+    // nearest cut ancestor (or to the root when no ancestor was cut), so the
+    // number of clusters is `1 + cuts` minus the clusters that lose all their
+    // leaves when every child of their root is cut.
+    let mut cut_children: HashSet<NodeId> = HashSet::new();
+    let mut num_clusters = 1;
+
     let mut active_queue = BinaryHeap::new();
     active_queue.push(NodeHeight {
         h: heights[&root],
         id: root,
     });
 
-    // Total clusters = leaves_clusters.len() + active_queue.len()
-    // Initially 0 + 1 = 1.
+    while num_clusters < k {
+        let Some(top) = active_queue.pop() else {
+            break;
+        };
+        let node = tree
+            .get_node(top.id)
+            .ok_or_else(|| anyhow::anyhow!("node {} not found", top.id))?;
+        if node.children.is_empty() {
+            continue;
+        }
+        if node.children.len() == 1 {
+            // Unary nodes cannot increase the cluster count; descend through them.
+            let child = node.children[0];
+            active_queue.push(NodeHeight {
+                h: heights[&child],
+                id: child,
+            });
+            continue;
+        }
 
-    while leaves_clusters.len() + active_queue.len() < k {
-        // Try to pick the best candidate to split
-        if let Some(top) = active_queue.pop() {
-            let node = tree
-                .get_node(top.id)
-                .ok_or_else(|| anyhow::anyhow!("node {} not found", top.id))?;
-            if node.children.is_empty() {
-                // Cannot split a leaf, put it back into finished list
-                leaves_clusters.push(top);
-            } else {
-                // Split this node: Add children to queue
-                for &child in &node.children {
+        let children = node.children.clone();
+        let needed = k - num_clusters;
+        if children.len() - 1 <= needed {
+            // Split the whole node: every child becomes a cluster of its own.
+            num_clusters += children.len() - 1;
+            for &child in &children {
+                cut_children.insert(child);
+                if tree
+                    .get_node(child)
+                    .map(|n| !n.children.is_empty())
+                    .unwrap_or(false)
+                {
                     active_queue.push(NodeHeight {
                         h: heights[&child],
                         id: child,
@@ -86,20 +109,59 @@ pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
                 }
             }
         } else {
-            // No more splittable nodes
+            // Multifurcation would overshoot `k`: cut only as many child edges
+            // as needed, preferring the tallest subtrees. The node itself keeps
+            // the remaining children and stays a cluster.
+            let mut kids = children;
+            kids.sort_by(|&a, &b| {
+                heights[&b]
+                    .partial_cmp(&heights[&a])
+                    .unwrap_or(Ordering::Equal)
+                    .then(b.cmp(&a))
+            });
+            for &child in kids.iter().take(needed) {
+                cut_children.insert(child);
+            }
             break;
         }
     }
 
-    let mut final_roots = Vec::new();
-    for item in leaves_clusters {
-        final_roots.push(item.id);
-    }
-    for item in active_queue {
-        final_roots.push(item.id);
+    let mut assignment = std::collections::HashMap::new();
+    let mut next_cluster = 0usize;
+    let mut stack = vec![(root, 0usize)];
+    while let Some((node_id, cluster_id)) = stack.pop() {
+        let node = tree
+            .get_node(node_id)
+            .ok_or_else(|| anyhow::anyhow!("node {} not found", node_id))?;
+        if node.children.is_empty() {
+            assignment.insert(node_id, cluster_id);
+            continue;
+        }
+        for &child in node.children.iter().rev() {
+            if cut_children.contains(&child) {
+                next_cluster += 1;
+                stack.push((child, next_cluster));
+            } else {
+                stack.push((child, cluster_id));
+            }
+        }
     }
 
-    assign_clusters(tree, final_roots)
+    // Renumber from 1 so that the root cluster (id 0) and any cluster that lost
+    // all of its leaves do not leave gaps.
+    let mut used: Vec<usize> = assignment.values().copied().collect();
+    used.sort_unstable();
+    used.dedup();
+    let mut part = Partition::new();
+    part.assignment = assignment
+        .into_iter()
+        .map(|(leaf, cid)| {
+            let new_cid = used.binary_search(&cid).expect("cluster id recorded") + 1;
+            (leaf, new_cid)
+        })
+        .collect();
+    part.num_clusters = used.len();
+    Ok(part)
 }
 
 /// Cut tree at specific height (distance from leaves)
@@ -297,6 +359,18 @@ mod tests {
         let mut clusters = cluster_names(&part, &tree);
         clusters.sort();
         assert_eq!(clusters, vec![vec!["A"], vec!["B"], vec!["C"]]);
+    }
+
+    #[test]
+    fn test_cut_k_multifurcation_does_not_overshoot() {
+        // A star has no bipartitions: cutting the root splits into all leaves at
+        // once, which would overshoot k. The cut must take only the edges needed.
+        let tree = parse_tree("(A:1,B:1,C:1,D:1,E:1);");
+        let part = cut_k(&tree, 2).unwrap();
+        assert_eq!(part.num_clusters, 2);
+        let clusters = cluster_names(&part, &tree);
+        assert_eq!(clusters.len(), 2);
+        assert_eq!(clusters.iter().map(|c| c.len()).sum::<usize>(), 5);
     }
 
     #[test]

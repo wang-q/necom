@@ -29,6 +29,11 @@ pub fn make_subcommand() -> Command {
 /// Execute the indent command.
 pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let compact = args.get_flag("compact");
+    if compact
+        && args.value_source("text") == Some(clap::parser::ValueSource::CommandLine)
+    {
+        anyhow::bail!("`--compact` cannot be combined with `--text`; `--compact` removes all indentation");
+    }
     let text = if compact {
         ""
     } else {

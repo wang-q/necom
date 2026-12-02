@@ -88,9 +88,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
     let mut trees = Tree::from_file(infile)?;
 
-    let outfile = crate::cmd_necom::args::get_outfile(args);
-    let mut writer = necom::writer(outfile)
-        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    let mut output = String::new();
 
     for tree in &mut trees {
         let ids: Vec<NodeId> =
@@ -138,9 +136,14 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         }
 
         let out_string = tree.to_newick();
-        writer.write_fmt(format_args!("{}\n", out_string))?;
+        output.push_str(&out_string);
+        output.push('\n');
     }
 
+    let outfile = crate::cmd_necom::args::get_outfile(args);
+    let mut writer = necom::writer(outfile)
+        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    writer.write_all(output.as_bytes())?;
     writer.flush()?;
     Ok(())
 }

@@ -47,8 +47,9 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("missing required argument: mode"))?;
 
     // Select nodes, applying -I/-L filters consistently with other commands.
-    // When no name-based filter is given, include all selected nodes (not only
-    // named ones) so that internal/unnamed nodes can be reported too.
+    // PHYLIP matrices can only hold named taxa, so every selected node must
+    // have a name; use -L to restrict the matrix to leaves when internal nodes
+    // are unnamed.
     let ids_pos = super::common::match_positions(&tree, args)?;
     let ids_name = super::common::match_names(&tree, args, true)?;
     let has_name_filter = args.try_contains_id("node").unwrap_or(false)

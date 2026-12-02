@@ -160,9 +160,10 @@ pub fn compute_avg_clade_distances(tree: &Tree) -> HashMap<NodeId, f64> {
 
 /// Calculate inconsistency scores for internal nodes based on subtree heights.
 ///
-/// For each internal node, examines the heights of its descendants within
-/// `depth` levels and computes a z-score of the node's own height relative to
-/// its local neighborhood.
+/// For each internal node, examines the heights of the node itself and of the
+/// internal nodes up to `depth - 1` levels below it, then computes a z-score of
+/// the node's own height relative to that neighborhood. This matches SciPy's
+/// `inconsistent(Z, d)`, where `d` counts the node itself as the first level.
 pub fn calculate_inconsistency(
     tree: &Tree,
     heights: &HashMap<NodeId, f64>,
@@ -189,7 +190,9 @@ pub fn calculate_inconsistency(
             queue.push_back((id, 0));
 
             while let Some((curr, d)) = queue.pop_front() {
-                if d >= depth {
+                // `depth` counts the starting node, so descendants are only
+                // visited while fewer than `depth` levels have been collected.
+                if d >= depth.saturating_sub(1) {
                     continue;
                 }
                 if let Some(curr_node) = tree.get_node(curr) {
@@ -222,4 +225,44 @@ pub fn calculate_inconsistency(
     }
 
     inconsistency
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::libs::phylo::tree::stat::compute_node_heights;
+    use crate::libs::phylo::tree::Tree;
+
+    fn nested_tree() -> Tree {
+        // Heights: Y = 1, X = 2, Root = 3.
+        Tree::from_newick("(((A:1,B:1):1,C:1):1,D:1);").unwrap()
+    }
+
+    #[test]
+    fn inconsistency_window_counts_the_node_itself() {
+        let tree = nested_tree();
+        let heights = compute_node_heights(&tree);
+        let root = tree.get_root().unwrap();
+        let x = tree.get_node(root).unwrap().children[0];
+        let y = tree.get_node(x).unwrap().children[0];
+
+        // depth 2 = node plus one level below: Root sees {3, 2}.
+        let d2 = calculate_inconsistency(&tree, &heights, 2);
+        assert!((d2[&root] - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-12);
+        assert!((d2[&x] - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-12);
+        assert!(d2[&y].abs() < 1e-12);
+
+        // depth 3 = node plus two levels below: Root sees {3, 2, 1}.
+        let d3 = calculate_inconsistency(&tree, &heights, 3);
+        assert!((d3[&root] - 1.0).abs() < 1e-12);
+    }
+
+    #[test]
+    fn inconsistency_depth_one_uses_only_the_node() {
+        let tree = nested_tree();
+        let heights = compute_node_heights(&tree);
+        let d1 = calculate_inconsistency(&tree, &heights, 1);
+        assert!(!d1.is_empty());
+        assert!(d1.values().all(|v| v.abs() < 1e-12));
+    }
 }

@@ -62,7 +62,7 @@
 本节说明 `necom` 内部三种构树/层次聚类实现的分工与取舍。
 
 - **UPGMA**：动态维护距离矩阵（HashMap），每次迭代寻找最小值，复杂度 $O(N^3)$。直接输出有根树，
-  适合分子钟假设场景。详见 [upgma.rs](../../crates/necom/crates/necom/src/libs/clust/upgma.rs)。
+  适合分子钟假设场景。详见 [upgma.rs](../../crates/necom/src/libs/clust/upgma.rs)。
 - **NJ**：经典实现，输出有根树（在最后一条边中点定根）。适合一般加性距离。详见
   [nj.rs](../../crates/necom/crates/necom/src/libs/clust/nj.rs) doc comment。
 - **`clust hier`**：更底层的通用统计聚类引擎。

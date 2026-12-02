@@ -36,7 +36,7 @@ pub fn to_newick(tree: &Tree) -> String {
 pub fn to_newick_with_format(tree: &Tree, indent: &str) -> String {
     if let Some(root) = tree.get_root() {
         let mut s = String::new();
-        to_newick_recursive(tree, root, indent, 0, &mut s);
+        write_newick(tree, root, indent, &mut s);
         s.push(';');
         s
     } else {
@@ -47,54 +47,67 @@ pub fn to_newick_with_format(tree: &Tree, indent: &str) -> String {
 /// Serialize a specific subtree to a Newick string.
 pub fn to_newick_subtree(tree: &Tree, root: NodeId, indent: &str) -> String {
     let mut s = String::new();
-    to_newick_recursive(tree, root, indent, 0, &mut s);
+    write_newick(tree, root, indent, &mut s);
     s.push(';');
     s
 }
 
-fn to_newick_recursive(
-    tree: &Tree,
-    node_id: NodeId,
-    indent: &str,
-    depth: usize,
-    s: &mut String,
-) {
-    let Some(node) = tree.get_node(node_id) else {
-        return;
-    };
+/// Pending write action used by the iterative serializer.
+enum WriteTask {
+    Node(NodeId, usize),
+    Separator,
+    Close(NodeId, usize),
+}
+
+/// Serialize a tree with an explicit stack so deep trees cannot overflow it.
+fn write_newick(tree: &Tree, root: NodeId, indent: &str, s: &mut String) {
     let is_pretty = !indent.is_empty();
+    let mut stack = vec![WriteTask::Node(root, 0)];
 
-    // Calculate current indentation string
-    let my_indent = if is_pretty {
-        indent.repeat(depth)
-    } else {
-        String::new()
-    };
+    while let Some(task) = stack.pop() {
+        match task {
+            WriteTask::Node(node_id, depth) => {
+                let Some(node) = tree.get_node(node_id) else {
+                    continue;
+                };
+                let my_indent = if is_pretty {
+                    indent.repeat(depth)
+                } else {
+                    String::new()
+                };
 
-    if node.children.is_empty() {
-        // Leaf: Indent + NodeInfo
-        let _ = write!(s, "{}{}", my_indent, node_info(tree, node_id));
-    } else {
-        // Internal node
-        if is_pretty {
-            let _ = writeln!(s, "{}(", my_indent);
-        } else {
-            s.push('(');
-        }
-        for (i, &child) in node.children.iter().enumerate() {
-            to_newick_recursive(tree, child, indent, depth + 1, s);
-            if i + 1 < node.children.len() {
+                if node.children.is_empty() {
+                    let _ = write!(s, "{}{}", my_indent, node_info(tree, node_id));
+                } else {
+                    if is_pretty {
+                        let _ = writeln!(s, "{}(", my_indent);
+                    } else {
+                        s.push('(');
+                    }
+                    stack.push(WriteTask::Close(node_id, depth));
+                    for i in (0..node.children.len()).rev() {
+                        stack.push(WriteTask::Node(node.children[i], depth + 1));
+                        if i > 0 {
+                            stack.push(WriteTask::Separator);
+                        }
+                    }
+                }
+            }
+            WriteTask::Separator => {
                 if is_pretty {
                     s.push_str(",\n");
                 } else {
                     s.push(',');
                 }
             }
-        }
-        if is_pretty {
-            let _ = write!(s, "\n{}){}", my_indent, node_info(tree, node_id));
-        } else {
-            let _ = write!(s, "){}", node_info(tree, node_id));
+            WriteTask::Close(node_id, depth) => {
+                if is_pretty {
+                    let my_indent = indent.repeat(depth);
+                    let _ = write!(s, "\n{}){}", my_indent, node_info(tree, node_id));
+                } else {
+                    let _ = write!(s, "){}", node_info(tree, node_id));
+                }
+            }
         }
     }
 }

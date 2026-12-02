@@ -341,9 +341,21 @@ impl NamedMatrix {
         let reader = crate::reader(infile)?;
         let mut lines = reader.lines();
 
-        // Read the optional sequence count line
-        if let Some(line_res) = lines.next() {
+        // Find the first non-empty line and treat it as the optional sequence
+        // count. A UTF-8 BOM (common when the file was edited on Windows) is
+        // stripped before the check; otherwise it would turn the count into a
+        // phantom sequence.
+        let mut first_line = None;
+        for line_res in lines.by_ref() {
             let line = line_res?;
+            let line = line.trim_start_matches('\u{feff}').to_string();
+            if !line.trim().is_empty() {
+                first_line = Some(line);
+                break;
+            }
+        }
+
+        if let Some(line) = first_line {
             if let Ok(size) = line.trim().parse::<usize>() {
                 declared_size = Some(size);
             } else if let Some((name, values)) = Self::process_phylip_line(&line)? {

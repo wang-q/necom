@@ -58,8 +58,6 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("no trees found in {}", infile))?;
 
     let outfile = crate::cmd_necom::args::get_outfile(args);
-    let mut writer = necom::writer(outfile)
-        .with_context(|| format!("Failed to open writer for {}", outfile))?;
 
     if deroot {
         tree.deroot()
@@ -101,6 +99,8 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     }
 
     let out_string = tree.to_newick();
+    let mut writer = necom::writer(outfile)
+        .with_context(|| format!("Failed to open writer for {}", outfile))?;
     writer.write_fmt(format_args!("{}\n", out_string))?;
 
     writer.flush()?;

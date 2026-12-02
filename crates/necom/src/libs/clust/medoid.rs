@@ -1,19 +1,20 @@
 //! Medoid selection for flat clustering output.
 //!
 //! A medoid is the member of a cluster whose sum of pairwise distances
-//! (or similarities) to all members (including itself) is extremal. For
-//! distance matrices the medoid minimizes the sum; for similarity
-//! matrices it maximizes the sum. Since self-distance / self-similarity
-//! is constant across candidates, including it does not affect the
-//! result. Ties are broken by the iteration order — callers should pass
-//! `members` sorted by name so the alphabetically-first member wins.
+//! (or similarities) to the *other* members is extremal. For distance
+//! matrices the medoid minimizes the sum; for similarity matrices it
+//! maximizes the sum. Self-scores are excluded: matrices built from a
+//! pairwise file may carry arbitrary diagonal values, so including them
+//! would bias the choice. Ties are broken by the iteration order — callers
+//! should pass `members` sorted by name so the alphabetically-first member
+//! wins.
 
 use crate::libs::pairmat::MatrixView;
 
 /// Find the medoid of a cluster.
 ///
 /// Iterates `members` and returns the index of the member whose sum of
-/// `matrix.get(candidate, member)` over all `members` is minimal
+/// `matrix.get(candidate, member)` over all *other* `members` is minimal
 /// (`find_max = false`, distance matrix) or maximal (`find_max = true`,
 /// similarity matrix). Returns `None` for an empty `members` slice.
 ///
@@ -37,7 +38,9 @@ where
     for &candidate in members {
         let mut current_sum = 0.0;
         for &member in members {
-            current_sum += matrix.get(candidate, member);
+            if member != candidate {
+                current_sum += matrix.get(candidate, member);
+            }
         }
         if find_max {
             if current_sum > best_sum {
@@ -110,6 +113,20 @@ mod tests {
         m.set(1, 2, 0.4);
 
         assert_eq!(find_medoid(&m, &[0, 1, 2], true), Some(1));
+    }
+
+    #[test]
+    fn test_find_medoid_ignores_self_scores() {
+        // A pairwise file may carry arbitrary diagonal values. With equal
+        // off-diagonal entries the first member must win on a tie; a biased
+        // self-score must not break the tie.
+        let mut m = build_matrix(2, 0.0);
+        m.set(0, 0, 100.0);
+        m.set(1, 1, 1.0);
+        m.set(0, 1, 1.0);
+
+        assert_eq!(find_medoid(&m, &[0, 1], false), Some(0));
+        assert_eq!(find_medoid(&m, &[0, 1], true), Some(0));
     }
 
     #[test]
