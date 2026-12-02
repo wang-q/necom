@@ -64,7 +64,7 @@ fn main() -> anyhow::Result<()> {
 
     for id in tree.preorder(root) {
         if let Some(node) = tree.get_node(id) {
-            println!("{} {}", id, node.name.as_deref().unwrap_or("-"));
+            println!("{} {}", id, node.name().unwrap_or("-"));
         }
     }
 
@@ -139,7 +139,7 @@ fn main() -> anyhow::Result<()> {
     let tree = Tree::from_newick("((A:1,B:1):1,C:4);")?;
 
     let partition = cut::cut(&tree, Method::K(2))?;
-    println!("{} clusters", partition.num_clusters); // 2
+    println!("{} clusters", partition.num_clusters()); // 2
 
     let mut clusters: Vec<_> = partition.get_clusters().into_iter().collect();
     clusters.sort_by_key(|(cluster_id, _)| *cluster_id);
@@ -184,7 +184,7 @@ fn main() {
 ```
 
 Distance-based and coordinate-based metrics are separate entry points
-(`silhouette_score`, `davies_bouldin_score`, `calinski_harabasz_score`, …); see the `eval` module
+(`silhouette_score`, `davies_bouldin_distance_score`, `calinski_harabasz_score`, …); see the `eval` module
 docs for the exact input types.
 
 ## Notes and pitfalls

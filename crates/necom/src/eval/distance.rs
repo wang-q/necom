@@ -9,6 +9,7 @@ use std::collections::HashMap;
 /// `f64::NAN`. Implementations include `NamedMatrix` (PHYLIP-style) and
 /// `TreeDistance` (patristic / edge-count distance).
 pub trait DistanceMatrix {
+    /// Distance between two named items, or `f64::NAN` when either is missing.
     fn get_distance(&self, id1: &str, id2: &str) -> f64;
 }
 
@@ -382,7 +383,10 @@ const DB_INFINITY_PROXY: f64 = 1e10;
 /// Then DB = 1/k * sum_i max_{j != i} (scatter_i + scatter_j) / d(medoid_i, medoid_j)
 ///
 /// Lower values indicate better clustering.
-pub fn davies_bouldin_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> f64 {
+pub fn davies_bouldin_distance_score(
+    partition: &LabelMap,
+    dist_mat: &dyn DistanceMatrix,
+) -> f64 {
     // 1. Group items by cluster
     let mut clusters: HashMap<u32, Vec<&String>> = HashMap::new();
     for (item, &cluster_id) in partition {

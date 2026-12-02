@@ -663,3 +663,110 @@ pub fn collect_infiles(args: &ArgMatches) -> Vec<&str> {
         .map(|vals| vals.map(|s| s.as_str()).collect())
         .unwrap_or_default()
 }
+
+/// Parse a `--range` argument of the form `start,end,step` for floating-point methods.
+pub fn parse_scan_range(scan_str: &str) -> anyhow::Result<(f64, f64, f64)> {
+    parse_scan_range_named(scan_str, "--range")
+}
+
+/// Parse a `start,end,step` scan argument for the command-line flag `flag`.
+pub fn parse_scan_range_named(
+    scan_str: &str,
+    flag: &str,
+) -> anyhow::Result<(f64, f64, f64)> {
+    let parts: Vec<&str> = scan_str.split(',').collect();
+    if parts.len() != 3 {
+        anyhow::bail!("{} format must be start,end,step", flag);
+    }
+    let start: f64 = parts[0].parse()?;
+    let end: f64 = parts[1].parse()?;
+    let step: f64 = parts[2].parse()?;
+
+    if !start.is_finite() || !end.is_finite() || !step.is_finite() {
+        anyhow::bail!("{} values must be finite numbers", flag);
+    }
+    if start > end {
+        anyhow::bail!("{} start must not exceed end", flag);
+    }
+    if step <= 0.0 {
+        anyhow::bail!("{} step must be positive", flag);
+    }
+    Ok((start, end, step))
+}
+
+/// Parse a `--range` argument of the form `start,end,step` for integer methods.
+pub fn parse_scan_range_usize(scan_str: &str) -> anyhow::Result<(usize, usize, usize)> {
+    let parts: Vec<&str> = scan_str.split(',').collect();
+    if parts.len() != 3 {
+        anyhow::bail!("--range format must be start,end,step");
+    }
+
+    let labels = ["start", "end", "step"];
+    let mut values = [0usize; 3];
+    for (i, part) in parts.iter().enumerate() {
+        match part.parse::<usize>() {
+            Ok(v) => values[i] = v,
+            Err(_) => {
+                anyhow::bail!(
+                    "--range {} must be a non-negative integer, got {}",
+                    labels[i],
+                    part
+                );
+            }
+        }
+    }
+
+    if values[0] > values[1] {
+        anyhow::bail!("--range start must not exceed end");
+    }
+    if values[2] == 0 {
+        anyhow::bail!("--range step must be positive");
+    }
+
+    Ok((values[0], values[1], values[2]))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_parse_scan_range_basic() {
+        let (start, end, step) = parse_scan_range("0,0.2,0.1").unwrap();
+        assert!((start - 0.0).abs() < 1e-9);
+        assert!((end - 0.2).abs() < 1e-9);
+        assert!((step - 0.1).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_parse_scan_range_rejects_non_positive_step() {
+        assert!(parse_scan_range("0,1,0").is_err());
+        assert!(parse_scan_range("0,1,-0.1").is_err());
+    }
+
+    #[test]
+    fn test_parse_scan_range_rejects_bad_format() {
+        assert!(parse_scan_range("0,1").is_err());
+        assert!(parse_scan_range("0,1,2,3").is_err());
+    }
+
+    #[test]
+    fn test_parse_scan_range_rejects_start_greater_than_end() {
+        let err = parse_scan_range("0.5,0.2,0.1").unwrap_err().to_string();
+        assert!(err.contains("start must not exceed end"), "got: {}", err);
+    }
+
+    #[test]
+    fn test_parse_scan_range_rejects_non_finite_values() {
+        assert!(parse_scan_range("inf,1,0.1").is_err());
+        assert!(parse_scan_range("0,inf,0.1").is_err());
+        assert!(parse_scan_range("0,1,inf").is_err());
+        assert!(parse_scan_range("nan,1,0.1").is_err());
+    }
+
+    #[test]
+    fn test_parse_scan_range_usize_rejects_start_greater_than_end() {
+        let err = parse_scan_range_usize("5,2,1").unwrap_err().to_string();
+        assert!(err.contains("start must not exceed end"), "got: {}", err);
+    }
+}

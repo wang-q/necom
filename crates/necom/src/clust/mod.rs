@@ -5,12 +5,15 @@
 
 pub mod dbscan;
 pub mod format;
+/// Hierarchical (agglomerative) clustering with NN-chain acceleration.
 pub mod hier;
 pub mod k_medoids;
 pub mod mcl;
 pub mod medoid;
+/// Neighbor-joining tree construction.
 pub mod nj;
 pub mod scan_dbscan;
+/// UPGMA (average-linkage) tree construction.
 pub mod upgma;
 
 use anyhow::Result;

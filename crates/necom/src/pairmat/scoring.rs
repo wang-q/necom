@@ -287,8 +287,8 @@ impl ScoringMatrix<f32> {
     /// pairwise TSV file.
     ///
     /// Self-pairs default to `same`; missing pairs default to `missing`.
-    pub fn from_pair_scores(
-        infile: &str,
+    pub fn from_pair_scores<P: AsRef<std::path::Path>>(
+        infile: P,
         same: f32,
         missing: f32,
     ) -> anyhow::Result<(Self, Vec<String>)> {

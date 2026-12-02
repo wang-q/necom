@@ -40,13 +40,13 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
     let deep_split = args.get_flag("deep_split");
     let max_tree_height = args.get_one::<f64>("max_tree_height").copied();
 
-    let dispatch = DispatchBuilder::hybrid(min_size, matrix)
+    let spec = DispatchBuilder::hybrid(min_size, matrix)
         .max_pam_dist(max_pam_dist)
         .no_pam_dendro(no_pam_dendro)
         .deep_split(deep_split)
         .max_tree_height(max_tree_height)
-        .build(&tree)?;
-    let (partition, _) = cut::dispatch_cut(&tree, dispatch)?;
+        .build()?;
+    let partition = cut::dispatch_cut(&tree, spec)?;
 
     let opts = OutputOptions::from_args(args)?;
     let clusters = cut::partition_to_clusters(&partition, &tree, opts.rep_mode);

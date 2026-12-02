@@ -31,16 +31,6 @@ pub enum EpsCriterion {
 }
 
 impl EpsCriterion {
-    /// Parse a criterion name used by the CLI value parser.
-    pub fn parse(name: &str) -> Result<Self> {
-        match name {
-            "silhouette" => Ok(Self::Silhouette),
-            "max-clusters" => Ok(Self::MaxClusters),
-            "min-noise" => Ok(Self::MinNoise),
-            _ => anyhow::bail!("unknown eps criterion: {}", name),
-        }
-    }
-
     fn score(&self, row: &ScanRow) -> f64 {
         match self {
             Self::Silhouette => {

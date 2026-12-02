@@ -62,7 +62,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     let scan_range = args.get_one::<String>("scan").unwrap();
     let (start, end, step) =
-        necom::cut::scan::parse_scan_range_named(scan_range, "--scan")?;
+        crate::libs::args::parse_scan_range_named(scan_range, "--scan")?;
     if start <= 0.0 {
         anyhow::bail!("--scan start must be a positive number, got {}", start);
     }
@@ -87,7 +87,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // 4. Output
     if let Some(criterion) = opt_eps {
-        let criterion = EpsCriterion::parse(criterion)?;
+        let criterion = parse_eps_criterion(criterion)?;
         let eps = best_eps(&rows, criterion)
             .ok_or_else(|| anyhow::anyhow!("no epsilon value was scanned"))?;
 
@@ -121,6 +121,16 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     writer.flush()?;
     Ok(())
+}
+
+/// Parse a criterion name used by `--opt-eps`.
+fn parse_eps_criterion(name: &str) -> anyhow::Result<EpsCriterion> {
+    match name {
+        "silhouette" => Ok(EpsCriterion::Silhouette),
+        "max-clusters" => Ok(EpsCriterion::MaxClusters),
+        "min-noise" => Ok(EpsCriterion::MinNoise),
+        _ => anyhow::bail!("unknown eps criterion: {}", name),
+    }
 }
 
 /// Format a metric value, emitting `NA` for non-finite values.

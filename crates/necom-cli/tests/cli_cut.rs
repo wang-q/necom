@@ -716,7 +716,7 @@ fn test_cut_support_invalid_threshold_rejected() {
 
         assert!(
             stderr.to_lowercase().contains("non-negative finite number"),
-            "Expected '--support must be a non-negative finite number' for {}, got: {}",
+            "Expected 'support filter must be a non-negative finite number' for {}, got: {}",
             bad,
             stderr
         );
@@ -842,15 +842,14 @@ fn test_cut_scan_simple_oversized_range_no_stats_header() {
 #[test]
 fn test_cut_scan_simple_negative_threshold_no_stats_header() {
     // Regression: the range itself parses, but the height threshold is
-    // rejected by `build_method`. Header must not be written before that
-    // validation runs.
+    // rejected before any writer is opened. An existing stats file must keep
+    // its contents untouched (not merely lack a header).
     use std::io::Write;
 
     let mut stats_file = Builder::new().suffix(".tsv").tempfile().unwrap();
     let stats_path = stats_file.path().to_str().unwrap().to_string();
     writeln!(stats_file, "MARKER_LINE").unwrap();
     stats_file.as_file().sync_all().unwrap();
-    drop(stats_file);
 
     let (_stdout, _stderr) = NecomCmd::new()
         .args(&[
@@ -865,24 +864,61 @@ fn test_cut_scan_simple_negative_threshold_no_stats_header() {
         .run_fail();
 
     let contents = fs::read_to_string(&stats_path).expect("stats file readable");
-    assert!(
-        !contents.contains("Group\tClusters\tSingletons"),
-        "stats file must not contain header on validation failure, got: {}",
-        contents
+    assert_eq!(
+        contents, "MARKER_LINE\n",
+        "stats file must be untouched when threshold validation fails"
     );
 }
 
 #[test]
-fn test_cut_scan_dynamic_invalid_max_tree_height_no_stats_header() {
-    // Regression: `--max-tree-height` is validated inside the first dispatch
-    // construction. Header must not be written before that validation runs.
+fn test_cut_scan_simple_leaf_dist_end_too_large_keeps_stats() {
+    // Regression: the range itself parses, but its end exceeds the maximum
+    // leaf depth. Both ends are validated before any writer is opened, so an
+    // existing stats file must keep its contents untouched.
     use std::io::Write;
 
     let mut stats_file = Builder::new().suffix(".tsv").tempfile().unwrap();
     let stats_path = stats_file.path().to_str().unwrap().to_string();
     writeln!(stats_file, "MARKER_LINE").unwrap();
     stats_file.as_file().sync_all().unwrap();
-    drop(stats_file);
+
+    // `abcde.nwk` has leaf depths 2, 2, 1: a threshold of 3 is out of range.
+    let (_stdout, stderr) = NecomCmd::new()
+        .args(&[
+            "cut",
+            "scan-simple",
+            "tests/newick/abcde.nwk",
+            "--leaf-dist-max",
+            "--range",
+            "0,3,1",
+            "--stats-out",
+            &stats_path,
+        ])
+        .run_fail();
+
+    assert!(
+        stderr.contains("leaf-dist-max threshold 3 exceeds maximum leaf depth"),
+        "expected the range end to be rejected, got: {}",
+        stderr
+    );
+    let contents = fs::read_to_string(&stats_path).expect("stats file readable");
+    assert_eq!(
+        contents, "MARKER_LINE\n",
+        "stats file must be untouched when the range end is invalid"
+    );
+}
+
+#[test]
+fn test_cut_scan_dynamic_invalid_max_tree_height_no_stats_header() {
+    // Regression: `--max-tree-height` is validated before any output writer
+    // is opened, so the stats file must keep its pre-existing contents and
+    // must never receive a header.
+    use std::io::Write;
+
+    let mut stats_file = Builder::new().suffix(".tsv").tempfile().unwrap();
+    let stats_path = stats_file.path().to_str().unwrap().to_string();
+    writeln!(stats_file, "MARKER_LINE").unwrap();
+    stats_file.as_file().sync_all().unwrap();
 
     let (_stdout, _stderr) = NecomCmd::new()
         .args(&[
@@ -897,9 +933,8 @@ fn test_cut_scan_dynamic_invalid_max_tree_height_no_stats_header() {
         .run_fail();
 
     let contents = fs::read_to_string(&stats_path).expect("stats file readable");
-    assert!(
-        !contents.contains("Group\tClusters\tSingletons"),
-        "stats file must not contain header on validation failure, got: {}",
-        contents
+    assert_eq!(
+        contents, "MARKER_LINE\n",
+        "stats file must be left untouched on validation failure"
     );
 }

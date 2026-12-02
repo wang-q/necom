@@ -2,7 +2,9 @@ use anyhow::Result;
 use clap::{ArgGroup, ArgMatches, Command};
 use necom::cut;
 
-use crate::cmd_necom::cut::{load_tree, write_clusters, DispatchBuilder, OutputOptions};
+use crate::cmd_necom::cut::{
+    load_tree, resolve_method, write_clusters, DispatchBuilder, OutputOptions,
+};
 use crate::libs::args;
 
 /// Build the `cut simple` subcommand.
@@ -125,8 +127,9 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
     }
     let deep = *args.get_one::<usize>("deep").unwrap();
 
-    let dispatch = DispatchBuilder::standard(name, val, deep).build(&tree)?;
-    let (partition, _) = cut::dispatch_cut(&tree, dispatch)?;
+    let method = resolve_method(name, val, deep, &tree)?;
+    let spec = DispatchBuilder::standard(method).build()?;
+    let partition = cut::dispatch_cut(&tree, spec)?;
 
     let opts = OutputOptions::from_args(args)?;
     let clusters = cut::partition_to_clusters(&partition, &tree, opts.rep_mode);

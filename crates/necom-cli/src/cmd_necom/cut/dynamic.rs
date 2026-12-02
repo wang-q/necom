@@ -29,11 +29,11 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
     let deep_split = args.get_flag("deep_split");
     let max_tree_height = args.get_one::<f64>("max_tree_height").copied();
 
-    let dispatch = DispatchBuilder::dynamic(min_size)
+    let spec = DispatchBuilder::dynamic(min_size)
         .deep_split(deep_split)
         .max_tree_height(max_tree_height)
-        .build(&tree)?;
-    let (partition, _) = cut::dispatch_cut(&tree, dispatch)?;
+        .build()?;
+    let partition = cut::dispatch_cut(&tree, spec)?;
 
     let opts = OutputOptions::from_args(args)?;
     let clusters = cut::partition_to_clusters(&partition, &tree, opts.rep_mode);

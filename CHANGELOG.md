@@ -23,6 +23,29 @@
     library's loaders gained explicit `*_from_reader` entry points, while
     their path-based variants open real files only, so a file literally named
     `stdin` no longer resolves to standard input.
+*   Tightened the library's public API before its first release: `Node`
+    fields are private (use `id()`, `parent()`, `children()`, `name()`,
+    `length()`, `properties()`, `is_deleted()`; `Tree::set_node_name` and
+    `Tree::set_node_property` replace direct mutation), and
+    `Tree::get_node_mut` is no longer public. `Partition` fields are private
+    with `from_assignment`, `assignment()`, and `num_clusters()` accessors.
+    The path-based loaders accept `impl AsRef<Path>`.
+*   Renamed the distance-matrix `eval::davies_bouldin_score` to
+    `davies_bouldin_distance_score`, so the `eval` root no longer exposes two
+    different metrics under one name. The coordinate-based
+    `davies_bouldin_score` is unchanged.
+*   Marked the public enums (`Method`, `CutSpec`, `RepMode`,
+    `PartitionFormat`, `MatrixFormat`, `AnnotationMode`, `TreeType`,
+    `EvalTarget`) as `#[non_exhaustive]`, and enabled
+    `#![warn(missing_docs)]` plus `#![forbid(unsafe_code)]` in the library.
+*   Typed the cut dispatch API: `cut::CutSpec` replaces `CutDispatch` with a
+    `Standard(Method)` variant, `cut::dispatch_cut` returns only the
+    partition, and `cut::scan::run_scan` takes a per-threshold dispatch
+    factory instead of nine positional options. Building a `CutSpec` from
+    method names, thresholds, and leaf-depth statistics now lives in the CLI.
+    Both scan commands validate their thresholds before opening the writers,
+    so an invalid threshold no longer truncates an existing `--stats-out`
+    file.
 *   Collected the CLI's non-command code under `crates/necom-cli/src/libs/`:
     the shared `clap` argument builders (`args.rs`), the reader/writer helpers
     (`io.rs`), the parallel output pipeline (`par.rs`), the `pl condense`

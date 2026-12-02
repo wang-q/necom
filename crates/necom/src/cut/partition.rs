@@ -5,11 +5,12 @@ use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
 
 /// Result of a cut operation.
+#[derive(Debug, Clone)]
 pub struct Partition {
     /// Map from Leaf NodeId to Cluster ID (1-based).
-    pub assignment: HashMap<NodeId, usize>,
+    pub(crate) assignment: HashMap<NodeId, usize>,
     /// Total number of clusters formed.
-    pub num_clusters: usize,
+    pub(crate) num_clusters: usize,
 }
 
 impl Default for Partition {
@@ -25,6 +26,30 @@ impl Partition {
             assignment: HashMap::new(),
             num_clusters: 0,
         }
+    }
+
+    /// Build a partition from an assignment map, recounting the clusters.
+    ///
+    /// Cluster ID 0 marks unassigned leaves and is not counted.
+    pub fn from_assignment(assignment: HashMap<NodeId, usize>) -> Self {
+        let mut ids: Vec<usize> =
+            assignment.values().copied().filter(|&id| id > 0).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        Self {
+            assignment,
+            num_clusters: ids.len(),
+        }
+    }
+
+    /// Read-only view of the leaf-to-cluster assignment.
+    pub fn assignment(&self) -> &HashMap<NodeId, usize> {
+        &self.assignment
+    }
+
+    /// Number of clusters recorded when the partition was built.
+    pub fn num_clusters(&self) -> usize {
+        self.num_clusters
     }
 
     /// Get members of each cluster.
@@ -70,6 +95,7 @@ impl Partition {
 
 /// Representative selection mode for clusters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RepMode {
     /// Member closest to root (alphabetical tie-break).
     Root,
@@ -341,6 +367,19 @@ mod tests {
         part.num_clusters = 2;
         // 2 real clusters, 1 singleton, 1 non-singleton, max size 2.
         assert_eq!(part.get_stats(), (2, 1, 1, 2));
+    }
+
+    #[test]
+    fn test_partition_from_assignment_recounts_clusters() {
+        let mut assignment = HashMap::new();
+        assignment.insert(0, 1);
+        assignment.insert(1, 1);
+        assignment.insert(2, 3);
+        assignment.insert(3, 0); // unassigned
+        let part = Partition::from_assignment(assignment);
+        assert_eq!(part.assignment().len(), 4);
+        // Cluster IDs 1 and 3 are real; 0 is unassigned and not counted.
+        assert_eq!(part.num_clusters(), 2);
     }
 
     #[test]

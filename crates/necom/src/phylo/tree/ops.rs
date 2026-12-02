@@ -770,6 +770,7 @@ pub fn remove_properties_matching(tree: &mut Tree, pattern: &str) -> anyhow::Res
 
 /// Mode for replacing node annotations in `replace_annotations`.
 #[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
 pub enum AnnotationMode {
     /// Replace the node name.
     Label,

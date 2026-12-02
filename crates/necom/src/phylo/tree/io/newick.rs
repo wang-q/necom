@@ -6,6 +6,7 @@ use crate::phylo::parser::is_newick_reserved;
 use std::fmt::Write as _;
 use std::fs::File;
 use std::io::{BufReader, Read};
+use std::path::Path;
 
 /// Read Newick trees from a reader.
 ///
@@ -31,10 +32,11 @@ pub fn from_reader<R: Read>(mut reader: R) -> anyhow::Result<Vec<Tree>> {
 /// assert_eq!(trees[0].get_leaves().len(), 3);
 /// # Ok::<(), anyhow::Error>(())
 /// ```
-pub fn from_file(infile: &str) -> anyhow::Result<Vec<Tree>> {
+pub fn from_file<P: AsRef<Path>>(infile: P) -> anyhow::Result<Vec<Tree>> {
+    let infile = infile.as_ref();
     let reader = BufReader::new(File::open(infile)?);
     from_reader(reader)
-        .map_err(|e| anyhow::anyhow!("failed to parse '{}': {}", infile, e))
+        .map_err(|e| anyhow::anyhow!("failed to parse '{}': {}", infile.display(), e))
 }
 
 /// Serialize tree to Newick string.

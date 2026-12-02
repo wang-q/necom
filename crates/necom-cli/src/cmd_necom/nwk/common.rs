@@ -56,7 +56,7 @@ pub(crate) fn format_label_columns(
             }
             "full" => {
                 let _ = write!(out, "\t");
-                if let Some(p) = node.properties.as_ref().filter(|p| !p.is_empty()) {
+                if let Some(p) = node.properties().filter(|p| !p.is_empty()) {
                     let _ = write!(out, "[&&NHX");
                     for (k, v) in p {
                         if v.is_empty() {

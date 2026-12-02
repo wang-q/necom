@@ -1,6 +1,9 @@
 use anyhow::{Context, Result};
 use clap::{ArgMatches, Command};
-use necom::cut::{self as cut, RepMode};
+use necom::cut::{
+    self as cut, CutSpec, DynamicTreeOptions, HybridOptions, Method, RepMode,
+};
+use necom::pairmat::NamedMatrix;
 use necom::phylo::tree::Tree;
 use std::io::Write;
 
@@ -109,30 +112,115 @@ pub fn init_stats_writer(args: &ArgMatches) -> Result<Option<Box<dyn Write>>> {
     }
 }
 
-/// Command-layer builder wrapper around `cut::build_dispatch`.
-///
-/// Converts named parameters to the library's positional call to avoid
-/// confusion with the many `None`/`false` defaults.
+/// Resolve a method name and threshold into a typed `Method`.
+pub fn resolve_method(name: &str, val: f64, deep: usize, tree: &Tree) -> Result<Method> {
+    fn require_non_negative(v: f64, method: &str) -> Result<()> {
+        if !v.is_finite() || v < 0.0 {
+            anyhow::bail!(
+                "{} threshold must be a non-negative finite number, got {}",
+                method,
+                v
+            );
+        }
+        Ok(())
+    }
+
+    match name {
+        "k" => {
+            if val < 1.0 || val.fract() != 0.0 {
+                anyhow::bail!("k must be a positive integer, got {}", val);
+            }
+            Ok(Method::K(val as usize))
+        }
+        "height" => {
+            require_non_negative(val, "height")?;
+            Ok(Method::Height(val))
+        }
+        "root_dist" => {
+            require_non_negative(val, "root-dist")?;
+            Ok(Method::RootDist(val))
+        }
+        "max_clade" => {
+            require_non_negative(val, "max-clade")?;
+            Ok(Method::MaxClade(val))
+        }
+        "avg_clade" => {
+            require_non_negative(val, "avg-clade")?;
+            Ok(Method::AvgClade(val))
+        }
+        "med_clade" => {
+            require_non_negative(val, "med-clade")?;
+            Ok(Method::MedClade(val))
+        }
+        "sum_branch" => {
+            require_non_negative(val, "sum-branch")?;
+            Ok(Method::SumBranch(val))
+        }
+        "leaf_dist_max" => {
+            require_non_negative(val, "leaf-dist-max")?;
+            let (_, max, _) = necom::phylo::tree::stat::get_leaf_depth_stats(tree);
+            if val > max {
+                anyhow::bail!(
+                    "leaf-dist-max threshold {} exceeds maximum leaf depth {}",
+                    val,
+                    max
+                );
+            }
+            Ok(Method::RootDist(max - val))
+        }
+        "leaf_dist_min" => {
+            require_non_negative(val, "leaf-dist-min")?;
+            let (min, _, _) = necom::phylo::tree::stat::get_leaf_depth_stats(tree);
+            if val > min {
+                anyhow::bail!(
+                    "leaf-dist-min threshold {} exceeds minimum leaf depth {}",
+                    val,
+                    min
+                );
+            }
+            Ok(Method::RootDist(min - val))
+        }
+        "leaf_dist_avg" => {
+            require_non_negative(val, "leaf-dist-avg")?;
+            let (_, _, avg) = necom::phylo::tree::stat::get_leaf_depth_stats(tree);
+            if val > avg {
+                anyhow::bail!(
+                    "leaf-dist-avg threshold {} exceeds average leaf depth {}",
+                    val,
+                    avg
+                );
+            }
+            Ok(Method::RootDist(avg - val))
+        }
+        "max_edge" => {
+            require_non_negative(val, "max-edge")?;
+            Ok(Method::SingleLinkage(val))
+        }
+        "inconsistent" => {
+            require_non_negative(val, "inconsistent")?;
+            Ok(Method::Inconsistent(val, deep))
+        }
+        other => anyhow::bail!("unknown method: {}", other),
+    }
+}
+
+/// Command-layer builder for `cut::CutSpec`.
 pub struct DispatchBuilder {
-    method_name: Option<&'static str>,
-    val: f64,
-    deep: usize,
+    method: Option<Method>,
     dynamic_tree: Option<usize>,
     dynamic_hybrid: Option<usize>,
     max_tree_height: Option<f64>,
     deep_split: bool,
     no_pam_dendro: bool,
     max_pam_dist: Option<f64>,
-    matrix: Option<necom::pairmat::NamedMatrix>,
+    matrix: Option<NamedMatrix>,
 }
 
 impl DispatchBuilder {
     /// Builder for standard (simple) methods.
-    pub fn standard(method_name: &'static str, val: f64, deep: usize) -> Self {
+    pub fn standard(method: Method) -> Self {
         Self {
-            method_name: Some(method_name),
-            val,
-            deep,
+            method: Some(method),
             dynamic_tree: None,
             dynamic_hybrid: None,
             max_tree_height: None,
@@ -146,9 +234,7 @@ impl DispatchBuilder {
     /// Builder for dynamic tree cut.
     pub fn dynamic(min_size: usize) -> Self {
         Self {
-            method_name: None,
-            val: 0.0,
-            deep: 2,
+            method: None,
             dynamic_tree: Some(min_size),
             dynamic_hybrid: None,
             max_tree_height: None,
@@ -160,11 +246,9 @@ impl DispatchBuilder {
     }
 
     /// Builder for hybrid cut.
-    pub fn hybrid(min_size: usize, matrix: necom::pairmat::NamedMatrix) -> Self {
+    pub fn hybrid(min_size: usize, matrix: NamedMatrix) -> Self {
         Self {
-            method_name: None,
-            val: 0.0,
-            deep: 2,
+            method: None,
             dynamic_tree: None,
             dynamic_hybrid: Some(min_size),
             max_tree_height: None,
@@ -199,20 +283,210 @@ impl DispatchBuilder {
         self
     }
 
-    /// Build the `CutDispatch`.
-    pub fn build(self, tree: &Tree) -> Result<cut::CutDispatch> {
-        cut::build_dispatch(
-            tree,
-            self.method_name,
-            self.val,
-            self.deep,
-            self.dynamic_tree,
-            self.dynamic_hybrid,
-            self.max_tree_height,
-            self.deep_split,
-            self.no_pam_dendro,
-            self.max_pam_dist,
-            self.matrix,
-        )
+    /// Build the `CutSpec`.
+    pub fn build(self) -> Result<CutSpec> {
+        if let Some(h) = self.max_tree_height {
+            if !h.is_finite() || h < 0.0 {
+                anyhow::bail!(
+                    "max-tree-height must be a non-negative finite number, got {}",
+                    h
+                );
+            }
+        }
+        if let Some(d) = self.max_pam_dist {
+            if !d.is_finite() || d < 0.0 {
+                anyhow::bail!(
+                    "max-pam-dist must be a non-negative finite number, got {}",
+                    d
+                );
+            }
+        }
+
+        if let Some(min_module_size) = self.dynamic_tree {
+            if min_module_size == 0 {
+                anyhow::bail!("dynamic-tree min cluster size must be greater than 0");
+            }
+            return Ok(CutSpec::DynamicTree(DynamicTreeOptions {
+                min_module_size,
+                deep_split: self.deep_split,
+                max_tree_height: self.max_tree_height,
+            }));
+        }
+
+        if let Some(min_cluster_size) = self.dynamic_hybrid {
+            if min_cluster_size == 0 {
+                anyhow::bail!("dynamic-hybrid min cluster size must be greater than 0");
+            }
+            let dist_matrix = self.matrix.ok_or_else(|| {
+                anyhow::anyhow!("dynamic-hybrid requires a distance matrix")
+            })?;
+            return Ok(CutSpec::DynamicHybrid(HybridOptions {
+                min_cluster_size,
+                dist_matrix,
+                cut_height: self.max_tree_height,
+                deep_split: self.deep_split,
+                max_core_scatter: None,
+                min_gap: None,
+                pam_stage: true,
+                pam_respects_dendro: !self.no_pam_dendro,
+                max_pam_dist: self.max_pam_dist,
+                respect_small_clusters: true,
+            }));
+        }
+
+        let method = self
+            .method
+            .ok_or_else(|| anyhow::anyhow!("no cut method specified"))?;
+        Ok(CutSpec::Standard(method))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{resolve_method, DispatchBuilder};
+    use necom::pairmat::NamedMatrix;
+    use necom::phylo::tree::Tree;
+
+    fn tiny_tree() -> Tree {
+        Tree::from_newick("((A:1,B:1):1,C:1);").expect("valid newick")
+    }
+
+    fn tiny_matrix() -> NamedMatrix {
+        NamedMatrix::new_from_values(vec!["A".to_string(), "B".to_string()], vec![0.5])
+            .expect("valid matrix")
+    }
+
+    const THRESHOLD_METHODS: &[&str] = &[
+        "height",
+        "root_dist",
+        "max_clade",
+        "avg_clade",
+        "med_clade",
+        "sum_branch",
+        "leaf_dist_max",
+        "leaf_dist_min",
+        "leaf_dist_avg",
+        "max_edge",
+        "inconsistent",
+    ];
+
+    #[test]
+    fn test_resolve_method_rejects_negative_threshold() {
+        let tree = tiny_tree();
+        for name in THRESHOLD_METHODS {
+            let err = resolve_method(name, -1.0, 2, &tree)
+                .expect_err(name)
+                .to_string();
+            assert!(
+                err.contains("non-negative"),
+                "{} should reject a negative threshold, got: {}",
+                name,
+                err
+            );
+        }
+    }
+
+    #[test]
+    fn test_resolve_method_rejects_non_finite_threshold() {
+        let tree = tiny_tree();
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            let err = resolve_method("height", bad, 2, &tree)
+                .expect_err("non-finite threshold should fail")
+                .to_string();
+            assert!(err.contains("non-negative finite"), "got: {}", err);
+        }
+    }
+
+    #[test]
+    fn test_resolve_method_allows_zero_threshold() {
+        let tree = tiny_tree();
+        assert!(resolve_method("height", 0.0, 2, &tree).is_ok());
+        assert!(resolve_method("max_clade", 0.0, 2, &tree).is_ok());
+    }
+
+    #[test]
+    fn test_resolve_method_k_requires_positive_integer() {
+        let tree = tiny_tree();
+        for bad in [0.0, -1.0, 1.5] {
+            assert!(
+                resolve_method("k", bad, 2, &tree).is_err(),
+                "k should reject {}",
+                bad
+            );
+        }
+        assert!(resolve_method("k", 2.0, 2, &tree).is_ok());
+    }
+
+    #[test]
+    fn test_resolve_method_leaf_dist_bounds() {
+        let tree = tiny_tree();
+        let (min, max, avg) = necom::phylo::tree::stat::get_leaf_depth_stats(&tree);
+        assert!(resolve_method("leaf_dist_max", max, 2, &tree).is_ok());
+        assert!(resolve_method("leaf_dist_max", max + 0.1, 2, &tree).is_err());
+        assert!(resolve_method("leaf_dist_min", min, 2, &tree).is_ok());
+        assert!(resolve_method("leaf_dist_min", min + 0.1, 2, &tree).is_err());
+        assert!(resolve_method("leaf_dist_avg", avg, 2, &tree).is_ok());
+        assert!(resolve_method("leaf_dist_avg", avg + 0.1, 2, &tree).is_err());
+    }
+
+    #[test]
+    fn test_resolve_method_rejects_unknown_name() {
+        let tree = tiny_tree();
+        assert!(resolve_method("nope", 1.0, 2, &tree).is_err());
+    }
+
+    #[test]
+    fn test_dispatch_builder_rejects_zero_min_cluster_size() {
+        assert!(DispatchBuilder::dynamic(0).build().is_err());
+        assert!(DispatchBuilder::hybrid(0, tiny_matrix()).build().is_err());
+    }
+
+    #[test]
+    fn test_dispatch_builder_rejects_invalid_max_tree_height() {
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0] {
+            assert!(
+                DispatchBuilder::dynamic(2)
+                    .max_tree_height(Some(bad))
+                    .build()
+                    .is_err(),
+                "max-tree-height should reject {}",
+                bad
+            );
+        }
+    }
+
+    #[test]
+    fn test_dispatch_builder_rejects_invalid_max_pam_dist() {
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0] {
+            assert!(
+                DispatchBuilder::hybrid(2, tiny_matrix())
+                    .max_pam_dist(Some(bad))
+                    .build()
+                    .is_err(),
+                "max-pam-dist should reject {}",
+                bad
+            );
+        }
+    }
+
+    #[test]
+    fn test_dispatch_builder_requires_matrix_for_hybrid() {
+        // `DispatchBuilder::hybrid` always supplies a matrix, so build the
+        // invalid state directly to cover the defensive branch.
+        let builder = DispatchBuilder {
+            method: None,
+            dynamic_tree: None,
+            dynamic_hybrid: Some(5),
+            max_tree_height: None,
+            deep_split: false,
+            no_pam_dendro: false,
+            max_pam_dist: None,
+            matrix: None,
+        };
+        let err = builder
+            .build()
+            .err()
+            .expect("hybrid without a matrix must fail");
+        assert_eq!(err.to_string(), "dynamic-hybrid requires a distance matrix");
     }
 }

@@ -52,6 +52,8 @@ jobs:
         run: cargo fmt --all --check
       - name: Run clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Check library docs
+        run: RUSTDOCFLAGS="-D warnings" cargo doc --locked -p necom --no-deps
 
   msrv:
     name: msrv (${{ matrix.rust }})

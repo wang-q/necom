@@ -5,9 +5,13 @@ use super::NamedMatrix;
 
 /// PHYLIP matrix output format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MatrixFormat {
+    /// Full square matrix with the diagonal and the sequence count header.
     Full,
+    /// Lower triangle with the diagonal and the sequence count header.
     Lower,
+    /// Strict PHYLIP: full square matrix, 10-byte names, no header.
     Strict,
 }
 
@@ -47,7 +51,7 @@ pub fn check_strict_names(m: &NamedMatrix) -> anyhow::Result<()> {
         let truncated = truncate_strict_name(name);
         if let Some(previous) = seen.insert(truncated, name.as_str()) {
             anyhow::bail!(
-                "strict PHYLIP truncates names to 10 bytes: '{}' and '{}' both become '{}'; use --format full or lower instead",
+                "strict PHYLIP truncates names to 10 bytes: '{}' and '{}' both become '{}'; use `MatrixFormat::Full` or `MatrixFormat::Lower` instead",
                 previous,
                 name,
                 truncated

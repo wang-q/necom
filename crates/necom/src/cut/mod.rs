@@ -1,154 +1,55 @@
-use crate::pairmat::NamedMatrix;
 use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
 use anyhow::Result;
 use std::collections::HashMap;
 
+/// Clade-size cut strategies (maximum, average, and median clade size).
 pub mod clade;
+/// cutreeDynamic-style dynamic tree cutting.
 pub mod dynamic;
+/// Hybrid dynamic cutting with a PAM reassignment stage.
 pub mod hybrid;
+/// Inconsistency-based edge cutting.
 pub mod inconsistent;
+/// Single-linkage edge cutting for dendrograms.
 pub mod link;
+/// Cut method names, validation, and typed dispatch values.
 pub mod method;
+/// Partition representation, representative selection, and output formatting.
 pub mod partition;
 pub mod scan;
+/// Simple threshold cuts: K, height, root distance, clade, and leaf-distance methods.
 pub mod simple;
 
-pub use method::{build_method, Method, METHOD_NAMES};
+pub use method::{Method, METHOD_NAMES};
 pub use partition::{
     find_representative, format_clusters, format_scan_rows, partition_to_clusters,
     Cluster, Partition, RepMode,
 };
 
-use dynamic::{cutree_dynamic_tree, DynamicTreeOptions};
-use hybrid::{cutree_hybrid, HybridOptions};
+use dynamic::cutree_dynamic_tree;
+pub use dynamic::DynamicTreeOptions;
+use hybrid::cutree_hybrid;
+pub use hybrid::HybridOptions;
 
-/// Cut-method dispatch value (clap-free). The caller constructs this from
-/// `ArgMatches` and `dispatch_cut` executes the corresponding algorithm.
-pub enum CutDispatch {
+/// A fully resolved tree-cut request. Callers resolve their own options into
+/// this type and let `dispatch_cut` execute the corresponding algorithm.
+#[non_exhaustive]
+pub enum CutSpec {
     /// Dynamic Tree Cut.
     DynamicTree(DynamicTreeOptions),
-    /// Dynamic Hybrid Cut (with pre-loaded distance matrix).
+    /// Dynamic Hybrid Cut (with a pre-loaded distance matrix).
     DynamicHybrid(HybridOptions),
-    /// One of the standard `METHOD_NAMES` methods.
-    Standard {
-        /// Method name (must be one of `METHOD_NAMES`).
-        name: &'static str,
-        /// Threshold value for the method.
-        val: f64,
-        /// Depth used by the inconsistent-coefficient method.
-        deep: usize,
-        /// Precomputed leaf depth statistics for `leaf_dist_*` methods.
-        leaf_depths: Option<(f64, f64, f64)>,
-    },
+    /// One of the standard `Method` variants.
+    Standard(Method),
 }
 
-/// Build a `CutDispatch` from raw CLI-style values.
-///
-/// Priority: `dynamic_tree` > `dynamic_hybrid` > standard `method_name`.
-/// For standard methods, `val` is the threshold; `leaf_dist_*` methods will
-/// compute leaf depth stats from `tree` automatically.
-#[allow(clippy::too_many_arguments)]
-pub fn build_dispatch(
-    tree: &Tree,
-    method_name: Option<&'static str>,
-    val: f64,
-    deep: usize,
-    dynamic_tree: Option<usize>,
-    dynamic_hybrid: Option<usize>,
-    max_tree_height: Option<f64>,
-    deep_split: bool,
-    no_pam_dendro: bool,
-    max_pam_dist: Option<f64>,
-    matrix: Option<NamedMatrix>,
-) -> Result<CutDispatch> {
-    if let Some(h) = max_tree_height {
-        if !h.is_finite() || h < 0.0 {
-            anyhow::bail!(
-                "max-tree-height must be a non-negative finite number, got {}",
-                h
-            );
-        }
-    }
-    if let Some(d) = max_pam_dist {
-        if !d.is_finite() || d < 0.0 {
-            anyhow::bail!(
-                "max-pam-dist must be a non-negative finite number, got {}",
-                d
-            );
-        }
-    }
-
-    if let Some(min_module_size) = dynamic_tree {
-        if min_module_size == 0 {
-            anyhow::bail!("dynamic-tree min cluster size must be greater than 0");
-        }
-        return Ok(CutDispatch::DynamicTree(DynamicTreeOptions {
-            min_module_size,
-            deep_split,
-            max_tree_height,
-        }));
-    }
-
-    if let Some(min_cluster_size) = dynamic_hybrid {
-        if min_cluster_size == 0 {
-            anyhow::bail!("dynamic-hybrid min cluster size must be greater than 0");
-        }
-        let dist_matrix = matrix
-            .ok_or_else(|| anyhow::anyhow!("--matrix is required for dynamic-hybrid"))?;
-        return Ok(CutDispatch::DynamicHybrid(HybridOptions {
-            min_cluster_size,
-            dist_matrix,
-            cut_height: max_tree_height,
-            deep_split,
-            max_core_scatter: None,
-            min_gap: None,
-            pam_stage: true,
-            pam_respects_dendro: !no_pam_dendro,
-            max_pam_dist,
-            respect_small_clusters: true,
-        }));
-    }
-
-    let name = method_name.ok_or_else(|| anyhow::anyhow!("no cut method specified"))?;
-    let leaf_depths = if name.starts_with("leaf_dist_") {
-        Some(crate::phylo::tree::stat::get_leaf_depth_stats(tree))
-    } else {
-        None
-    };
-    Ok(CutDispatch::Standard {
-        name,
-        val,
-        deep,
-        leaf_depths,
-    })
-}
-
-/// Execute the cut specified by `dispatch` on `tree`. Returns the resulting
-/// partition and the method name (for labeling).
-pub fn dispatch_cut(
-    tree: &Tree,
-    dispatch: CutDispatch,
-) -> Result<(Partition, &'static str)> {
-    match dispatch {
-        CutDispatch::DynamicTree(opts) => {
-            let p = cutree_dynamic_tree(tree, opts)?;
-            Ok((p, "dynamic-tree"))
-        }
-        CutDispatch::DynamicHybrid(opts) => {
-            let p = cutree_hybrid(tree, opts)?;
-            Ok((p, "dynamic-hybrid"))
-        }
-        CutDispatch::Standard {
-            name,
-            val,
-            deep,
-            leaf_depths,
-        } => {
-            let method = build_method(name, val, deep, leaf_depths)?;
-            let p = cut(tree, method)?;
-            Ok((p, name))
-        }
+/// Execute the cut specified by `spec` on `tree`.
+pub fn dispatch_cut(tree: &Tree, spec: CutSpec) -> Result<Partition> {
+    match spec {
+        CutSpec::DynamicTree(opts) => cutree_dynamic_tree(tree, opts),
+        CutSpec::DynamicHybrid(opts) => cutree_hybrid(tree, opts),
+        CutSpec::Standard(method) => cut(tree, method),
     }
 }
 
@@ -254,7 +155,7 @@ const SUPPORT_FILTER_SENTINEL: f64 = 1e20;
 pub fn apply_support_filter(tree: &mut Tree, threshold: f64) -> Result<()> {
     if !threshold.is_finite() || threshold < 0.0 {
         anyhow::bail!(
-            "--support must be a non-negative finite number, got {}",
+            "support filter must be a non-negative finite number, got {}",
             threshold
         );
     }
@@ -312,126 +213,6 @@ mod tests {
         Tree::from_newick("((A:0.1,B:0.1):0.1,C:0.2);").expect("valid newick")
     }
 
-    #[test]
-    fn test_build_dispatch_dynamic_tree_zero_rejected() {
-        let tree = tiny_tree();
-        let result = build_dispatch(
-            &tree,
-            None,
-            0.0,
-            2,
-            Some(0),
-            None,
-            None,
-            false,
-            false,
-            None,
-            None,
-        );
-        assert!(result.is_err());
-        let msg = result.err().unwrap().to_string();
-        assert!(
-            msg.contains("dynamic-tree min cluster size must be greater than 0"),
-            "got: {}",
-            msg
-        );
-    }
-
-    #[test]
-    fn test_build_dispatch_dynamic_hybrid_zero_rejected() {
-        let tree = tiny_tree();
-        // Condensed upper-triangle values for A-B, A-C, B-C.
-        let matrix = NamedMatrix::new_from_values(
-            vec!["A".to_string(), "B".to_string(), "C".to_string()],
-            vec![0.2, 1.0, 1.0],
-        )
-        .expect("valid matrix");
-        let result = build_dispatch(
-            &tree,
-            None,
-            0.0,
-            2,
-            None,
-            Some(0),
-            None,
-            false,
-            false,
-            None,
-            Some(matrix),
-        );
-        assert!(result.is_err());
-        let msg = result.err().unwrap().to_string();
-        assert!(
-            msg.contains("dynamic-hybrid min cluster size must be greater than 0"),
-            "got: {}",
-            msg
-        );
-    }
-
-    #[test]
-    fn test_build_dispatch_rejects_invalid_max_tree_height() {
-        let tree = tiny_tree();
-        for bad in [f64::NAN, f64::NEG_INFINITY, f64::INFINITY, -1.0] {
-            let result = build_dispatch(
-                &tree,
-                None,
-                0.0,
-                2,
-                Some(2),
-                None,
-                Some(bad),
-                false,
-                false,
-                None,
-                None,
-            );
-            assert!(
-                result.is_err(),
-                "expected error for max_tree_height {}",
-                bad
-            );
-            let msg = result.err().unwrap().to_string();
-            assert!(
-                msg.contains("max-tree-height must be a non-negative finite number"),
-                "got: {}",
-                msg
-            );
-        }
-    }
-
-    #[test]
-    fn test_build_dispatch_rejects_invalid_max_pam_dist() {
-        let tree = tiny_tree();
-        let matrix = NamedMatrix::new_from_values(
-            vec!["A".to_string(), "B".to_string(), "C".to_string()],
-            vec![0.2, 1.0, 1.0],
-        )
-        .expect("valid matrix");
-        for bad in [f64::NAN, f64::NEG_INFINITY, f64::INFINITY, -0.5] {
-            let result = build_dispatch(
-                &tree,
-                None,
-                0.0,
-                2,
-                None,
-                Some(2),
-                None,
-                false,
-                false,
-                Some(bad),
-                Some(matrix.clone()),
-            );
-            assert!(result.is_err(), "expected error for max_pam_dist {}", bad);
-            let msg = result.err().unwrap().to_string();
-            assert!(
-                msg.contains("max-pam-dist must be a non-negative finite number"),
-                "got: {}",
-                msg
-            );
-        }
-    }
-
-    /// Regression: `apply_support_filter` must skip the root node — the root
     /// has no parent edge, so masking its `length` field is a meaningless
     /// no-op. Previously the root was checked and its `length` could be set
     /// to the sentinel value when its name parsed as a sub-threshold support.
@@ -492,7 +273,7 @@ mod tests {
             assert!(result.is_err(), "expected error for threshold {}", bad);
             let msg = result.err().unwrap().to_string();
             assert!(
-                msg.contains("--support must be a non-negative finite number"),
+                msg.contains("support filter must be a non-negative finite number"),
                 "got: {}",
                 msg
             );

@@ -155,7 +155,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
   - **`src/lib.rs`** — 库入口，声明 `pub mod clust / cut / eval / feature / linalg / pairmat / phylo;`。下游直接 `use necom::clust::hier::...`。
   - **`src/` 下的模块** — 库的全部实现，没有中间层目录；新增模块要同时加进 `lib.rs` 的 `pub mod` 列表与 crate 文档的模块表：
     - **`clust/`** — 聚类与建树。`hier.rs`（NN-chain 层次聚类）、`dbscan.rs`、`mcl.rs`、`k_medoids.rs` + `medoid.rs`、`nj.rs`、`upgma.rs`、`format.rs`；`mod.rs` 里的 `connected_components` 实现 `cc`。
-    - **`cut/`** — 树切分。`method.rs`（方法名与调度）、`simple.rs`、`dynamic.rs`、`hybrid.rs`、`scan.rs`、`inconsistent.rs`、`clade.rs`、`link.rs`、`partition.rs`（分区表示与输出）。
+    - **`cut/`** — 树切分。`method.rs`（`Method` 与名称表）、`simple.rs`、`dynamic.rs`、`hybrid.rs`、`scan.rs`、`inconsistent.rs`、`clade.rs`、`link.rs`、`partition.rs`（分区表示与输出）。
     - **`eval/`** — 评估指标。`pairwise.rs`（`evaluate` / `Metrics`：ARI、AMI、V-Measure）、`distance.rs`（silhouette、dunn、c-index、gamma、tau）、`coordinates.rs`（Davies-Bouldin、Calinski-Harabasz、PBM、Xie-Beni、Wemmert-Gancarski）、`partition.rs`（分区加载与格式）、`format.rs`（指标名与行输出）。
     - **`phylo/`** — 系统发育核心。`node.rs` / `parser.rs`（Newick）/ `error.rs` / `taxonomy.rs` / `cmp.rs`（`TreeComparison`，Robinson-Foulds 等）；`tree/` 下 `ops.rs` / `algo.rs`（节点操作与算法）、`traversal.rs` / `query.rs`（遍历与 LCA/路径/距离/单系性）、`stat.rs` / `balance.rs` / `distance.rs` / `support.rs`、`io/`（`newick.rs`、`dot.rs`、`svg.rs`、`forest.rs`、`visual.rs`、`util.rs`）。
     - **`pairmat/`** — 配对距离矩阵。`named.rs`（`NamedMatrix`）、`condensed.rs`、`output.rs`、`scoring.rs`、`transform.rs`。

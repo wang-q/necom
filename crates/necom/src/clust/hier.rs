@@ -3,13 +3,21 @@ use crate::phylo::tree::Tree;
 
 /// Linkage method for hierarchical clustering.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Method {
+    /// Nearest-neighbor (single) linkage.
     Single,
+    /// Farthest-neighbor (complete) linkage.
     Complete,
+    /// Unweighted average (UPGMA) linkage.
     Average,
+    /// Weighted average (WPGMA) linkage.
     Weighted,
+    /// Centroid (UPGMC) linkage; updates use squared distances.
     Centroid,
+    /// Median (WPGMC) linkage; updates use squared distances.
     Median,
+    /// Ward's minimum-variance linkage; updates use squared distances.
     Ward,
 }
 

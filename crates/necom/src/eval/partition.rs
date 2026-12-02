@@ -6,9 +6,13 @@ use std::path::Path;
 
 /// Supported partition file formats for clustering evaluation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PartitionFormat {
+    /// One cluster per line, first member is the representative.
     Cluster,
+    /// `representative<TAB>member` pairs.
     Pair,
+    /// `group<TAB>cluster_id<TAB>member` rows.
     Long,
 }
 

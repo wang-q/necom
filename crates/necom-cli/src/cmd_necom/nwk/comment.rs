@@ -99,33 +99,20 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
                 .into_iter()
                 .collect();
 
+        let properties = [
+            ("string", opt_string),
+            ("label", opt_label),
+            ("color", opt_color),
+            ("comment", opt_comment),
+            ("dot", opt_dot),
+            ("bar", opt_bar),
+            ("rec", opt_rec),
+            ("tri", opt_tri),
+        ];
         for id in &ids {
-            if let Some(node) = tree.get_node_mut(*id) {
-                if let Some(x) = opt_string {
-                    node.add_property("string", x);
-                }
-
-                if let Some(x) = opt_label {
-                    node.add_property("label", x);
-                }
-                if let Some(x) = opt_color {
-                    node.add_property("color", x);
-                }
-                if let Some(x) = opt_comment {
-                    node.add_property("comment", x);
-                }
-
-                if let Some(x) = opt_dot {
-                    node.add_property("dot", x);
-                }
-                if let Some(x) = opt_bar {
-                    node.add_property("bar", x);
-                }
-                if let Some(x) = opt_rec {
-                    node.add_property("rec", x);
-                }
-                if let Some(x) = opt_tri {
-                    node.add_property("tri", x);
+            for (key, value) in properties {
+                if let Some(x) = value {
+                    tree.set_node_property(*id, key, x);
                 }
             }
         }

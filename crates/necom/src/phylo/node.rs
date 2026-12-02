@@ -7,25 +7,25 @@ pub type NodeId = usize;
 #[derive(Debug, Clone)]
 pub struct Node {
     /// Unique identifier for the node (index in the arena).
-    pub id: NodeId,
+    pub(crate) id: NodeId,
 
     /// Parent node ID (None for root).
-    pub parent: Option<NodeId>,
+    pub(crate) parent: Option<NodeId>,
 
     /// List of child node IDs.
-    pub children: Vec<NodeId>,
+    pub(crate) children: Vec<NodeId>,
 
     /// Node name/label (e.g., "human", "internal_1").
-    pub name: Option<String>,
+    pub(crate) name: Option<String>,
 
     /// Branch length to parent.
-    pub length: Option<f64>,
+    pub(crate) length: Option<f64>,
 
     /// Structured properties (e.g., NHX tags like [&&NHX:S=human]).
-    pub properties: Option<BTreeMap<String, String>>,
+    pub(crate) properties: Option<BTreeMap<String, String>>,
 
     /// Soft deletion flag.
-    pub deleted: bool,
+    pub(crate) deleted: bool,
 }
 
 impl Node {
@@ -40,6 +40,41 @@ impl Node {
             properties: None,
             deleted: false,
         }
+    }
+
+    /// Arena index of this node.
+    pub fn id(&self) -> NodeId {
+        self.id
+    }
+
+    /// Parent node ID (`None` for the root).
+    pub fn parent(&self) -> Option<NodeId> {
+        self.parent
+    }
+
+    /// Child node IDs in insertion order.
+    pub fn children(&self) -> &[NodeId] {
+        &self.children
+    }
+
+    /// Node name, when set.
+    pub fn name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
+    /// Branch length to the parent, when set.
+    pub fn length(&self) -> Option<f64> {
+        self.length
+    }
+
+    /// Structured properties (e.g. NHX tags), when present.
+    pub fn properties(&self) -> Option<&BTreeMap<String, String>> {
+        self.properties.as_ref()
+    }
+
+    /// Whether the node has been soft-deleted.
+    pub fn is_deleted(&self) -> bool {
+        self.deleted
     }
 
     /// Set the name of the node.

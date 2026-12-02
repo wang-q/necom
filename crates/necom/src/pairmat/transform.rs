@@ -51,7 +51,7 @@ pub fn transform_matrix(
     let size = result.size();
 
     // Get original diagonals (used for normalize and for transforming diagonal elements).
-    // Missing diagonals are treated as zeros, matching the documentation for --normalize.
+    // Missing diagonals are treated as zeros.
     let diags: Vec<f32> = result
         .get_diags()
         .cloned()
@@ -64,21 +64,21 @@ pub fn transform_matrix(
     // values, making the transformation a no-op for those rows/columns.
     if normalize {
         if !has_diags {
-            log::warn!("--normalize requested but no diagonal values found; treating them as 0.0.");
+            log::warn!("normalize requested but no diagonal values found; treating them as 0.0.");
         }
         // Start from NEG_INFINITY so all-negative diagonals report their true
         // max instead of being masked by a 0.0 initial value.
         let max_diag = diags.iter().copied().fold(f32::NEG_INFINITY, f32::max);
         if max_diag <= 0.0 {
             log::warn!(
-                "--normalize requested but all diagonal values are non-positive (max = {}).",
+                "normalize requested but all diagonal values are non-positive (max = {}).",
                 max_diag
             );
         }
         let non_finite_count = diags.iter().filter(|d| !d.is_finite()).count();
         if non_finite_count > 0 {
             log::warn!(
-                "--normalize requested but {} diagonal value(s) are NaN or Inf; \
+                "normalize requested but {} diagonal value(s) are NaN or Inf; \
                  treating them as zero.",
                 non_finite_count
             );

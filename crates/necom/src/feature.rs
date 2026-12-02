@@ -21,9 +21,11 @@ pub struct FeatureVector {
 
 impl FeatureVector {
     // Immutable accessors
+    /// Name of the feature vector.
     pub fn name(&self) -> &str {
         &self.name
     }
+    /// Feature values in input order.
     pub fn list(&self) -> &[f32] {
         &self.list
     }
@@ -134,8 +136,8 @@ pub fn load_feature_vectors_from_reader<R: BufRead>(
 }
 
 /// Load feature vectors from a file, optionally binarizing values to 0.0/1.0.
-pub fn load_feature_vectors(
-    infile: &str,
+pub fn load_feature_vectors<P: AsRef<std::path::Path>>(
+    infile: P,
     is_bin: bool,
 ) -> anyhow::Result<Vec<FeatureVector>> {
     let reader = BufReader::new(File::open(infile)?);

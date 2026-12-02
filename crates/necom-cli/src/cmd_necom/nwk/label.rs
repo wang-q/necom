@@ -79,7 +79,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         if args.get_flag("root") {
             let root_id = tree.get_root().context("tree has no root")?;
             let root = tree.get_node(root_id).context("root node not found")?;
-            if let Some(name) = &root.name {
+            if let Some(name) = root.name() {
                 if !name.is_empty() {
                     let out_string =
                         super::common::format_label_columns(root, name, &columns)?;
@@ -121,7 +121,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
         for id in ids.iter() {
             let node = tree.get_node(*id).context("node not found")?;
-            if let Some(x) = node.name.clone() {
+            if let Some(x) = node.name().map(str::to_string) {
                 if !x.is_empty() {
                     let out_string =
                         super::common::format_label_columns(node, &x, &columns)?;

@@ -77,8 +77,32 @@ impl Tree {
     }
 
     /// Get a mutable reference to a node by ID.
-    pub fn get_node_mut(&mut self, id: NodeId) -> Option<&mut Node> {
+    pub(crate) fn get_node_mut(&mut self, id: NodeId) -> Option<&mut Node> {
         self.nodes.get_mut(id).filter(|n| !n.deleted)
+    }
+
+    /// Set the name of a node, returning `false` when it is missing or deleted.
+    pub fn set_node_name(&mut self, id: NodeId, name: impl Into<String>) -> bool {
+        match self.get_node_mut(id) {
+            Some(node) => {
+                node.set_name(name);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Attach a structured (e.g. NHX) property to a node.
+    ///
+    /// Returns `false` when the node is missing or deleted.
+    pub fn set_node_property(&mut self, id: NodeId, key: &str, value: &str) -> bool {
+        match self.get_node_mut(id) {
+            Some(node) => {
+                node.add_property(key, value);
+                true
+            }
+            None => false,
+        }
     }
 
     /// Set a node as the root of the tree.
@@ -383,7 +407,7 @@ impl Tree {
     }
 
     /// Read Newick trees from a file.
-    pub fn from_file(infile: &str) -> anyhow::Result<Vec<Tree>> {
+    pub fn from_file<P: AsRef<std::path::Path>>(infile: P) -> anyhow::Result<Vec<Tree>> {
         io::from_file(infile)
     }
 

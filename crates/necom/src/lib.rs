@@ -1,3 +1,6 @@
+#![warn(missing_docs)]
+#![forbid(unsafe_code)]
+
 //! Core algorithms for clustering, distance matrices, and phylogenetic trees.
 //!
 //! This is the library half of the `necom` toolkit. It does not depend on
@@ -39,9 +42,12 @@
 //! rules that apply after [`Tree::compact`](phylo::tree::Tree::compact).
 
 pub mod clust;
+/// Tree-to-partition cutting strategies and the partition type.
 pub mod cut;
+/// Clustering evaluation metrics over partitions, distance matrices, and coordinates.
 pub mod eval;
 pub mod feature;
+/// Distance, similarity, and correlation primitives.
 pub mod linalg;
 pub mod pairmat;
 pub mod phylo;

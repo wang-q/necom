@@ -1,7 +1,10 @@
 //! Output formatting helpers for clustering evaluation metrics.
+//!
+//! The text produced here is a stable output contract: changing metric names,
+//! column order, or separators is a breaking change.
 
 use super::coordinates::Coordinates;
-use super::distance::davies_bouldin_score as davies_bouldin_distance_score;
+use super::distance::davies_bouldin_distance_score;
 use super::distance::DistanceMatrix;
 use super::pairwise::Metrics;
 use super::LabelMap;

@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
+use std::path::Path;
 
 use indexmap::{IndexMap, IndexSet};
 
@@ -101,6 +102,17 @@ impl NamedMatrix {
             }
         }
         self.matrix.get(row, col)
+    }
+
+    /// Get value at `(row, col)` without masking out-of-bounds indices.
+    ///
+    /// Returns `None` when either index is out of bounds; otherwise behaves like
+    /// [`get`](Self::get).
+    pub fn try_get(&self, row: usize, col: usize) -> Option<f32> {
+        if row >= self.size() || col >= self.size() {
+            return None;
+        }
+        Some(self.get(row, col))
     }
 
     /// Set value at (row, col).
@@ -333,8 +345,8 @@ impl NamedMatrix {
     /// Self-pairs default to `same`; missing pairs default to `missing`.
     /// This delegates to [`NamedMatrix::from_pair_scores_reader`], which skips
     /// malformed rows with a warning instead of failing.
-    pub fn from_pair_scores(
-        infile: &str,
+    pub fn from_pair_scores<P: AsRef<Path>>(
+        infile: P,
         same: f32,
         missing: f32,
     ) -> anyhow::Result<Self> {
@@ -535,7 +547,7 @@ impl NamedMatrix {
     /// Accepts full, lower-triangular-with-diagonal, or lower-triangular-without-diagonal
     /// layouts. The optional first line may declare the sequence count; if absent, it is
     /// inferred from the data rows.
-    pub fn from_relaxed_phylip(infile: &str) -> anyhow::Result<Self> {
+    pub fn from_relaxed_phylip<P: AsRef<Path>>(infile: P) -> anyhow::Result<Self> {
         let reader = BufReader::new(File::open(infile)?);
         Self::from_relaxed_phylip_reader(reader)
     }

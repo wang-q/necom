@@ -94,6 +94,19 @@ fn test_named_matrix_basic() {
 }
 
 #[test]
+fn test_named_matrix_try_get_rejects_out_of_bounds() {
+    let names = vec!["A".to_string(), "B".to_string()];
+    let mut m = NamedMatrix::new(names).unwrap();
+    m.set(0, 1, 0.5);
+
+    assert_eq!(m.try_get(0, 1), Some(0.5));
+    assert_eq!(m.try_get(1, 0), Some(0.5));
+    assert_eq!(m.try_get(0, 0), Some(0.0));
+    assert_eq!(m.try_get(2, 0), None);
+    assert_eq!(m.try_get(0, 2), None);
+}
+
+#[test]
 fn test_named_matrix_indexing() {
     let names = vec!["A".to_string(), "B".to_string(), "C".to_string()];
     let m = NamedMatrix::new(names).unwrap();

@@ -118,7 +118,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             .ok_or_else(|| anyhow::anyhow!("missing required argument: context"))?;
         for _ in 0..context_levels {
             if let Some(node) = tree.get_node(sub_root_id) {
-                if let Some(parent) = node.parent {
+                if let Some(parent) = node.parent() {
                     sub_root_id = parent;
                 } else {
                     break;
@@ -134,7 +134,9 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             let member_count = ids
                 .iter()
                 .filter(|&&id| {
-                    tree.get_node(id).map(|n| n.name.is_some()).unwrap_or(false)
+                    tree.get_node(id)
+                        .map(|n| n.name().is_some())
+                        .unwrap_or(false)
                 })
                 .count();
             tree.condense_subtree(sub_root_id, name, member_count)?;

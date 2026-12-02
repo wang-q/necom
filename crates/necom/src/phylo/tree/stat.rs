@@ -337,6 +337,7 @@ pub fn get_leaf_depth_stats(tree: &Tree) -> (f64, f64, f64) {
 
 /// Coarse classification of a tree by its branch-length decoration.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TreeType {
     /// No edge has a length (all edges undecorated).
     Cladogram,

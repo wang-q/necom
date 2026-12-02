@@ -2,6 +2,9 @@
 //!
 //! Shared formatting logic for clustering algorithms that produce
 //! `Vec<Vec<usize>>` results (DBSCAN, K-Medoids, MCL, Connected Components).
+//!
+//! The text produced here is a stable output contract: changing column order,
+//! column names, or separators is a breaking change.
 
 use std::fmt::Write as _;
 
