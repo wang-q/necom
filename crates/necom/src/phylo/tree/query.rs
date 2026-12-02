@@ -378,4 +378,30 @@ mod tests {
         assert!((node_distance(&tree, a, c).unwrap() - 0.3).abs() < 1e-9);
         assert!((node_distance(&tree, b, c).unwrap() - 0.2).abs() < 1e-9);
     }
+
+    #[test]
+    fn count_descendants_excludes_self() {
+        // Root of `((A,B),(C,D));` has six descendants: two cherries and four leaves.
+        let tree = Tree::from_newick("((A,B),(C,D));").unwrap();
+        let root = tree.get_root().unwrap();
+        assert_eq!(count_descendants(&tree, root), 6);
+        // Counting the root itself would make it `tree.len()`.
+        assert_eq!(count_descendants(&tree, root) + 1, tree.len());
+        // Leaves have no descendants.
+        assert_eq!(
+            count_descendants(&tree, tree.get_node_by_name("A").unwrap()),
+            0
+        );
+    }
+
+    #[test]
+    fn count_descendants_from_internal_node() {
+        // `(((A,B),C),D);` — the ((A,B),C) clade holds four descendants.
+        let tree = Tree::from_newick("(((A,B),C),D);").unwrap();
+        let root = tree.get_root().unwrap();
+        let clade = tree.get_node(root).unwrap().children[0];
+        assert_eq!(count_descendants(&tree, clade), 4);
+        let cherry = tree.get_node(clade).unwrap().children[0];
+        assert_eq!(count_descendants(&tree, cherry), 2);
+    }
 }
