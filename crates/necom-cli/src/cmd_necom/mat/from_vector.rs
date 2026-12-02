@@ -3,7 +3,7 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 use std::fmt::Write;
 use std::sync::{Arc, Mutex};
 
-use necom::libs::linalg;
+use necom::linalg;
 
 /// Build the clap subcommand for from-vector.
 pub fn make_subcommand() -> Command {
@@ -55,35 +55,24 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // Load feature vectors before spawning the writer thread + rayon pool so
     // input-loading failures do not truncate an existing outfile.
-    let (entries1, entries2) =
-        necom::libs::par::load_two_sets(&infiles, false, |paths| {
-            // is_list=false guarantees paths has exactly one element
-            necom::libs::feature::load_feature_vectors(&paths[0], is_bin)
-        })?;
+    let (entries1, entries2) = necom::par::load_two_sets(&infiles, false, |paths| {
+        // is_list=false guarantees paths has exactly one element
+        necom::feature::load_feature_vectors(&paths[0], is_bin)
+    })?;
 
     // Validate vector lengths before opening the writer so length-mismatch
     // failures do not truncate an existing outfile. All vectors across both
     // sets must share the same dimensionality for `vector_score` to succeed.
-    necom::libs::feature::validate_uniform_length(&entries1, &entries2)?;
+    necom::feature::validate_uniform_length(&entries1, &entries2)?;
 
     let (sender, writer_thread, pool) =
-        necom::libs::par::spawn_writer_and_pool(outfile, opt_parallel)?;
+        necom::par::spawn_writer_and_pool(outfile, opt_parallel)?;
 
     let errors: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     let errors_clone = errors.clone();
 
-    necom::libs::par::par_run_pairs(
-        &entries1,
-        &entries2,
-        &sender,
-        &pool,
-        |e1, e2, buf| match linalg::vector_score(
-            e1.list(),
-            e2.list(),
-            opt_mode,
-            is_sim,
-            is_dis,
-        ) {
+    necom::par::par_run_pairs(&entries1, &entries2, &sender, &pool, |e1, e2, buf| {
+        match linalg::vector_score(e1.list(), e2.list(), opt_mode, is_sim, is_dis) {
             Ok(score) => {
                 let _ = writeln!(buf, "{}\t{}\t{:.6}", e1.name(), e2.name(), score);
             }
@@ -94,8 +83,8 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
                     .unwrap_or_else(|poisoned| poisoned.into_inner());
                 guard.push(msg);
             }
-        },
-    );
+        }
+    });
 
     // Drop the sender to signal the writer thread to exit.
     drop(sender);

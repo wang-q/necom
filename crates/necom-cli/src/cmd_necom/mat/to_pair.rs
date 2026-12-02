@@ -21,7 +21,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // Load the matrix before opening the writer so input-loading failures do
     // not truncate an existing outfile.
-    let matrix = necom::libs::pairmat::NamedMatrix::from_relaxed_phylip(infile)?;
+    let matrix = necom::pairmat::NamedMatrix::from_relaxed_phylip(infile)?;
     let names = matrix.get_names();
 
     let outfile = crate::cmd_necom::args::get_outfile(args);

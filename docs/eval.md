@@ -12,7 +12,7 @@ the unified entry point for assessing result quality, support, and consistency.
 - **Strict validation**: External evaluation requires matching sample sets; internal evaluation
   requires every partition sample to be present in the supplied matrix, tree, or coordinate file.
   This prevents silent sample dropping and misleading `NaN` metrics.
-- **Shared implementation**: Metrics are implemented once in `libs/eval` and reused across
+- **Shared implementation**: Metrics are implemented once in `eval` and reused across
   commands (e.g., `silhouette_score` is used by both `eval partition --matrix/--tree` and the
   planned `eval tree`).
 

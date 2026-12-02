@@ -60,11 +60,8 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // 2. Load Matrix (before opening writer so input failures do not
     //    truncate the output file).
-    let matrix = necom::libs::pairmat::NamedMatrix::from_pair_scores(
-        infile,
-        opt_same,
-        opt_missing,
-    )?;
+    let matrix =
+        necom::pairmat::NamedMatrix::from_pair_scores(infile, opt_same, opt_missing)?;
     let names: Vec<String> = matrix.get_names().iter().map(|s| s.to_string()).collect();
 
     if opt_k > names.len() {
@@ -76,15 +73,14 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     }
 
     // 3. Clustering
-    let mut kmedoids =
-        necom::libs::clust::k_medoids::KMedoids::new(opt_k, max_iter, runs);
+    let mut kmedoids = necom::clust::k_medoids::KMedoids::new(opt_k, max_iter, runs);
     if let Some(&seed) = args.get_one::<u64>("seed") {
         kmedoids = kmedoids.with_seed(seed);
     }
     let mut clusters = kmedoids.perform_clustering(&matrix);
 
     // 4. Output
-    let out = necom::libs::clust::format::format_flat_clusters_with_rep(
+    let out = necom::clust::format::format_flat_clusters_with_rep(
         &mut clusters,
         &names,
         &matrix,

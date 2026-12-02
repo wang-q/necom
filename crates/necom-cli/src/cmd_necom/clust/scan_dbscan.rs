@@ -3,9 +3,7 @@ use clap::{builder, Arg, ArgMatches, Command};
 use std::io::Write;
 
 use crate::cmd_necom::clust::dbscan::resolve_min_points;
-use necom::libs::clust::scan_dbscan::{
-    best_eps, cluster_at, eps_values, scan, EpsCriterion,
-};
+use necom::clust::scan_dbscan::{best_eps, cluster_at, eps_values, scan, EpsCriterion};
 
 /// Build the `clust scan-dbscan` subcommand.
 pub fn make_subcommand() -> Command {
@@ -64,7 +62,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     let scan_range = args.get_one::<String>("scan").unwrap();
     let (start, end, step) =
-        necom::libs::cut::scan::parse_scan_range_named(scan_range, "--scan")?;
+        necom::cut::scan::parse_scan_range_named(scan_range, "--scan")?;
     if start <= 0.0 {
         anyhow::bail!("--scan start must be a positive number, got {}", start);
     }
@@ -72,11 +70,8 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let outfile = crate::cmd_necom::args::get_outfile(args);
 
     // 2. Load matrix and resolve min_points
-    let matrix = necom::libs::pairmat::NamedMatrix::from_pair_scores(
-        infile,
-        opt_same,
-        opt_missing,
-    )?;
+    let matrix =
+        necom::pairmat::NamedMatrix::from_pair_scores(infile, opt_same, opt_missing)?;
     let names: Vec<String> = matrix.get_names().into_iter().cloned().collect();
     let opt_min_points = resolve_min_points(args, names.len())?;
 
@@ -94,7 +89,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             .ok_or_else(|| anyhow::anyhow!("no epsilon value was scanned"))?;
 
         let mut clusters = cluster_at(&matrix, eps, opt_min_points)?;
-        let out = necom::libs::clust::format::format_flat_clusters_with_rep(
+        let out = necom::clust::format::format_flat_clusters_with_rep(
             &mut clusters,
             &names,
             &matrix,

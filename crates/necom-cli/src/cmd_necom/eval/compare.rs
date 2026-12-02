@@ -1,6 +1,6 @@
 use anyhow::Context;
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use necom::libs::phylo::tree::Tree;
+use necom::phylo::tree::Tree;
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
 
@@ -175,7 +175,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         let start_j = if compare_file.is_some() { 0 } else { i + 1 };
         for (j, t2) in trees2.iter().enumerate().skip(start_j) {
             let (rf, wrf, kf) =
-                necom::libs::phylo::cmp::compute_tree_metrics(t1, t2, include_trivial)?;
+                necom::phylo::cmp::compute_tree_metrics(t1, t2, include_trivial)?;
             writeln!(writer, "{}\t{}\t{}\t{}\t{}", i + 1, j + 1, rf, wrf, kf)?;
         }
     }

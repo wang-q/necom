@@ -2,7 +2,7 @@
 mod common;
 
 use common::NecomCmd;
-use necom::libs::phylo::tree::Tree;
+use necom::phylo::tree::Tree;
 
 // Helper to check support values and branch lengths with delta
 fn check_support_and_length(

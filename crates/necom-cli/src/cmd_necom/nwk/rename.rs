@@ -1,6 +1,6 @@
 use anyhow::Context;
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use necom::libs::phylo::tree::Tree;
+use necom::phylo::tree::Tree;
 use std::collections::BTreeMap;
 use std::io::Write;
 
@@ -74,7 +74,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     for tree in &mut trees {
         // ids with names
         let id_of: BTreeMap<_, _> = tree.get_name_id();
-        let duplicates = necom::libs::phylo::tree::stat::duplicate_names(tree);
+        let duplicates = necom::phylo::tree::stat::duplicate_names(tree);
 
         // all IDs to be modified
         let mut rename_of: BTreeMap<_, _> = BTreeMap::new();

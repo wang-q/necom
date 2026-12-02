@@ -1,4 +1,4 @@
-# 系统发育树处理 — libs/phylo 与 necom nwk
+# 系统发育树处理 — phylo 与 necom nwk
 
 `necom nwk` 提供完整的 Newick 格式系统发育树处理功能，包括解析、操作、分析和可视化。
 
@@ -24,7 +24,7 @@
 ### 1.1 模块位置
 
 ```text
-crates/necom/src/libs/phylo/
+crates/necom/src/phylo/
 ├── mod.rs              # 模块导出
 ├── node.rs             # 核心数据结构 (Node)
 ├── tree/               # Tree 结构体及子模块
@@ -49,7 +49,7 @@ crates/necom/src/libs/phylo/
 采用**Arena (Vector-backed)**模式：所有节点存储在 `Vec<Node>` 中，使用 `usize` 索引代替指针。
 
 ```rust
-// crates/necom/src/libs/phylo/node.rs
+// crates/necom/src/phylo/node.rs
 pub type NodeId = usize;
 
 pub struct Node {
@@ -64,7 +64,7 @@ pub struct Node {
 ```
 
 ```rust
-// crates/necom/src/libs/phylo/tree/mod.rs
+// crates/necom/src/phylo/tree/mod.rs
 pub struct Tree {
     pub(super) nodes: Vec<Node>,   // Arena 存储
     pub(super) root: Option<NodeId>, // 根节点 ID
@@ -100,12 +100,12 @@ graph TD
     CLI --> ArgParse[clap ArgMatches]
     ArgParse --> SubCmd[cmd_necom/nwk/&lt;subcommand&gt;.rs]
     SubCmd --> Common[cmd_necom/nwk/common.rs<br/>match_names / parse_lca_pair]
-    SubCmd --> Tree[libs/phylo/tree::Tree]
-    Tree --> Parser[libs/phylo/parser.rs<br/>from_newick_multi]
+    SubCmd --> Tree[phylo/tree::Tree]
+    Tree --> Parser[phylo/parser.rs<br/>from_newick_multi]
     Tree --> Ops[tree/ops.rs<br/>reroot / prune / collapse]
     Tree --> Query[tree/query.rs<br/>LCA / distance / monophyly]
     Tree --> Stat[tree/stat.rs + balance.rs<br/>cherries / sackin / colless]
-    Tree --> Cmp[libs/phylo/cmp.rs<br/>RF / WRF / KF]
+    Tree --> Cmp[phylo/cmp.rs<br/>RF / WRF / KF]
     Tree --> Support[tree/support.rs<br/>bootstrap support]
     Tree --> IO[tree/io/*<br/>newick / dot / svg / forest]
 ```
@@ -116,7 +116,7 @@ graph LR
     Parser -->|构建 arena| Tree[Tree<br/>Vec&lt;Node&gt; + root]
     Tree -->|reroot_at / prune / collapse| Ops[tree/ops.rs]
     Tree -->|get_lca / get_distance / is_monophyletic| Query[tree/query.rs]
-    Tree -->|robinson_foulds / weighted_robinson_foulds / kuhner_felsenstein| Cmp[libs/phylo/cmp.rs]
+    Tree -->|robinson_foulds / weighted_robinson_foulds / kuhner_felsenstein| Cmp[phylo/cmp.rs]
     Tree -->|compute_all_bitsets / count_clades / annotate_support| Support[tree/support.rs]
     Tree -->|tree_summary / cherries / sackin / colless| Stat[tree/stat.rs + balance.rs]
     Tree -->|to_newick / to_newick_with_format| Newick[tree/io/newick.rs]
@@ -252,9 +252,9 @@ graph LR
     - **状态**: 未实现
 
 ---
-## 4. API 参考（necom::libs::phylo）
+## 4. API 参考（necom::phylo）
 
-以下列出 `necom::libs::phylo` 库提供的公开 API。本节是设计笔记，面向使用者的说明见
+以下列出 `necom::phylo` 库提供的公开 API。本节是设计笔记，面向使用者的说明见
 `docs/library.md`；面向机器的完整签名见 `cargo doc -p necom`。
 
 ### 已实现

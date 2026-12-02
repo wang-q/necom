@@ -1,6 +1,6 @@
 use anyhow::Context;
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use necom::libs::phylo::tree::{support, Tree};
+use necom::phylo::tree::{support, Tree};
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
 

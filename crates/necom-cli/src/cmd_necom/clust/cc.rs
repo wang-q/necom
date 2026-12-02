@@ -28,10 +28,10 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     //    not truncate the output file).
     let reader = necom::reader(infile)
         .with_context(|| format!("Failed to open reader for {}", infile))?;
-    let (names_vec, mut scc) = necom::libs::clust::connected_components(reader)?;
+    let (names_vec, mut scc) = necom::clust::connected_components(reader)?;
 
     // 3. Output
-    let out = necom::libs::clust::format::format_flat_clusters(
+    let out = necom::clust::format::format_flat_clusters(
         &mut scc,
         &names_vec,
         opt_format,

@@ -62,9 +62,9 @@
 本节说明 `necom` 内部三种构树/层次聚类实现的分工与取舍。
 
 - **UPGMA**：动态维护距离矩阵（HashMap），每次迭代寻找最小值，复杂度 $O(N^3)$。直接输出有根树，
-  适合分子钟假设场景。详见 [upgma.rs](../../crates/necom/src/libs/clust/upgma.rs)。
+  适合分子钟假设场景。详见 [upgma.rs](../../crates/necom/src/clust/upgma.rs)。
 - **NJ**：经典实现，输出有根树（在最后一条边中点定根）。适合一般加性距离。详见
-  [nj.rs](../../crates/necom/crates/necom/src/libs/clust/nj.rs) doc comment。
+  [nj.rs](../../crates/necom/src/clust/nj.rs) doc comment。
 - **`clust hier`**：更底层的通用统计聚类引擎。
     - **输入**：`CondensedMatrix` (压缩上三角矩阵，节省 50% 内存)。
     - **输出**：`Vec<Step>` (Linkage Matrix)，记录合并步骤，不直接生成 Tree 对象。
@@ -207,7 +207,7 @@ $N=4000$ 耗时约 0.18s。
    `--other` 多种目标）；`eval compare` 已完成（树拓扑 RF/WRF/KF 距离，自 `nwk compare` 迁移）；
    `eval replicate` 已完成（自 `nwk support` 迁移）。多维 `eval tree`（Cophenetic 拟合度、性状纯度、
    参考树对比等）仍为规划，详见 [eval-planned.md](eval-planned.md)。
-4. **向量支持**：已完成。`libs/feature.rs` 提供 `FeatureVector` 基础设施，被
+4. **向量支持**：已完成。`feature.rs` 提供 `FeatureVector` 基础设施，被
    `necom eval partition --coords`（Davies-Bouldin、Calinski-Harabasz、PBM、Ball-Hall、Xie-Beni、
    Wemmert-Gancarski 等指标）复用。
 5. **统计聚类**：引入 GMM 实现，支持 BIC 模型选择（计划中，详见 `docs/clust.md` 的 Planned 章节）。

@@ -1,6 +1,6 @@
 use anyhow::Context;
 use clap::{builder, Arg, ArgAction, ArgGroup, ArgMatches, Command, Id};
-use necom::libs::phylo::tree::{algo, Tree};
+use necom::phylo::tree::{algo, Tree};
 use std::collections::HashSet;
 use std::io::Write;
 
@@ -100,7 +100,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         let list_file = args
             .get_one::<String>("name_list")
             .ok_or_else(|| anyhow::anyhow!("missing required argument: name_list"))?;
-        names = necom::libs::io::read_names::<Vec<String>>(list_file)?;
+        names = necom::io::read_names::<Vec<String>>(list_file)?;
     }
 
     let is_deladderize = args.get_flag("deladderize");
@@ -125,13 +125,11 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             let missing = *args
                 .get_one::<f32>("missing")
                 .context("missing required argument: missing")?;
-            Some(necom::libs::pairmat::NamedMatrix::from_pair_scores(
+            Some(necom::pairmat::NamedMatrix::from_pair_scores(
                 path, same, missing,
             )?)
         } else {
-            Some(necom::libs::pairmat::NamedMatrix::from_relaxed_phylip(
-                path,
-            )?)
+            Some(necom::pairmat::NamedMatrix::from_relaxed_phylip(path)?)
         }
     } else {
         None

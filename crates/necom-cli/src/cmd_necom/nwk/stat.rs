@@ -1,6 +1,6 @@
 use anyhow::Context;
 use clap::{Arg, ArgMatches, Command};
-use necom::libs::phylo::tree::{stat, Tree};
+use necom::phylo::tree::{stat, Tree};
 use std::io::Write;
 
 /// Build the clap subcommand for stat.

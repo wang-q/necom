@@ -3,8 +3,8 @@ use clap::{ArgMatches, Command};
 use std::io::Write;
 use std::str::FromStr;
 
-use necom::libs::clust::hier::{linkage_inplace, to_tree, Method};
-use necom::libs::pairmat::NamedMatrix;
+use necom::clust::hier::{linkage_inplace, to_tree, Method};
+use necom::pairmat::NamedMatrix;
 
 /// Build the clap subcommand for hier.
 pub fn make_subcommand() -> Command {

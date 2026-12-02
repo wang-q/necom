@@ -1,8 +1,8 @@
 use anyhow::Context;
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use necom::libs::phylo::format_float;
-use necom::libs::phylo::tree::io::{compute_scale_bar, to_forest};
-use necom::libs::phylo::tree::Tree;
+use necom::phylo::format_float;
+use necom::phylo::tree::io::{compute_scale_bar, to_forest};
+use necom::phylo::tree::Tree;
 use std::fmt::Write as _;
 use std::io::Read;
 

@@ -4,10 +4,10 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use anyhow::bail;
 use clap::ArgMatches;
-use necom::libs::phylo::node::{Node, NodeId};
-use necom::libs::phylo::tree::io::escape_nhx_value;
-use necom::libs::phylo::tree::stat::duplicate_names;
-use necom::libs::phylo::tree::Tree;
+use necom::phylo::node::{Node, NodeId};
+use necom::phylo::tree::io::escape_nhx_value;
+use necom::phylo::tree::stat::duplicate_names;
+use necom::phylo::tree::Tree;
 use regex::RegexBuilder;
 use std::fmt::Write as _;
 
@@ -118,7 +118,7 @@ fn collect_name_selection(
 
     if args.try_contains_id(name_list_key).unwrap_or(false) {
         if let Some(file) = args.get_one::<String>(name_list_key) {
-            for name in necom::libs::io::read_names::<Vec<String>>(file)?.iter() {
+            for name in necom::io::read_names::<Vec<String>>(file)?.iter() {
                 if let Some(id) = id_of.get(name) {
                     warn_duplicate_name(&duplicates, name);
                     ids.insert(*id);

@@ -1,7 +1,7 @@
 //! Pipeline working-directory context and path helpers.
 
 use cmd_lib::run_cmd;
-use necom::libs::io::absolute_path;
+use necom::io::absolute_path;
 
 /// Shared pipeline context: necom executable and tempdir.
 ///
@@ -21,7 +21,7 @@ impl PipelineCtx {
     /// Prints the `==> Paths` info block.
     pub fn new(prefix: &str) -> anyhow::Result<Self> {
         let curdir = std::env::current_dir()?;
-        let necom = necom::libs::io::current_exe_string()?;
+        let necom = necom::io::current_exe_string()?;
         let tempdir = tempfile::Builder::new().prefix(prefix).tempdir()?;
         let tempdir_str = tempdir
             .path()

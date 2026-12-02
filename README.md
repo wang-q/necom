@@ -143,8 +143,8 @@ necom pl condense --taxon crates/necom-cli/tests/pipeline/strains.taxon.tsv \
 ## Using it as a library
 
 ```rust
-use necom::libs::clust::hier::{linkage_inplace, to_tree, Method};
-use necom::libs::pairmat::CondensedMatrix;
+use necom::clust::hier::{linkage_inplace, to_tree, Method};
+use necom::pairmat::CondensedMatrix;
 
 fn main() -> anyhow::Result<()> {
     // Condensed upper triangle: d(A,B) = 1, d(A,C) = 4, d(B,C) = 4.
@@ -159,8 +159,8 @@ fn main() -> anyhow::Result<()> {
 }
 ```
 
-All algorithms live under `necom::libs` (`clust`, `cut`, `eval`, `pairmat`, `phylo`, `feature`,
-`linalg`, `io`), and every fallible function returns `anyhow::Result`. See
+All algorithms live directly under the crate root (`clust`, `cut`, `eval`, `pairmat`, `phylo`,
+`feature`, `linalg`, `io`), and every fallible function returns `anyhow::Result`. See
 [`docs/library.md`](docs/library.md) for the module map, more examples, and the `NodeId`
 invalidation rules that apply after `Tree::compact()`.
 

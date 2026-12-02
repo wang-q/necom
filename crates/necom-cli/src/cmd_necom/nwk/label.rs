@@ -1,6 +1,6 @@
 use anyhow::Context;
 use clap::{builder::PossibleValue, Arg, ArgAction, ArgMatches, Command};
-use necom::libs::phylo::tree::Tree;
+use necom::phylo::tree::Tree;
 use std::collections::BTreeSet;
 use std::io::Write;
 

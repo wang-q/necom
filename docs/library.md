@@ -26,22 +26,22 @@ necom = { git = "https://github.com/wang-q/necom" }
 # necom = { path = "../necom/crates/necom" }
 ```
 
-Everything lives below `necom::libs`; the crate root re-exports only the I/O helpers
+Everything lives directly under `necom::`; the crate root additionally re-exports the I/O helpers
 (`necom::read_lines`, `necom::reader`, `necom::writer`).
 
 ## Module map
 
-| Path | Contents |
+| Module | Contents |
 | --- | --- |
-| `libs::clust` | `hier`, `dbscan`, `scan_dbscan`, `k_medoids`, `mcl`, `nj`, `upgma`, `connected_components` |
-| `libs::cut` | Tree-to-partition strategies (`k`, `height`, `root_dist`, clade metrics, `single_linkage`) |
-| `libs::eval` | External metrics (`evaluate`, `Metrics`), distance metrics, coordinate metrics |
-| `libs::pairmat` | `CondensedMatrix`, `NamedMatrix`, `MatrixView`, `ScoringMatrix` |
-| `libs::phylo` | `Tree`, `Node`, Newick I/O, comparisons, rendering |
-| `libs::feature` | `FeatureVector` for `mat from-vector` and coordinate metrics |
-| `libs::linalg` | Distance and similarity primitives |
-| `libs::io` | `read_lines`, `reader`, `writer` |
-| `libs::par` | Parallel helper utilities (built on `rayon`) |
+| `clust` | `hier`, `dbscan`, `scan_dbscan`, `k_medoids`, `mcl`, `nj`, `upgma`, `connected_components` |
+| `cut` | Tree-to-partition strategies (`k`, `height`, `root_dist`, clade metrics, `single_linkage`) |
+| `eval` | External metrics (`evaluate`, `Metrics`), distance metrics, coordinate metrics |
+| `pairmat` | `CondensedMatrix`, `NamedMatrix`, `MatrixView`, `ScoringMatrix` |
+| `phylo` | `Tree`, `Node`, Newick I/O, comparisons, rendering |
+| `feature` | `FeatureVector` for `mat from-vector` and coordinate metrics |
+| `linalg` | Distance and similarity primitives |
+| `io` | `read_lines`, `reader`, `writer` |
+| `par` | Parallel helper utilities (built on `rayon`) |
 
 All fallible functions return `anyhow::Result`, so a `main` returning `anyhow::Result<()>` can use
 `?` directly.
@@ -49,7 +49,7 @@ All fallible functions return `anyhow::Result`, so a `main` returning `anyhow::R
 ## Parse a tree and query it
 
 ```rust
-use necom::libs::phylo::tree::Tree;
+use necom::phylo::tree::Tree;
 
 fn main() -> anyhow::Result<()> {
     let tree = Tree::from_newick("((A:1,B:2)AB:3,C:4)Root;")?;
@@ -78,7 +78,7 @@ fn main() -> anyhow::Result<()> {
 `Tree::from_file()` instead returns `Vec<Tree>`, because a Newick file may hold several trees:
 
 ```rust
-use necom::libs::phylo::tree::Tree;
+use necom::phylo::tree::Tree;
 
 let trees = Tree::from_file("trees.nwk")?;
 for tree in &trees {
@@ -92,8 +92,8 @@ for tree in &trees {
 `linkage_inplace()` consumes a `CondensedMatrix`, avoiding an extra allocation.
 
 ```rust
-use necom::libs::clust::hier::{linkage_inplace, to_tree, Method};
-use necom::libs::pairmat::CondensedMatrix;
+use necom::clust::hier::{linkage_inplace, to_tree, Method};
+use necom::pairmat::CondensedMatrix;
 
 fn main() -> anyhow::Result<()> {
     // Condensed upper triangle: d(A,B) = 1, d(A,C) = 4, d(B,C) = 4.
@@ -114,8 +114,8 @@ To start from a file instead of a vector, read a PHYLIP matrix with
 `NamedMatrix::from_relaxed_phylip()` and split it with `into_parts()`:
 
 ```rust
-use necom::libs::clust::hier::{linkage_inplace, to_tree, Method};
-use necom::libs::pairmat::NamedMatrix;
+use necom::clust::hier::{linkage_inplace, to_tree, Method};
+use necom::pairmat::NamedMatrix;
 
 fn main() -> anyhow::Result<()> {
     let matrix = NamedMatrix::from_relaxed_phylip("dist.phy")?;
@@ -135,8 +135,8 @@ fn main() -> anyhow::Result<()> {
 Cluster IDs are 1-based; unassigned leaves keep ID `0`.
 
 ```rust
-use necom::libs::cut::{self, Method};
-use necom::libs::phylo::tree::Tree;
+use necom::cut::{self, Method};
+use necom::phylo::tree::Tree;
 
 fn main() -> anyhow::Result<()> {
     let tree = Tree::from_newick("((A:1,B:1):1,C:4);")?;
@@ -168,7 +168,7 @@ Threshold-based variants take an `f64` instead of a count: `Method::Height(h)`,
 twelve external metrics at once.
 
 ```rust
-use necom::libs::eval::{evaluate, LabelMap};
+use necom::eval::{evaluate, LabelMap};
 
 fn main() {
     let mut truth = LabelMap::new();
@@ -204,7 +204,7 @@ docs for the exact input types.
   stored as `None`; `Node::finite_length()` reports them as `0.0`.
 * **Rendering has two layers.** Convenience methods live on `Tree` (`to_newick`,
   `to_newick_with_format`, `to_newick_subtree`, `to_dot`, `to_svg`); the same functions are exposed
-  as free functions under `libs::phylo::tree::io`, plus `io::to_forest` for LaTeX.
+  as free functions under `phylo::tree::io`, plus `io::to_forest` for LaTeX.
 * **No feature flags.** `rayon` parallelism is compiled in unconditionally and used where the
   algorithms document it.
 * **Output formatting is not your concern.** The `format` submodules in `clust`, `cut`, and `eval`

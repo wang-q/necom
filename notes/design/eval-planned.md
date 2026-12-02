@@ -6,7 +6,7 @@
 > 以及未来候选方向 `eval quartet`（§3.4）。`eval replicate`（§3.5）已实现，迁移自 `nwk support`。
 
 > **代码现状订正（2026-07）**：本文档已根据 `src/` 实际代码核对。关键订正：
-> `compute_avg_clade_distances` 实际位于 `libs/phylo/tree/balance.rs`（`stat.rs` 仅 re-export）；
+> `compute_avg_clade_distances` 实际位于 `phylo/tree/balance.rs`（`stat.rs` 仅 re-export）；
 > 代码库**不存在**簇内最大两两距离（`max_clade`）的 O(N) 算法，`stat.rs::diameter` 为全树双 BFS；
 > `get_distance`/`node_distance` 位于 `query.rs`，`distance.rs` 是 CLI 输出辅助。详见 §5。
 
@@ -26,7 +26,7 @@
 
 - **统一入口**：所有"评估已有结果质量、支持度或一致性"的功能都通过 `necom eval` 访问。
 - **清晰边界**：`eval` 只负责评估，不生成聚类、不推断树、不转换格式。
-- **底层复用**：共享 `libs/eval/`、`libs/phylo/cmp.rs`、`libs/phylo/tree/{query,balance}.rs`
+- **底层复用**：共享 `eval/`、`phylo/cmp.rs`、`phylo/tree/{query,balance}.rs`
   等基础设施，避免指标重复实现。
 - **可扩展性**：新增评估类型时，以子命令形式加入，不破坏现有接口。
 - **不预留命名空间**：未列入 Phase 1 的子命令（如 quartet）仅在 §3.4 记录为"未来候选方向"，
@@ -103,7 +103,7 @@ necom eval <subcommand>
 - **基因树 vs 物种树**：承认并量化由 ILS、HGT 或基因重复/丢失引起的不一致性。
 - **性状映射**：支持将叶子节点映射到分类层级或地理区域，计算分组的"纯度"和"熵"。
 - **距离定义**：优先采用分支长度（Patristic distance）；当长度缺失时，以边数作为距离替代（见
-  [query.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/query.rs)`node_distance` 的现有约定）。
+  [query.rs](../../crates/necom/src/phylo/tree/query.rs)`node_distance` 的现有约定）。
 
 ### 4.2 输入与输出
 
@@ -147,8 +147,8 @@ necom eval <subcommand>
 
 *无需外部信息，仅基于输入树的边长和拓扑。*
 
-设树上任意两个叶子的距离为 `d(x, y)`，由 [query.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/query.rs)
-`get_distance` 或 [query.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/query.rs)`node_distance` 计算。
+设树上任意两个叶子的距离为 `d(x, y)`，由 [query.rs](../../crates/necom/src/phylo/tree/query.rs)
+`get_distance` 或 [query.rs](../../crates/necom/src/phylo/tree/query.rs)`node_distance` 计算。
 
 **关键复杂度约束 — clade vs 任意 partition**：
 
@@ -159,19 +159,19 @@ necom eval <subcommand>
 - **任意 partition**（如 dbscan/mcl 输出、外部 ground truth）：簇成员可能跨多个子树。此时
   avg/diameter/Silhouette 的 `b(x)` 本质是 O(N²)（每对叶子可能跨子树，需逐对计算 LCA 距离）。
 
-**实施策略**：对每个簇先用 `Tree::is_clade`（[query.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/query.rs)）检测；
+**实施策略**：对每个簇先用 `Tree::is_clade`（[query.rs](../../crates/necom/src/phylo/tree/query.rs)）检测；
 clade 走 O(N) 路径，非 clade 走 O(N²) 路径。对大树提供 `--samples <N>` 对 Silhouette 采样。
 
 **簇内紧密性（Cohesion）**
 
 - **簇内平均两两距离**: `mean(d_intra) = 平均{ d(x, y) | x, y ∈ C, x≠y }`
-    - Clade 路径：复用 [balance.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/balance.rs)
+    - Clade 路径：复用 [balance.rs](../../crates/necom/src/phylo/tree/balance.rs)
       `compute_avg_clade_distances` 的 O(N) 聚合。
     - 任意路径：O(|C|²) 次两两 `node_distance` 调用。
 - **簇直径**: `diameter(C) = max{ d(x, y) | x, y ∈ C }`
     - **注意**：代码库当前**不存在**簇内直径的 O(N) 算法。
-      `stat.rs::diameter`（[stat.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/stat.rs)）是全树双 BFS（Dijkstra 风格
-      BinaryHeap），不是簇内直径。Phase 1 需新增 `max_pairwise_distance` 函数到 `libs/phylo/tree/`。
+      `stat.rs::diameter`（[stat.rs](../../crates/necom/src/phylo/tree/stat.rs)）是全树双 BFS（Dijkstra 风格
+      BinaryHeap），不是簇内直径。Phase 1 需新增 `max_pairwise_distance` 函数到 `phylo/tree/`。
       对 clade 可用自底向上聚合（维护子树内最长两条根-叶路径），对任意 partition 退化为 O(|C|²)。
 
 **簇间分离度（Separation）**
@@ -185,9 +185,9 @@ clade 走 O(N) 路径，非 clade 走 O(N²) 路径。对大树提供 `--samples
 - `b(x)`：对所有其他簇，取"与该簇所有成员的平均距离"的最小值
 - `s(x) = (b(x) - a(x)) / max(a(x), b(x))`
 - **聚合**: 计算全局平均值和每簇的均值/中位数。
-- **复用现有实现**：`libs/eval/distance.rs` 已提供
+- **复用现有实现**：`eval/distance.rs` 已提供
   `silhouette_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix)`。
-  `TreeDistance`（[distance.rs](../../crates/necom/crates/necom/src/libs/eval/distance.rs)）已实现 `DistanceMatrix` trait，包装
+  `TreeDistance`（[distance.rs](../../crates/necom/src/eval/distance.rs)）已实现 `DistanceMatrix` trait，包装
   `Tree::node_distance`。复用路径：`TreeDistance::new(tree)` → `silhouette_score(&partition, &td)`，
   无需重写。
 - **单例处理**：现有 `silhouette_score` 已遵循 scikit-learn 约定（大小为 1 的簇 `s(x)=0`）。
@@ -215,7 +215,7 @@ clade 走 O(N) 路径，非 clade 走 O(N²) 路径。对大树提供 `--samples
     - 分类示例：9 个 E. coli，1 个 S. enterica -> Purity = 0.9。
     - 地理示例：9 个 Asia，1 个 Europe -> Purity = 0.9。
 - **Entropy**: 标签分布的香农熵。`H(C) = - sum(p_i * log(p_i))`。衡量簇内标签的混乱程度。If reusing
-  the existing `libs/eval/pairwise.rs::entropy` helper, the implementation uses natural logarithms;
+  the existing `eval/pairwise.rs::entropy` helper, the implementation uses natural logarithms;
   any standalone entropy implementation must document and consistently use its chosen base.
 - **LCA Rank Consistency** (仅限分类): 如果提供层级信息，评估 LCA 是否对应特定层级。
 
@@ -225,13 +225,13 @@ clade 走 O(N) 路径，非 clade 走 O(N²) 路径。对大树提供 `--samples
 
 **叶子集匹配前置处理**：
 
-[cmp.rs](../../crates/necom/crates/necom/src/libs/phylo/cmp.rs) `check_leaves_and_build_map` 要求两棵树叶子集**完全相等**，
+[cmp.rs](../../crates/necom/src/phylo/cmp.rs) `check_leaves_and_build_map` 要求两棵树叶子集**完全相等**，
 否则直接 `bail!`。基因树 vs 物种树的真实场景中，基因树常只采样部分 taxa。因此在计算 RF 前必须：
 
 1. 计算两棵树叶集的交集 L = L_gene ∩ L_species。
 2. 若 |L| < min(|L_gene|, |L_species|)，发出警告并 prune 两棵树到 L。现有工具需组合：
-   `algo::compute_keep_set`（[algo.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/algo.rs)，计算保留集 = 交集叶子
-   ∪ 祖先）+ `algo::prune_nodes`（[algo.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/algo.rs)，彻底 prune +
+   `algo::compute_keep_set`（[algo.rs](../../crates/necom/src/phylo/tree/algo.rs)，计算保留集 = 交集叶子
+   ∪ 祖先）+ `algo::prune_nodes`（[algo.rs](../../crates/necom/src/phylo/tree/algo.rs)，彻底 prune +
    `compact()`）。**注意**：`algo::prune_nodes` 调用后 NodeId 失效（因 `compact()` 物理回收），
    后续操作需基于 prune 后的新树重建映射。Phase 3 需新增 `intersect_leaves(t1, t2) -> (Tree, Tree)`
    封装此流程。
@@ -242,10 +242,10 @@ clade 走 O(N) 路径，非 clade 走 O(N²) 路径。对大树提供 `--samples
 **指标**：
 
 - **Local RF Distance**: 簇内子树与参考树对应子集的 Robinson-Foulds 距离。复用
-  [cmp.rs](../../crates/necom/crates/necom/src/libs/phylo/cmp.rs)`robinson_foulds`。
+  [cmp.rs](../../crates/necom/src/phylo/cmp.rs)`robinson_foulds`。
 - **Monophyly Check**: 基因树上的簇成员，在物种树上是否也聚集成单系群？
-    - 复用 `Tree::is_clade`（[query.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/query.rs)，要求 ≥2
-      节点）或 `Tree::is_monophyletic`（[query.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/query.rs)，
+    - 复用 `Tree::is_clade`（[query.rs](../../crates/necom/src/phylo/tree/query.rs)，要求 ≥2
+      节点）或 `Tree::is_monophyletic`（[query.rs](../../crates/necom/src/phylo/tree/query.rs)，
       单节点也视为单系）。`is_clade` 是 `is_monophyletic` 的严格包装。
       CLI 层（[nwk/label.rs](../../crates/necom-cli/src/cmd_necom/nwk/label.rs)、
       [nwk/subtree.rs](../../crates/necom-cli/src/cmd_necom/nwk/subtree.rs)）当前统一使用 `Tree::is_clade`，
@@ -263,7 +263,7 @@ clade 走 O(N) 路径，非 clade 走 O(N²) 路径。对大树提供 `--samples
     - **Weighted RF**: 考虑枝长的 RF 距离。
     - **Branch Score Distance (Kuhner-Felsenstein)**: 基于枝长的距离。
 
-这些指标在出现具体需求前不设计 CLI；底层 RF/WRF/KF 实现已存在于 [cmp.rs](../../crates/necom/crates/necom/src/libs/phylo/cmp.rs)，
+这些指标在出现具体需求前不设计 CLI；底层 RF/WRF/KF 实现已存在于 [cmp.rs](../../crates/necom/src/phylo/cmp.rs)，
 需要时直接复用。
 
 ### 4.4 典型用法
@@ -296,9 +296,9 @@ necom eval tree tree.nwk --dist matrix.phy --metrics cophenet > fit.tsv
 - [ ] **核心指标**: Size, Diameter, AvgDist, MinInterDist。
     - Clade 路径：复用 `compute_avg_clade_distances`（AvgDist）。
     - 任意路径：基于 `node_distance` 的 O(|C|²) 计算。
-    - **新增**：`max_pairwise_distance`（簇直径）到 `libs/phylo/tree/`，clade 路径用自底向上聚合，
+    - **新增**：`max_pairwise_distance`（簇直径）到 `phylo/tree/`，clade 路径用自底向上聚合，
       任意路径 O(|C|²)。
-- [ ] **Silhouette**: 复用 `libs/eval/distance.rs::silhouette_score`，通过 `TreeDistance::new(tree)`
+- [ ] **Silhouette**: 复用 `eval/distance.rs::silhouette_score`，通过 `TreeDistance::new(tree)`
   适配树距离。单例 `s(x)=0` 已在现有实现中遵循。**新增工作**：为大树支持 `--samples` 采样参数（现有
   `silhouette_score` 无采样，需扩展或外层包装）。
 - [ ] **Cophenetic**: 实现 O(N²) Pearson 相关系数。
@@ -313,8 +313,8 @@ necom eval tree tree.nwk --dist matrix.phy --metrics cophenet > fit.tsv
 - [ ] 实现 `--ref` 叶子集交集 prune 前置处理。新增 `intersect_leaves(t1, t2) -> (Tree, Tree)`
   工具函数（封装 `algo::compute_keep_set` + `algo::prune_nodes`），返回 prune 后的新树。注意
   `algo::prune_nodes` 后 NodeId 失效，需重建映射。
-- [ ] 接入 RF 距离（复用 [cmp.rs](../../crates/necom/crates/necom/src/libs/phylo/cmp.rs)）与单系性检查（复用
-  [query.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/query.rs)`is_clade`）到 eval 输出。
+- [ ] 接入 RF 距离（复用 [cmp.rs](../../crates/necom/src/phylo/cmp.rs)）与单系性检查（复用
+  [query.rs](../../crates/necom/src/phylo/tree/query.rs)`is_clade`）到 eval 输出。
 
 #### Phase 4：未来方向（不预设时间表）
 
@@ -322,77 +322,77 @@ necom eval tree tree.nwk --dist matrix.phy --metrics cophenet > fit.tsv
 
 ## 5. 共享基础设施
 
-为避免重复实现，通用评估逻辑沉淀到 `libs/`。以下路径均已核对代码现状：
+为避免重复实现，通用评估逻辑沉淀到 ``。以下路径均已核对代码现状：
 
-- **`libs/eval/`**：分区级指标，三类共 23 个：
-    - **外部指标**（[pairwise.rs](../../crates/necom/crates/necom/src/libs/eval/pairwise.rs)，12 个）：ARI、AMI、Homogeneity、
+- **`eval/`**：分区级指标，三类共 23 个：
+    - **外部指标**（[pairwise.rs](../../crates/necom/src/eval/pairwise.rs)，12 个）：ARI、AMI、Homogeneity、
       Completeness、V-Measure、FMI、NMI、MI、RI、Jaccard、Precision、Recall。
-    - **距离矩阵指标**（[distance.rs](../../crates/necom/crates/necom/src/libs/eval/distance.rs)，6 个已实现）：
-      `silhouette_score`（[distance.rs](../../crates/necom/crates/necom/src/libs/eval/distance.rs)）、`dunn_score`、
+    - **距离矩阵指标**（[distance.rs](../../crates/necom/src/eval/distance.rs)，6 个已实现）：
+      `silhouette_score`（[distance.rs](../../crates/necom/src/eval/distance.rs)）、`dunn_score`、
       `c_index_score`、`gamma_score`、`tau_score`、距离矩阵版 `davies_bouldin_score`。
-    - **坐标指标**（[coordinates.rs](../../crates/necom/crates/necom/src/libs/eval/coordinates.rs)，6 个）：
+    - **坐标指标**（[coordinates.rs](../../crates/necom/src/eval/coordinates.rs)，6 个）：
       `davies_bouldin_score`、`calinski_harabasz_score`、`pbm_score`、`ball_hall_score`、
       `xie_beni_score`、`wemmert_gancarski_score`。
-    - **关键**：`TreeDistance`（[distance.rs](../../crates/necom/crates/necom/src/libs/eval/distance.rs)）已实现
+    - **关键**：`TreeDistance`（[distance.rs](../../crates/necom/src/eval/distance.rs)）已实现
       `DistanceMatrix` trait，包装 `Tree::node_distance`。**所有 6 个距离矩阵指标可直接用于树评估**，
       无需重写。
     - 已良好分层（`EvalTarget`/`DistanceMatrix`/`TreeDistance`/`run_single`/`run_batch`，
-      见 [mod.rs](../../crates/necom/crates/necom/src/libs/eval/mod.rs)）。`eval partition` 使用；`eval tree` 复用
+      见 [mod.rs](../../crates/necom/src/eval/mod.rs)）。`eval partition` 使用；`eval tree` 复用
       `silhouette_score` + `TreeDistance`。
     - **缺失（需新增）**：Purity、Entropy（Phase 2）、Cophenetic 相关系数（Phase 1）。
-- **`libs/phylo/cmp.rs`**：树拓扑比较（RF、WRF、KF）。`eval tree` 复用；`eval compare`
+- **`phylo/cmp.rs`**：树拓扑比较（RF、WRF、KF）。`eval tree` 复用；`eval compare`
   已迁移为顶级命令。
-- **`libs/phylo/tree/balance.rs`**：
-  `compute_avg_clade_distances`（[balance.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/balance.rs)）
+- **`phylo/tree/balance.rs`**：
+  `compute_avg_clade_distances`（[balance.rs](../../crates/necom/src/phylo/tree/balance.rs)）
   的 O(N) 自底向上聚合，`stat.rs` 仅 re-export。当前唯一消费者是
-  [cut/clade.rs](../../crates/necom/crates/necom/src/libs/cut/clade.rs)（即 `necom cut` 的底层）。
-- **`libs/phylo/tree/query.rs`**：叶子间距离（`get_distance`/`node_distance`，
-  [query.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/query.rs)）、LCA、`is_monophyletic`/
-  `is_clade`（[query.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/query.rs)）。
-- **`libs/phylo/tree/stat.rs`**：树统计（`diameter` 全树双 BFS、`compute_node_heights`、
+  [cut/clade.rs](../../crates/necom/src/cut/clade.rs)（即 `necom cut` 的底层）。
+- **`phylo/tree/query.rs`**：叶子间距离（`get_distance`/`node_distance`，
+  [query.rs](../../crates/necom/src/phylo/tree/query.rs)）、LCA、`is_monophyletic`/
+  `is_clade`（[query.rs](../../crates/necom/src/phylo/tree/query.rs)）。
+- **`phylo/tree/stat.rs`**：树统计（`diameter` 全树双 BFS、`compute_node_heights`、
   `TreeSummary` 等）。**注意**：`stat.rs::diameter` 不是簇内直径。
-- **`libs/phylo/tree/distance.rs`**：CLI 输出辅助（`dist_root`/`dist_pairwise`/`dist_phylip` 等），
+- **`phylo/tree/distance.rs`**：CLI 输出辅助（`dist_root`/`dist_pairwise`/`dist_phylip` 等），
   **不是**叶子间距离 API。早期草案将其与 `Tree::get_distance` 混淆，已订正。
-- **`libs/feature.rs`**：`FeatureVector` 基础设施，供基于坐标的指标复用。
+- **`feature.rs`**：`FeatureVector` 基础设施，供基于坐标的指标复用。
 
 ### 5.1 实现备注（`eval tree`）
 
 - **距离计算**：
-    - 基础：复用 `Tree::node_distance`（[query.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/query.rs)，
+    - 基础：复用 `Tree::node_distance`（[query.rs](../../crates/necom/src/phylo/tree/query.rs)，
       自动在枝长和与边数间切换）。
-    - **clade 路径优化**：对 AvgDist，复用 [balance.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/balance.rs)
+    - **clade 路径优化**：对 AvgDist，复用 [balance.rs](../../crates/necom/src/phylo/tree/balance.rs)
       `compute_avg_clade_distances` 的 O(N) 聚合（返回 `HashMap<NodeId, f64>`，键为子树根）。
-      该算法已在 [cut/clade.rs](../../crates/necom/crates/necom/src/libs/cut/clade.rs) 中使用。
+      该算法已在 [cut/clade.rs](../../crates/necom/src/cut/clade.rs) 中使用。
     - **任意 partition 路径**：无 O(N) 折中，必须 O(|C|²) 调用 `node_distance`。
 - **簇直径（max_clade）**：
     - **当前代码库不存在此算法**。`stat.rs::diameter` 是全树双 BFS，不适用。
     - Phase 1 需新增：对 clade 用自底向上聚合（每个节点维护子树内最长/次长根-叶路径，直径 =
       max(子直径, 最长+次长)）；对任意 partition 退化为 O(|C|²)。
 - **拓扑比较**：
-    - RF 距离：核心逻辑在 [cmp.rs](../../crates/necom/crates/necom/src/libs/phylo/cmp.rs)（`TreeComparison` trait
+    - RF 距离：核心逻辑在 [cmp.rs](../../crates/necom/src/phylo/cmp.rs)（`TreeComparison` trait
       提供 `robinson_foulds`/`weighted_robinson_foulds`/`kuhner_felsenstein`），优化入口
-      `compute_tree_metrics` 在 [cmp.rs](../../crates/necom/crates/necom/src/libs/phylo/cmp.rs)。
+      `compute_tree_metrics` 在 [cmp.rs](../../crates/necom/src/phylo/cmp.rs)。
     - CLI 入口为 [eval/compare.rs](../../crates/necom-cli/src/cmd_necom/eval/compare.rs)，由 `nwk/compare.rs`
       迁移而来。
 - **单系性检查**：
-    - 复用 `Tree::is_clade`（[query.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/query.rs)，要求 ≥2
-      节点）或 `Tree::is_monophyletic`（[query.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/query.rs)，
+    - 复用 `Tree::is_clade`（[query.rs](../../crates/necom/src/phylo/tree/query.rs)，要求 ≥2
+      节点）或 `Tree::is_monophyletic`（[query.rs](../../crates/necom/src/phylo/tree/query.rs)，
       单节点也视为单系）。CLI 层（[nwk/label.rs](../../crates/necom-cli/src/cmd_necom/nwk/label.rs) 和
       [nwk/subtree.rs](../../crates/necom-cli/src/cmd_necom/nwk/subtree.rs)）当前统一使用 `Tree::is_clade`。
-- **Silhouette 复用**：直接复用 `libs/eval/distance.rs::silhouette_score` +
-  `TreeDistance`（[distance.rs](../../crates/necom/crates/necom/src/libs/eval/distance.rs)），无需重写。
+- **Silhouette 复用**：直接复用 `eval/distance.rs::silhouette_score` +
+  `TreeDistance`（[distance.rs](../../crates/necom/src/eval/distance.rs)），无需重写。
   `TreeDistance::new(tree)` 包装 `Tree::node_distance` 并实现 `DistanceMatrix` trait。现有实现已遵循
   sklearn 单例 `s(x)=0` 约定。`--samples` 采样为 Phase 1 新增工作。
-- **`tree_medoid`**：[query.rs](../../crates/necom/crates/necom/src/libs/phylo/tree/query.rs) 提供
+- **`tree_medoid`**：[query.rs](../../crates/necom/src/phylo/tree/query.rs) 提供
   `tree_medoid(tree, ids) -> Option<usize>`，O(N²) 调用 `get_distance`。已被 `necom cut --rep medoid`
-  复用（通过 [cut/partition.rs](../../crates/necom/crates/necom/src/libs/cut/partition.rs)`find_representative`）。
+  复用（通过 [cut/partition.rs](../../crates/necom/src/cut/partition.rs)`find_representative`）。
   `eval tree` 可进一步复用于 representative 选择或 Medoid-based 聚类评估。
 - **性能策略**：
     - clade 检测后分流，clade 走 O(N)，任意 partition 走 O(N²)。
     - 对于 Silhouette 和 Cophenetic，**明确承认 O(N²) 是本质开销**，不试图用遍历聚合规避；
       对大树通过 `--samples` 采样。
     - **避免**构建全距离矩阵的场景仅限 clade 分组。
-- **数值格式**：统一到六位小数，移除尾随零（复用 [cmp.rs](../../crates/necom/crates/necom/src/libs/phylo/cmp.rs)
+- **数值格式**：统一到六位小数，移除尾随零（复用 [cmp.rs](../../crates/necom/src/phylo/cmp.rs)
   `format_float`，与 `eval compare` 保持一致）。
 
 ## 6. 输入输出约定
@@ -409,7 +409,7 @@ necom eval tree tree.nwk --dist matrix.phy --metrics cophenet > fit.tsv
 ### 6.2 通用输出格式
 
 - 统一为**TSV**，首行为列名。
-- 数值精度：默认六位小数，移除尾随零（复用 [cmp.rs](../../crates/necom/crates/necom/src/libs/phylo/cmp.rs) `format_float`）。
+- 数值精度：默认六位小数，移除尾随零（复用 [cmp.rs](../../crates/necom/src/phylo/cmp.rs) `format_float`）。
 - 当输出包含多类指标时，可用 `--metrics` 控制输出列，避免冗余。
 
 ## 7. 迁移计划
@@ -442,7 +442,7 @@ necom eval tree tree.nwk --dist matrix.phy --metrics cophenet > fit.tsv
 ## 8. 与现有文档的关系
 
 - 树评估相关内容（原 `nwk-eval.md`，已删除）已合并到本文档 §4。
-- **[clust-impl.md](clust-impl.md)**：其中提到的 `libs/feature.rs`、Phase 7 真实分布验证等内容，
+- **[clust-impl.md](clust-impl.md)**：其中提到的 `feature.rs`、Phase 7 真实分布验证等内容，
   将继续为 `eval partition` 提供底层支持。
 - **[eval-partition.md](../../docs/eval-partition.md)**：`partition` 子命令的详细指标参考（原
   `docs/clust-eval.md`）。
@@ -466,7 +466,7 @@ necom eval tree tree.nwk --dist matrix.phy --metrics cophenet > fit.tsv
 - 提高评估功能的可发现性；
 - 与 `necom cut` 的独立地位保持一致；
 - 为未来 quartet 等扩展预留清晰的位置（但不预占命名空间）；
-- 通过 `libs/` 层共享实现，避免指标重复开发。
+- 通过 `` 层共享实现，避免指标重复开发。
 
 主要成本是迁移已存在的 `clust eval` 与 `nwk compare`，**两者均已完成**。本文档剩余内容聚焦
 `eval tree` 及后续候选方向（quartet），按需推进。`eval replicate` 已实现（见 §3.5）。

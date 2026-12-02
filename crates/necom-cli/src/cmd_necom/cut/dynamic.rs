@@ -1,6 +1,6 @@
 use anyhow::Result;
 use clap::{ArgMatches, Command};
-use necom::libs::cut;
+use necom::cut;
 
 use crate::cmd_necom::args;
 use crate::cmd_necom::cut::{load_tree, write_clusters, DispatchBuilder, OutputOptions};

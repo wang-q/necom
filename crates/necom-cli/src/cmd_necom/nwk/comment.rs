@@ -1,7 +1,7 @@
 use anyhow::Context;
 use clap::{Arg, ArgMatches, Command};
-use necom::libs::phylo::node::NodeId;
-use necom::libs::phylo::tree::Tree;
+use necom::phylo::node::NodeId;
+use necom::phylo::tree::Tree;
 use std::io::Write;
 
 /// Build the clap subcommand for comment.
@@ -135,7 +135,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             let pattern = args
                 .get_one::<String>("remove")
                 .ok_or_else(|| anyhow::anyhow!("missing required argument: remove"))?;
-            necom::libs::phylo::tree::ops::remove_properties_matching(tree, pattern)?;
+            necom::phylo::tree::ops::remove_properties_matching(tree, pattern)?;
         }
 
         let out_string = tree.to_newick();

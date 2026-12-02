@@ -4,12 +4,16 @@
 
 ### Changed
 
-*   Replaced the nightly-only `portable_simd` implementation in `libs::linalg`
+*   Flat module layout: the `src/libs/` directory is gone and every module is a
+    direct child of the crate root, so `necom::libs::clust::hier` is now
+    `necom::clust::hier`. The library had never been published, and the extra
+    layer only made paths longer.
+*   Replaced the nightly-only `portable_simd` implementation in `linalg`
     with the `wide` crate, so `necom` builds on stable Rust 1.89+.
 *   Split the project into a Cargo workspace:
     `crates/necom` (publish=true, core algorithms only) and
     `crates/necom-cli` (publish=true, command-line toolkit).
-    `libs/pl/` moved to necom-cli (depends on `cmd_lib` and `tempfile`).
+    The `pl` pipeline moved to necom-cli (depends on `cmd_lib` and `tempfile`).
 
 ## 0.4.3 - 2026-07-29
 

@@ -1,6 +1,6 @@
 use anyhow::{anyhow, Context};
 use clap::{ArgMatches, Command};
-use necom::libs::phylo::tree::{distance, Tree};
+use necom::phylo::tree::{distance, Tree};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 

@@ -82,21 +82,18 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // 2. Load Matrix (before opening writer so input failures do not
     //    truncate the output file).
-    let matrix = necom::libs::pairmat::NamedMatrix::from_pair_scores(
-        infile,
-        opt_same,
-        opt_missing,
-    )?;
+    let matrix =
+        necom::pairmat::NamedMatrix::from_pair_scores(infile, opt_same, opt_missing)?;
     let names: Vec<String> = matrix.get_names().iter().map(|s| s.to_string()).collect();
     let opt_min_points = resolve_min_points(args, names.len())?;
 
     // 3. Clustering
-    let mut dbscan = necom::libs::clust::dbscan::Dbscan::new(opt_eps, opt_min_points)?;
+    let mut dbscan = necom::clust::dbscan::Dbscan::new(opt_eps, opt_min_points)?;
     dbscan.perform_clustering(&matrix);
     let mut clusters = dbscan.results_cluster();
 
     // 4. Output
-    let out = necom::libs::clust::format::format_flat_clusters_with_rep(
+    let out = necom::clust::format::format_flat_clusters_with_rep(
         &mut clusters,
         &names,
         &matrix,

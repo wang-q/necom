@@ -1,6 +1,6 @@
 use anyhow::Context;
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use necom::libs::phylo::tree::Tree;
+use necom::phylo::tree::Tree;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 
@@ -66,7 +66,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     } else {
         // ids with names
         let id_of: BTreeMap<_, _> = tree.get_name_id();
-        let duplicates = necom::libs::phylo::tree::stat::duplicate_names(&tree);
+        let duplicates = necom::phylo::tree::stat::duplicate_names(&tree);
 
         // All IDs matched
         let mut ids = BTreeSet::new();
@@ -83,7 +83,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         }
 
         if !ids.is_empty() {
-            necom::libs::phylo::tree::ops::reroot_at_lca(
+            necom::phylo::tree::ops::reroot_at_lca(
                 &mut tree,
                 &ids,
                 lax,
@@ -92,7 +92,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         } else if user_specified {
             anyhow::bail!("none of the specified --node names were found in the tree");
         } else {
-            necom::libs::phylo::tree::ops::reroot_at_longest_branch(
+            necom::phylo::tree::ops::reroot_at_longest_branch(
                 &mut tree,
                 process_support,
             )?;

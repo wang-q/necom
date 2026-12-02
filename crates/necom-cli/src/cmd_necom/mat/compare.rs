@@ -74,8 +74,8 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // Load matrices first so input-loading failures do not truncate an
     // existing outfile when `-o` points to a real file.
-    let matrix1 = necom::libs::pairmat::NamedMatrix::from_relaxed_phylip(matrix1_file)?;
-    let matrix2 = necom::libs::pairmat::NamedMatrix::from_relaxed_phylip(matrix2_file)?;
+    let matrix1 = necom::pairmat::NamedMatrix::from_relaxed_phylip(matrix1_file)?;
+    let matrix2 = necom::pairmat::NamedMatrix::from_relaxed_phylip(matrix2_file)?;
 
     // Report sequence counts
     log::info!(
@@ -86,7 +86,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // Extract paired values from common lower triangle
     let (common_names, values1, values2) =
-        necom::libs::pairmat::extract_common_lower_triangle(&matrix1, &matrix2)?;
+        necom::pairmat::extract_common_lower_triangle(&matrix1, &matrix2)?;
 
     log::info!("Common sequences: {}", common_names.len());
 
@@ -100,14 +100,12 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     // Calculate and output metrics
     for method in &requested_methods {
         let score = match *method {
-            "pearson" => necom::libs::linalg::pearson_correlation(&values1, &values2),
-            "spearman" => necom::libs::linalg::spearman_correlation(&values1, &values2),
-            "mae" => necom::libs::linalg::mean_absolute_error(&values1, &values2),
-            "cosine" => necom::libs::linalg::cosine_similarity(&values1, &values2),
-            "jaccard" => {
-                necom::libs::linalg::weighted_jaccard_similarity(&values1, &values2)
-            }
-            "euclid" => necom::libs::linalg::euclidean_distance(&values1, &values2),
+            "pearson" => necom::linalg::pearson_correlation(&values1, &values2),
+            "spearman" => necom::linalg::spearman_correlation(&values1, &values2),
+            "mae" => necom::linalg::mean_absolute_error(&values1, &values2),
+            "cosine" => necom::linalg::cosine_similarity(&values1, &values2),
+            "jaccard" => necom::linalg::weighted_jaccard_similarity(&values1, &values2),
+            "euclid" => necom::linalg::euclidean_distance(&values1, &values2),
             _ => unreachable!("validated above"),
         };
         // Emit "NA" for non-finite scores (NaN/Inf) to keep TSV output parseable,

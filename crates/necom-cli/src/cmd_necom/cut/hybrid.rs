@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use clap::{ArgMatches, Command};
-use necom::libs::cut;
+use necom::cut;
 
 use crate::cmd_necom::args;
 use crate::cmd_necom::cut::{load_tree, write_clusters, DispatchBuilder, OutputOptions};
@@ -30,7 +30,7 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
     let min_size = *args.get_one::<usize>("min_size").unwrap();
 
     let matrix_file = args.get_one::<String>("matrix").unwrap();
-    let matrix = necom::libs::pairmat::NamedMatrix::from_relaxed_phylip(matrix_file)
+    let matrix = necom::pairmat::NamedMatrix::from_relaxed_phylip(matrix_file)
         .with_context(|| format!("Failed to load matrix from {}", matrix_file))?;
 
     let max_pam_dist = args.get_one::<f64>("max_pam_dist").copied();

@@ -1,6 +1,6 @@
 use anyhow::Context;
 use clap::{ArgMatches, Command};
-use necom::libs::clust::upgma;
+use necom::clust::upgma;
 use std::io::Write;
 
 /// Build the clap subcommand for upgma.
@@ -21,7 +21,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let outfile = crate::cmd_necom::args::get_outfile(args);
 
     // Load matrix
-    let matrix = necom::libs::pairmat::NamedMatrix::from_relaxed_phylip(infile)?;
+    let matrix = necom::pairmat::NamedMatrix::from_relaxed_phylip(infile)?;
 
     // Build tree
     let tree = upgma::upgma(&matrix)?;

@@ -1,7 +1,7 @@
 # eval boot：层次聚类的多尺度 Bootstrap p-value（pvclust 风格）
 
 > **实现状态注记**：本文档为 `necom eval boot` 命令的设计稿（计划中，未实现）。 截至 2026-07-20，
-> 底层 `necom clust hier` 与 `libs/clust/hier.rs` 已就绪，可作为实现基础。当前 `hier` 支持
+> 底层 `necom clust hier` 与 `clust/hier.rs` 已就绪，可作为实现基础。当前 `hier` 支持
 > `single`、`complete`、`average`、`weighted`、`centroid`、`median`、`ward` 七种 linkage 方法，
 > `boot` 可复用这些距离/链接策略。
 

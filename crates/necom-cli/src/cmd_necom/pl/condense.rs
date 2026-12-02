@@ -1,7 +1,7 @@
 use anyhow::Context;
 use clap::{value_parser, Arg, ArgAction, ArgMatches, Command};
 use cmd_lib::{run_cmd, run_fun};
-use necom::libs::phylo::tree::Tree;
+use necom::phylo::tree::Tree;
 use std::collections::{BTreeSet, HashMap};
 use std::fs;
 use std::io::{Read, Write};
@@ -45,8 +45,8 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let outfile = crate::cmd_necom::args::get_outfile(args);
     let map_requested = args.get_flag("map");
     if map_requested && outfile != "stdout" {
-        let map_path = necom::libs::io::absolute_path("condensed.tsv")?;
-        let out_path = necom::libs::io::absolute_path(outfile)?;
+        let map_path = necom::io::absolute_path("condensed.tsv")?;
+        let out_path = necom::io::absolute_path(outfile)?;
         anyhow::ensure!(
             map_path != out_path,
             "--map writes condensed.tsv, which conflicts with the --outfile '{}'; \
@@ -96,7 +96,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
                 .with_context(|| "Failed to read from stdin")?;
             fs::write(&input_path, &content)
                 .with_context(|| "Failed to write stdin content to input.nwk")?;
-            necom::libs::io::path_to_str(&input_path)?.to_string()
+            necom::io::path_to_str(&input_path)?.to_string()
         }
     };
 
@@ -115,8 +115,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     let taxon_reader = necom::reader(&abs_taxon)
         .with_context(|| format!("Failed to open reader for {}", abs_taxon))?;
-    let taxon_table =
-        necom::libs::phylo::read_taxonomy(taxon_reader, &ranks, &leaf_names)?;
+    let taxon_table = necom::phylo::read_taxonomy(taxon_reader, &ranks, &leaf_names)?;
     let taxon_map = taxon_table.taxon_map;
     let all_groups = taxon_table.all_groups;
 
@@ -247,12 +246,12 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         write!(out, "{}", result_content)?;
         out.flush()?;
     } else {
-        fs::copy(necom::libs::io::path_to_str(&final_tree_path)?, outfile)?;
+        fs::copy(necom::io::path_to_str(&final_tree_path)?, outfile)?;
     }
 
     if args.get_flag("map") {
         fs::copy(
-            necom::libs::io::path_to_str(&ctx.tempdir.path().join("condensed.tsv"))?,
+            necom::io::path_to_str(&ctx.tempdir.path().join("condensed.tsv"))?,
             "condensed.tsv",
         )?;
     }

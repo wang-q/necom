@@ -75,18 +75,18 @@
 
 ### 分层原则
 
-**复杂逻辑放 `crates/necom/src/libs/`，`crates/necom-cli/src/cmd_necom/` 保持薄壳。**
+**复杂逻辑放 `crates/necom/src/`（库的某个模块），`crates/necom-cli/src/cmd_necom/` 保持薄壳。**
 
-- `libs/` 是算法、数据结构、格式 I/O、共享工具的归宿。
-- `cmd_necom/` 仅负责：CLI 参数解析、参数转换、调用 `necom::libs::*`、输出格式化。
-- 单命令专用的复杂逻辑也放 `libs/`，即使当前只有一个消费者。
-- 命令文件中内联的算法/业务逻辑应回迁 `libs/`。
+- `crates/necom/src/` 下的各模块（`clust/`、`cut/`、`eval/`、`pairmat/`、`phylo/`、`feature.rs`、`linalg.rs`、`io.rs`、`par.rs`）是算法、数据结构、格式 I/O、共享工具的归宿。
+- `cmd_necom/` 仅负责：CLI 参数解析、参数转换、调用 `necom::*`、输出格式化。
+- 单命令专用的复杂逻辑也放库里的对应模块，即使当前只有一个消费者。
+- 命令文件中内联的算法/业务逻辑应回迁到库。
 - CLI 参数构建器（`clap::Arg` 定义）出现两次即提取到 `cmd_necom/args.rs`，保证跨子命令的选项名称、短标志、帮助文本、默认值一致。
 
-判断标准：涉及算法、数据结构、复杂流程控制的代码属 `libs/`；只是 `clap` 参数 → 调用 → 打印的代码属 `cmd_necom/`。
+判断标准：涉及算法、数据结构、复杂流程控制的代码属 `crates/necom/src/`；只是 `clap` 参数 → 调用 → 打印的代码属 `cmd_necom/`。
 
-反例：在 `cmd_necom/foo.rs` 里实现距离计算函数 → 应迁到 `libs/`。
-正例：`cmd_necom/foo.rs` 只做 `let args = parse(matches); let result = necom::libs::foo::run(args); println!("{result}")`。
+反例：在 `cmd_necom/foo.rs` 里实现距离计算函数 → 应迁到库的模块里。
+正例：`cmd_necom/foo.rs` 只做 `let args = parse(matches); let result = necom::foo::run(args); println!("{result}")`。
 
 > 注："三次相似代码"原则针对的是重复代码的抽象提取，与本节的代码分层无关。
 
@@ -150,8 +150,8 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 
 - **依赖声明**：`[workspace.dependencies]` 只是版本表，条目要经 `foo.workspace = true` 才进入某个 crate 的依赖图。只有**两个以上 crate 都声明**的依赖放这里（如 `anyhow`、`log`、`tempfile`），只被一个 crate 用的直接写在该 crate 的 `[dependencies]` 里——否则读依赖要翻两个文件。改完用 `cargo tree -p <crate> --depth 1` 复核归属。
 - **`crates/necom/`** — 核心算法库。
-  - **`src/lib.rs`** — 库入口，导出 `pub mod libs;` 并 re-export `libs::io` 的 `read_lines` / `reader` / `writer`。下游 `use necom::libs::xxx`。
-  - **`src/libs/`** — 共享工具库与核心逻辑：
+  - **`src/lib.rs`** — 库入口，声明 `pub mod clust / cut / eval / feature / io / linalg / pairmat / par / phylo;`，并 re-export `io` 的 `read_lines` / `reader` / `writer`。下游直接 `use necom::clust::hier::...`。
+  - **`src/` 下的模块** — 库的全部实现，没有中间层目录；新增模块要同时加进 `lib.rs` 的 `pub mod` 列表与 crate 文档的模块表：
     - **`clust/`** — 聚类与建树。`hier.rs`（NN-chain 层次聚类）、`dbscan.rs`、`mcl.rs`、`k_medoids.rs` + `medoid.rs`、`nj.rs`、`upgma.rs`、`format.rs`；`mod.rs` 里的 `connected_components` 实现 `cc`。
     - **`cut/`** — 树切分。`method.rs`（方法名与调度）、`simple.rs`、`dynamic.rs`、`hybrid.rs`、`scan.rs`、`inconsistent.rs`、`clade.rs`、`link.rs`、`partition.rs`（分区表示与输出）。
     - **`eval/`** — 评估指标。`pairwise.rs`（`evaluate` / `Metrics`：ARI、AMI、V-Measure）、`distance.rs`（silhouette、dunn、c-index、gamma、tau）、`coordinates.rs`（Davies-Bouldin、Calinski-Harabasz、PBM、Xie-Beni、Wemmert-Gancarski）、`partition.rs`（分区加载与格式）、`format.rs`（指标名与行输出）。
@@ -162,7 +162,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 - **`crates/necom-cli/`** — 命令行工具。
   - **`src/necom.rs`** — bin 入口（`[[bin]] name = "necom"`），负责 `clap` 解析与分发。
   - **`src/cmd_necom/`** — 命令实现：`clust`、`cut`、`eval`、`mat`、`nwk`、`pl`，以及共享参数构建器 `args.rs`。
-  - **`src/pl/`** — `pl condense` 的流程上下文（依赖 `cmd_lib` / `tempfile`，属 CLI 层，不放 `libs/`）。
+  - **`src/pl/`** — `pl condense` 的流程上下文（依赖 `cmd_lib` / `tempfile`，属 CLI 层，不进 `crates/necom/`）。
   - **`src/assets/template.tex`** — `nwk to-tex` 的 LaTeX 模板。
   - **`help/`** — 每个子命令的 `--help` after_help 文本（`include_str!` 内嵌）。**唯一手写源**，随 crate 一起发布；`docs/help/` 是构建时生成的镜像。
   - **`tests/`** — 集成测试与测试数据。
@@ -233,7 +233,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 
 ### 新增子命令
 
-1. 在 `cmd_necom/<category>/<cmd>.rs` 实现 `make_subcommand` + `execute`；复杂逻辑放 `libs/`。
+1. 在 `cmd_necom/<category>/<cmd>.rs` 实现 `make_subcommand` + `execute`；复杂逻辑放库模块。
 2. 在 `<category>/mod.rs` 声明模块，并在父命令的 `make_subcommand` 里 `.subcommand(...)` 注册。
 3. 在 `necom.rs` 的 `after_help` 命令清单补一行。
 4. 新增 `crates/necom-cli/help/<category>/<cmd>.md`，并在 `docs/SUMMARY.md` 加条目。
@@ -245,7 +245,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 - **`docs/`**：用户向文档（英文），由 `book.toml` 组成 mdBook 站点（`src = "docs"`），入口 `docs/SUMMARY.md`。目录内每个 md 都会出现在站点里，维护者向文档不放这里。
 - **`notes/`**：开发者向笔记（中文）。`notes/design/README.md` 是索引。
   - **`RELEASING.md`**：发版手册（中文，命令与输出保持原文），放在 `notes/` 顶层、不进 mdBook。
-  - **已冻结**：`phylo.md`（`libs/phylo` 架构规范）、`clust-impl.md`（`libs/clust` 内存布局与算法）、`denied.md`（跨命令已决策不实现的功能）。
+  - **已冻结**：`phylo.md`（`phylo` 架构规范）、`clust-impl.md`（`clust` 内存布局与算法）、`denied.md`（跨命令已决策不实现的功能）。
   - **草稿**：`eval-planned.md`（尚未实现的 `eval tree` / `eval quartet` 设计稿；`partition` / `compare` / `replicate` 已实现）、`eval-boot.md`（bootstrap p-value 设计稿）。
 - 提新功能前先看 `notes/design/denied.md`，避免重复讨论已否决的方案。
 - `notes/design/` 下新增笔记要登记到 `notes/design/README.md` 的对应分区。

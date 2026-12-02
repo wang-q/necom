@@ -23,19 +23,15 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // Load the name list and matrix before opening the writer so input-loading
     // failures do not truncate an existing outfile.
-    let wanted_names = necom::libs::io::read_names::<Vec<String>>(list_file)?;
-    let matrix = necom::libs::pairmat::NamedMatrix::from_relaxed_phylip(infile)?;
+    let wanted_names = necom::io::read_names::<Vec<String>>(list_file)?;
+    let matrix = necom::pairmat::NamedMatrix::from_relaxed_phylip(infile)?;
 
     let outfile = crate::cmd_necom::args::get_outfile(args);
     let mut writer = necom::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 
-    let missing = necom::libs::pairmat::write_subset(
-        &matrix,
-        &wanted_names,
-        Some(6),
-        &mut writer,
-    )?;
+    let missing =
+        necom::pairmat::write_subset(&matrix, &wanted_names, Some(6), &mut writer)?;
     for name in &missing {
         log::warn!("Name not found in matrix: {}", name);
     }

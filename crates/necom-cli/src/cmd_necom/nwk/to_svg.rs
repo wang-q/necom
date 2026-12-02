@@ -1,6 +1,6 @@
 use anyhow::Context;
 use clap::{Arg, ArgMatches, Command};
-use necom::libs::phylo::tree::Tree;
+use necom::phylo::tree::Tree;
 use std::io::Write;
 
 /// Build the clap subcommand for to-svg.
@@ -63,10 +63,10 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("no trees found in {}", infile))?;
 
     // Auto-detect: if any non-root node has a branch length, draw phylogram.
-    let has_bl = necom::libs::phylo::tree::stat::has_branch_lengths(&tree);
+    let has_bl = necom::phylo::tree::stat::has_branch_lengths(&tree);
     let height = super::common::display_height(&tree, has_bl);
 
-    let out_string = necom::libs::phylo::tree::io::to_svg(&tree, height, vskip, width);
+    let out_string = necom::phylo::tree::io::to_svg(&tree, height, vskip, width);
 
     let outfile = crate::cmd_necom::args::get_outfile(args);
     let mut writer = necom::writer(outfile)

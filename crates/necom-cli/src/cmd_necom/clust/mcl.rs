@@ -46,22 +46,19 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // 2. Load Matrix (before opening writer so input failures do not
     //    truncate the output file).
-    let matrix = necom::libs::pairmat::NamedMatrix::from_pair_scores(
-        infile,
-        opt_same,
-        opt_missing,
-    )?;
+    let matrix =
+        necom::pairmat::NamedMatrix::from_pair_scores(infile, opt_same, opt_missing)?;
     let names: Vec<String> = matrix.get_names().iter().map(|s| s.to_string()).collect();
 
     // 3. Clustering
     // Mcl::new validates inflation > 1.0 (returns Err otherwise).
-    let mut mcl = necom::libs::clust::mcl::Mcl::new(inflation)?;
+    let mut mcl = necom::clust::mcl::Mcl::new(inflation)?;
     mcl.set_prune_limit(prune)?;
     mcl.set_max_iter(max_iter)?;
     let mut clusters = mcl.perform_clustering(&matrix);
 
     // 4. Output
-    let out = necom::libs::clust::format::format_flat_clusters_with_rep(
+    let out = necom::clust::format::format_flat_clusters_with_rep(
         &mut clusters,
         &names,
         &matrix,

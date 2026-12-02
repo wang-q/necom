@@ -1,11 +1,11 @@
 use anyhow::Context;
 use clap::{Arg, ArgMatches, Command};
-use necom::libs::eval::{
+use necom::eval::{
     load_batch_partitions, load_partition, remove_singletons, run_batch, run_single,
     Coordinates, DistanceMatrix, EvalTarget, LabelMap, PartitionFormat, TreeDistance,
 };
-use necom::libs::pairmat::NamedMatrix;
-use necom::libs::phylo::tree::Tree;
+use necom::pairmat::NamedMatrix;
+use necom::phylo::tree::Tree;
 use std::collections::HashSet;
 use std::io::Write;
 

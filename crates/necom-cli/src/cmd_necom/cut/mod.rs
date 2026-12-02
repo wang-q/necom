@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
 use clap::{ArgMatches, Command};
-use necom::libs::cut::{self as cut, RepMode};
-use necom::libs::phylo::tree::Tree;
+use necom::cut::{self as cut, RepMode};
+use necom::phylo::tree::Tree;
 use std::io::Write;
 
 pub mod dynamic;
@@ -123,7 +123,7 @@ pub struct DispatchBuilder {
     deep_split: bool,
     no_pam_dendro: bool,
     max_pam_dist: Option<f64>,
-    matrix: Option<necom::libs::pairmat::NamedMatrix>,
+    matrix: Option<necom::pairmat::NamedMatrix>,
 }
 
 impl DispatchBuilder {
@@ -160,7 +160,7 @@ impl DispatchBuilder {
     }
 
     /// Builder for hybrid cut.
-    pub fn hybrid(min_size: usize, matrix: necom::libs::pairmat::NamedMatrix) -> Self {
+    pub fn hybrid(min_size: usize, matrix: necom::pairmat::NamedMatrix) -> Self {
         Self {
             method_name: None,
             val: 0.0,

@@ -1,7 +1,7 @@
 use anyhow::Context;
 use clap::{ArgMatches, Command};
-use necom::libs::phylo::tree::algo;
-use necom::libs::phylo::tree::Tree;
+use necom::phylo::tree::algo;
+use necom::phylo::tree::Tree;
 use std::io::Write;
 
 /// Build the clap subcommand for prune.

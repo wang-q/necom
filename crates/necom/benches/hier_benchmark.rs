@@ -1,6 +1,6 @@
 use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criterion};
-use necom::libs::clust::hier::{linkage_with_algo, Algorithm, Method};
-use necom::libs::pairmat::NamedMatrix;
+use necom::clust::hier::{linkage_with_algo, Algorithm, Method};
+use necom::pairmat::NamedMatrix;
 use rand::Rng;
 
 fn create_random_matrix(size: usize) -> NamedMatrix {
