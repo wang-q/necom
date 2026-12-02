@@ -7,7 +7,7 @@
 # `crates/necom-cli/Cargo.toml`. Running them twice would append a duplicate
 # version heading to CHANGELOG.md.
 #
-# Publishing is deliberately *not* done here. See RELEASING.md at the repo root.
+# Publishing is deliberately *not* done here. See notes/RELEASING.md.
 publish = false
 pre-release-replacements = [
     { file = "../../README.md", search = "Current release: [a-z0-9\\.-]+", replace = "Current release: {{version}}" },

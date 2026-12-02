@@ -140,7 +140,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 - 测试会写临时文件；CI 用 `--test-threads=1`，本地遇到偶发失败先按单线程复跑确认是否为并发干扰。
 - CI（`.github/workflows/build.yml`）只跑 `cargo build` 与 `cargo test`；`clippy` / `fmt` 需本地跑。
 - 文档：`bash scripts/build-docs.sh` 先把 `README.md` 同步成 `docs/README.md`，再 `mdbook build`；本地预览用 `mdbook serve`。
-- 发版：`release.toml` 由 `cargo-release` 使用；打 tag 触发 `publish.yml` 产出三平台二进制。完整步骤见根目录 `RELEASING.md`。
+- 发版：`release.toml` 由 `cargo-release` 使用；打 tag 触发 `publish.yml` 产出三平台二进制。完整步骤见 `notes/RELEASING.md`。
 
 ## 架构
 
@@ -240,12 +240,12 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 ## 文档与笔记
 
 - **`docs/`**：用户向文档（英文），由 `book.toml` 组成 mdBook 站点（`src = "docs"`），入口 `docs/SUMMARY.md`。目录内每个 md 都会出现在站点里，维护者向文档不放这里。
-- **根目录 `RELEASING.md`**：维护者向发版手册（英文），不进 mdBook。
 - **`notes/`**：开发者向笔记（中文）。`notes/design/README.md` 是索引。
+  - **`RELEASING.md`**：发版手册（英文，命令与输出为准），放在 `notes/` 顶层、不进 mdBook。
   - **已冻结**：`phylo.md`（`libs/phylo` 架构规范）、`clust-impl.md`（`libs/clust` 内存布局与算法）、`denied.md`（跨命令已决策不实现的功能）。
   - **草稿**：`eval-planned.md`（尚未实现的 `eval tree` / `eval quartet` 设计稿；`partition` / `compare` / `replicate` 已实现）、`eval-boot.md`（bootstrap p-value 设计稿）。
 - 提新功能前先看 `notes/design/denied.md`，避免重复讨论已否决的方案。
-- 新增笔记要登记到 `notes/design/README.md` 的对应分区。
+- `notes/design/` 下新增笔记要登记到 `notes/design/README.md` 的对应分区。
 - 引用代码写"文件 + 符号名"，不写行号。
 - 不写会随目录增长的计数（子命令数、测试数、文档篇数）。
 - 改了行为、参数或输出，同步更新对应的 `crates/necom-cli/help/*.md` 与 `docs/*.md`。
