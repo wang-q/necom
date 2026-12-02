@@ -630,6 +630,17 @@ fn parse_newick_impl(input: &str) -> Result<Tree, TreeError> {
 /// This is useful for parsing files that contain multiple trees or have metadata headers.
 pub fn parse_newick_multi(input: &str) -> Result<Vec<Tree>, TreeError> {
     let input = input.trim_start_matches('\u{feff}');
+    // Reject empty input up front: `many1` would otherwise fail with a generic
+    // nom combinator error (`Many1`/`Alt`/`Char`) that says nothing about the
+    // real problem, which is an empty file.
+    if input.trim().is_empty() {
+        return Err(TreeError::ParseError {
+            message: "no trees found: the input is empty".to_string(),
+            line: 0,
+            column: 0,
+            snippet: String::new(),
+        });
+    }
     check_nesting_depth(input)?;
     with_parser_stack(|| parse_newick_multi_impl(input))
 }
@@ -1189,6 +1200,21 @@ mod tests {
             "expected no valid tree error, got {:?}",
             res
         );
+    }
+
+    #[test]
+    fn test_parse_newick_multi_rejects_empty_input() {
+        for input in ["", "   \n\t ", "\u{feff}"] {
+            let res = Tree::from_newick_multi(input);
+            assert!(
+                matches!(res, Err(TreeError::ParseError { ref message, .. }) if message == "no trees found: the input is empty"),
+                "expected empty-input error for {:?}, got {:?}",
+                input,
+                res
+            );
+            let displayed = res.unwrap_err().to_string();
+            assert_eq!(displayed, "no trees found: the input is empty");
+        }
     }
 
     #[test]

@@ -27,6 +27,16 @@ impl fmt::Display for TreeError {
                 column,
                 snippet,
             } => {
+                // A location of 0 means the error is not tied to a position in
+                // the input (e.g. an empty file), so there is no line/column
+                // header to print.
+                if *line == 0 {
+                    write!(f, "{}", message)?;
+                    if !snippet.is_empty() {
+                        write!(f, "\nSnippet: \"{}\"", snippet)?;
+                    }
+                    return Ok(());
+                }
                 write!(
                     f,
                     "Parse error at line {}, column {}:\n{}\nSnippet: \"{}\"",

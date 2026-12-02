@@ -455,4 +455,25 @@ mod tests {
 
         let _ = std::fs::remove_file(&path);
     }
+
+    #[test]
+    fn test_from_file_empty_input_reports_empty_input() {
+        let path = std::env::temp_dir().join("necom_test_empty.nwk");
+        std::fs::write(&path, "").unwrap();
+
+        let err = from_file(path.to_str().unwrap()).unwrap_err().to_string();
+        assert!(
+            err.contains("no trees found: the input is empty"),
+            "error should name the empty input: {}",
+            err
+        );
+        // The previous behaviour surfaced nom's internal combinators instead.
+        assert!(
+            !err.contains("Many1") && !err.contains("Snippet"),
+            "error should not leak parser internals: {}",
+            err
+        );
+
+        let _ = std::fs::remove_file(&path);
+    }
 }

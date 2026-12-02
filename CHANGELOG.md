@@ -21,6 +21,13 @@
     `crates/necom-cli` (publish=true, command-line toolkit).
     The `pl` pipeline moved to necom-cli (depends on `cmd_lib` and `tempfile`).
 
+### Fixed
+
+*   An empty Newick input now reports `no trees found: the input is empty`
+    instead of a generic nom combinator error (`Many1` / `Alt` / `Char`), and
+    errors that carry no input position no longer print an empty `Snippet: ""`
+    line.
+
 ## 0.4.3 - 2026-07-29
 
 ### Changed
