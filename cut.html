@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-168a493d.js";
+            window.path_to_searchindex_js = "searchindex-1303f53d.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-fda2defa.js"></script>
+        <script src="toc-6f2534e5.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -233,7 +233,14 @@ below. All static methods are invoked through <code>necom cut simple &lt;infile&
 <h3 id="1-cut-by-cluster-count---k"><a class="header" href="#1-cut-by-cluster-count---k">1. Cut by Cluster Count (<code>--k</code>)</a></h3>
 <ul>
 <li><strong>Definition</strong>: Split the tree into $K$ clusters produced by $K-1$ cuts. Cutting order is based
-on node height (distance to the farthest leaf), prioritizing nodes with the largest height.</li>
+on node height (distance to the farthest leaf), prioritizing nodes with the largest height.
+<ul>
+<li>At a multifurcating node, edges are cut one at a time (tallest child first) instead of
+splitting every child at once, so the requested cluster count is reached exactly and is not
+overshot.</li>
+<li>If $K$ exceeds the number of leaves, every leaf becomes its own cluster.</li>
+</ul>
+</li>
 <li><strong>Complexity</strong>: $O(N \log N)$, where $N$ is the number of leaves. Requires sorting all internal
 nodes by height.</li>
 <li><strong>Use case</strong>: Exploratory analysis when you only want a fixed number of groups and do not care
@@ -391,8 +398,9 @@ points are connected by a path of “short edges” ($\le T$), they belong to th
 <ul>
 <li><strong>Definition</strong>: Cut based on the “inconsistency” of a node relative to its subtrees.
 <ul>
-<li>For each non-leaf node $i$, compute its inconsistency coefficient $I_i = \frac{h_i - \mu}{\sigma}$, where $H$ is the set of all merge heights within $d$ levels (<code>--deep</code>) below node $i$, $h_i$ is the height of node $i$, and $\mu$, $\sigma$ are the mean and standard deviation of $H$.</li>
+<li>For each non-leaf node $i$, compute its inconsistency coefficient $I_i = \frac{h_i - \mu}{\sigma}$, where $H$ contains the merge height of node $i$ itself plus those of the internal nodes up to $d - 1$ levels below it, $h_i$ is the height of node $i$, and $\mu$, $\sigma$ are the mean and standard deviation of $H$. <code>--deep</code> is SciPy’s $d$, so it counts node $i$ as the first level.</li>
 <li><strong>SciPy reference</strong>: <code>scipy.cluster.hierarchy.inconsistent</code>.</li>
+<li>Merge heights are node heights (distance from the node to its deepest leaf); for ultrametric trees these equal the linkage distances used by SciPy.</li>
 <li>Traverse from the root downward for each node $i$:
 <ul>
 <li>Compute the maximum inconsistency coefficient $M_i$ in the subtree rooted at $i$.</li>
@@ -632,7 +640,8 @@ Data).
 <li>The <code>Group</code> column is formatted as <code>Method=Value</code> (e.g., <code>height=0.5</code>, <code>max-clade=0.02</code>),
 making it easy to distinguish different cutting parameters.</li>
 <li>This format can be directly used as input for <code>necom eval partition --input-format long</code> for
-batch evaluation.</li>
+batch evaluation after removing rows whose <code>ClusterID</code> is <code>0</code> (unassigned samples), e.g.
+<code>awk '$2 != 0' partitions.tsv &gt; assigned.tsv</code>.</li>
 </ul>
 </li>
 <li><strong>Statistics output (<code>--stats-out</code>)</strong>: If specified, writes the summary statistics

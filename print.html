@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-168a493d.js";
+            window.path_to_searchindex_js = "searchindex-1303f53d.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-fda2defa.js"></script>
+        <script src="toc-6f2534e5.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -181,13 +181,28 @@
                         <h1 id="necom--nwk-clust-and-mat-toolkit"><a class="header" href="#necom--nwk-clust-and-mat-toolkit">necom — NWK, CLUST, and MAT Toolkit</a></h1>
 <p><a href="https://github.com/wang-q/necom/actions"><img src="https://github.com/wang-q/necom/actions/workflows/build.yml/badge.svg" alt="Build"></a>
 <a href="https://codecov.io/gh/wang-q/necom"><img src="https://codecov.io/gh/wang-q/necom/branch/master/graph/badge.svg" alt="codecov"></a>
+<a href="https://crates.io/crates/necom-cli"><img src="https://img.shields.io/crates/v/necom-cli.svg" alt="crates.io"></a>
+<a href="https://docs.rs/necom"><img src="https://docs.rs/necom/badge.svg" alt="docs.rs"></a>
 <a href="https://github.com/wang-q/necom"><img src="https://img.shields.io/github/license/wang-q/necom" alt="license"></a>
-<a href="https://wang-q.github.io/necom/"><img src="https://img.shields.io/badge/docs-online-blue" alt="Documentation"></a>
-<a href="https://repostats.app/r/wang-q/necom"><img src="https://repostats.app/badge/wang-q/necom.svg?metric=loc" alt="repostats"></a></p>
-<p><code>necom</code> is a command-line toolkit for <strong>clustering</strong>, <strong>distance-matrix processing</strong>, and
-<strong>phylogenetic-tree manipulation</strong>.</p>
+<a href="https://github.com/wang-q/necom/blob/master/rust-toolchain.toml"><img src="https://img.shields.io/badge/MSRV-1.89-blue" alt="MSRV"></a>
+<a href="https://wang-q.github.io/necom/"><img src="https://img.shields.io/badge/docs-online-blue" alt="Documentation"></a></p>
+<p><code>necom</code> is a toolkit for <strong>clustering</strong>, <strong>distance-matrix processing</strong>, and <strong>phylogenetic-tree
+manipulation</strong>, shipped in two forms:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Crate</th><th>Contents</th></tr>
+</thead>
+<tbody>
+<tr><td><a href="https://crates.io/crates/necom-cli"><code>necom-cli</code></a></td><td>the <code>necom</code> command-line program</td></tr>
+<tr><td><a href="https://crates.io/crates/necom"><code>necom</code></a></td><td>the algorithms, as a library with no CLI dependencies</td></tr>
+</tbody>
+</table>
+</div>
+<p>Pick the binary if you want to run commands on files; pick the library if you want to call the
+algorithms from your own Rust code.</p>
 <p>The name is formed from its three command families — <strong>NWK</strong>, <strong>CLUST</strong>, and <strong>MAT</strong> — with vowels
-inserted in alphabetical order. It also echoes the Latin <em>nexum</em>(“tie” or “bond”), reflecting the
+inserted in alphabetical order. It also echoes the Latin <em>nexum</em> (“tie” or “bond”), reflecting the
 toolkit’s focus on connections between clusters, matrix entries, and tree nodes.</p>
 <h2 id="features"><a class="header" href="#features">Features</a></h2>
 <ul>
@@ -205,11 +220,13 @@ comparison, statistics, distance, and visualization (SVG, DOT, LaTeX Forest).</l
 <li><strong>Pipelines</strong> (<code>necom pl condense</code>): integrated workflows such as taxonomic tree condensation.</li>
 <li><strong>Pipeline-friendly</strong>: reads from <code>stdin</code> / writes to <code>stdout</code> where possible, with predictable
 output and composable subcommands.</li>
+<li><strong>Embeddable</strong>: the same algorithms are available as the <code>necom</code> library crate, without the
+command-line layer.</li>
 <li><strong>Robust</strong>: Rust implementation with a zero-panic policy for malformed inputs.</li>
 </ul>
 <h2 id="commands"><a class="header" href="#commands">Commands</a></h2>
 <ul>
-<li><code>necom clust</code> — <code>cc</code>, <code>dbscan</code>, <code>hier</code>, <code>k-medoids</code>, <code>mcl</code>, <code>nj</code>, <code>upgma</code></li>
+<li><code>necom clust</code> — <code>cc</code>, <code>dbscan</code>, <code>hier</code>, <code>k-medoids</code>, <code>mcl</code>, <code>nj</code>, <code>scan-dbscan</code>, <code>upgma</code></li>
 <li><code>necom cut</code> — <code>simple</code>, <code>dynamic</code>, <code>hybrid</code>, <code>scan-simple</code>, <code>scan-dynamic</code></li>
 <li><code>necom eval</code> — <code>compare</code>, <code>partition</code>, <code>replicate</code></li>
 <li><code>necom mat</code> — <code>compare</code>, <code>format</code>, <code>from-vector</code>, <code>subset</code>, <code>to-pair</code>, <code>to-phylip</code>, <code>transform</code></li>
@@ -224,9 +241,19 @@ output and composable subcommands.</li>
 </ul>
 <h2 id="install"><a class="header" href="#install">Install</a></h2>
 <p>Current release: 0.4.3</p>
-<p><code>necom</code> requires the Rust nightly toolchain (pinned by <code>rust-toolchain.toml</code> for <code>portable_simd</code>),
-auto-installed by <code>cargo</code> on first use:</p>
-<pre><code class="language-bash">cargo install --path . --force
+<p><code>necom</code> requires Rust 1.89 or newer (stable), auto-installed by <code>cargo</code> on first use.</p>
+<h3 id="command-line"><a class="header" href="#command-line">Command line</a></h3>
+<pre><code class="language-bash"># From crates.io:
+cargo install necom-cli
+
+# Or from a checkout:
+cargo install --path crates/necom-cli --force
+</code></pre>
+<p>Until the first crates.io release lands, use the <code>--path</code> form above. Prebuilt binaries for Linux,
+macOS, and Windows are attached to each <a href="https://github.com/wang-q/necom/releases">GitHub release</a>.</p>
+<h3 id="library"><a class="header" href="#library">Library</a></h3>
+<pre><code class="language-toml">[dependencies]
+necom = "0.4"
 </code></pre>
 <h2 id="quick-start"><a class="header" href="#quick-start">Quick start</a></h2>
 <p>After installation, the <code>necom</code> binary is available in your <code>PATH</code>:</p>
@@ -239,27 +266,34 @@ necom nwk --help
 necom pl --help
 </code></pre>
 <h3 id="examples"><a class="header" href="#examples">Examples</a></h3>
+<p>The examples below use the test data shipped in this repository; run them from the repository root.</p>
 <pre><code class="language-bash"># Hierarchical clustering from a PHYLIP distance matrix
-necom clust hier tests/mat/IBPA.phy
-# (((((IBPA_ECOLI,IBPA_ESCF3),A0A192CFC5_ECO25):0.0358,IBPA_ECOLI_GA):0.1467,...
+necom clust hier crates/necom-cli/tests/mat/IBPA.phy
+# (((IBPA_ECOLI_GA:0.0358,(A0A192CFC5_ECO25,(IBPA_ECOLI,IBPA_ESCF3)):0.0358):0.1467,...
 
 # Compare two distance matrices
-necom mat compare tests/mat/IBPA.phy tests/mat/IBPA.71.phy
+necom mat compare crates/necom-cli/tests/mat/IBPA.phy \
+    crates/necom-cli/tests/mat/IBPA.71.phy
 # Method  Score
 # pearson 0.935803
 
 # Tree statistics
-necom nwk stat tests/newick/catarrhini.nwk
+necom nwk stat crates/necom-cli/tests/newick/catarrhini.nwk
 # Type    phylogram
 # nodes   19
 # leaves  10
 # rooted  Yes
+# dichotomies     9
+# leaf labels     10
+# internal labels 6
+# edges with length       18
+# edges without length    0
 # cherries        3
 # sackin  36
 # colless 8
 
 # Cut a tree into clusters by height
-necom cut simple --height 0.05 tests/newick/catarrhini.nwk
+necom cut simple --height 0.05 crates/necom-cli/tests/newick/catarrhini.nwk
 # Cercopithecus
 # Colobus
 # Gorilla
@@ -269,9 +303,28 @@ necom cut simple --height 0.05 tests/newick/catarrhini.nwk
 necom eval partition result.tsv --other truth.tsv
 
 # Condense a tree by taxonomy
-necom pl condense --taxon tests/pipeline/strains.taxon.tsv \
-    tests/pipeline/minhash.reroot.newick
+necom pl condense --taxon crates/necom-cli/tests/pipeline/strains.taxon.tsv \
+    crates/necom-cli/tests/pipeline/minhash.reroot.newick
 </code></pre>
+<h2 id="using-it-as-a-library"><a class="header" href="#using-it-as-a-library">Using it as a library</a></h2>
+<pre class="playground"><code class="language-rust">use necom::libs::clust::hier::{linkage_inplace, to_tree, Method};
+use necom::libs::pairmat::CondensedMatrix;
+
+fn main() -&gt; anyhow::Result&lt;()&gt; {
+    // Condensed upper triangle: d(A,B) = 1, d(A,C) = 4, d(B,C) = 4.
+    let matrix = CondensedMatrix::from_vec(3, vec![1.0, 4.0, 4.0])?;
+    let steps = linkage_inplace(matrix, Method::Average);
+
+    let names: Vec&lt;String&gt; = ["A", "B", "C"].iter().map(|s| s.to_string()).collect();
+    let tree = to_tree(&amp;steps, &amp;names)?;
+
+    println!("{}", tree.to_newick()); // (C:2,(A:0.5,B:0.5):1.5);
+    Ok(())
+}</code></pre>
+<p>All algorithms live under <code>necom::libs</code> (<code>clust</code>, <code>cut</code>, <code>eval</code>, <code>pairmat</code>, <code>phylo</code>, <code>feature</code>,
+<code>linalg</code>, <code>io</code>), and every fallible function returns <code>anyhow::Result</code>. See
+<a href="#using-necom-as-a-library"><code>docs/library.md</code></a> for the module map, more examples, and the <code>NodeId</code>
+invalidation rules that apply after <code>Tree::compact()</code>.</p>
 <h2 id="documentation"><a class="header" href="#documentation">Documentation</a></h2>
 <p>Extended documentation for each command is available in <code>docs/</code>:</p>
 <ul>
@@ -281,13 +334,16 @@ necom pl condense --taxon tests/pipeline/strains.taxon.tsv \
 <li><a href="#necom-eval-partition"><code>docs/eval-partition.md</code></a> — partition evaluation deep dive</li>
 <li><a href="#necom-mat"><code>docs/mat.md</code></a> — matrix utilities</li>
 <li><a href="#necom-nwk"><code>docs/nwk.md</code></a> — Newick tree operations</li>
-<li><a href="nwk-tex.html"><code>docs/nwk-tex.md</code></a> — LaTeX Forest tree export</li>
+<li><a href="#tree-visualization"><code>docs/nwk-viz.md</code></a> — tree visualization (LaTeX Forest / SVG)</li>
 <li><a href="#necom-pl"><code>docs/pl.md</code></a> — integrated pipelines</li>
 <li><a href="#necom-file-formats"><code>docs/formats.md</code></a> — shared file format conventions</li>
+<li><a href="#using-necom-as-a-library"><code>docs/library.md</code></a> — using <code>necom</code> as a Rust library</li>
 </ul>
-<p>Per-subcommand help text lives under <a href="help"><code>docs/help/</code></a> and is also reachable
-via <code>necom &lt;command&gt; &lt;subcommand&gt; --help</code>. The rendered mdBook site is published at
-<a href="https://wang-q.github.io/necom/">https://wang-q.github.io/necom/</a>.</p>
+<p>Per-subcommand help text ships inside the <code>necom-cli</code> crate under
+<a href="help"><code>crates/necom-cli/help/</code></a> and is compiled into the binary, so it is
+always available via <code>necom &lt;command&gt; &lt;subcommand&gt; --help</code>. The rendered mdBook site is published at
+<a href="https://wang-q.github.io/necom/">https://wang-q.github.io/necom/</a>, and the API reference at
+<a href="https://docs.rs/necom">docs.rs/necom</a>.</p>
 <h2 id="author"><a class="header" href="#author">Author</a></h2>
 <p>Qiang Wang <a href="mailto:wang-q@outlook.com">wang-q@outlook.com</a></p>
 <h2 id="license"><a class="header" href="#license">License</a></h2>
@@ -845,7 +901,14 @@ below. All static methods are invoked through <code>necom cut simple &lt;infile&
 <h3 id="1-cut-by-cluster-count---k"><a class="header" href="#1-cut-by-cluster-count---k">1. Cut by Cluster Count (<code>--k</code>)</a></h3>
 <ul>
 <li><strong>Definition</strong>: Split the tree into $K$ clusters produced by $K-1$ cuts. Cutting order is based
-on node height (distance to the farthest leaf), prioritizing nodes with the largest height.</li>
+on node height (distance to the farthest leaf), prioritizing nodes with the largest height.
+<ul>
+<li>At a multifurcating node, edges are cut one at a time (tallest child first) instead of
+splitting every child at once, so the requested cluster count is reached exactly and is not
+overshot.</li>
+<li>If $K$ exceeds the number of leaves, every leaf becomes its own cluster.</li>
+</ul>
+</li>
 <li><strong>Complexity</strong>: $O(N \log N)$, where $N$ is the number of leaves. Requires sorting all internal
 nodes by height.</li>
 <li><strong>Use case</strong>: Exploratory analysis when you only want a fixed number of groups and do not care
@@ -1003,8 +1066,9 @@ points are connected by a path of “short edges” ($\le T$), they belong to th
 <ul>
 <li><strong>Definition</strong>: Cut based on the “inconsistency” of a node relative to its subtrees.
 <ul>
-<li>For each non-leaf node $i$, compute its inconsistency coefficient $I_i = \frac{h_i - \mu}{\sigma}$, where $H$ is the set of all merge heights within $d$ levels (<code>--deep</code>) below node $i$, $h_i$ is the height of node $i$, and $\mu$, $\sigma$ are the mean and standard deviation of $H$.</li>
+<li>For each non-leaf node $i$, compute its inconsistency coefficient $I_i = \frac{h_i - \mu}{\sigma}$, where $H$ contains the merge height of node $i$ itself plus those of the internal nodes up to $d - 1$ levels below it, $h_i$ is the height of node $i$, and $\mu$, $\sigma$ are the mean and standard deviation of $H$. <code>--deep</code> is SciPy’s $d$, so it counts node $i$ as the first level.</li>
 <li><strong>SciPy reference</strong>: <code>scipy.cluster.hierarchy.inconsistent</code>.</li>
+<li>Merge heights are node heights (distance from the node to its deepest leaf); for ultrametric trees these equal the linkage distances used by SciPy.</li>
 <li>Traverse from the root downward for each node $i$:
 <ul>
 <li>Compute the maximum inconsistency coefficient $M_i$ in the subtree rooted at $i$.</li>
@@ -1244,7 +1308,8 @@ Data).
 <li>The <code>Group</code> column is formatted as <code>Method=Value</code> (e.g., <code>height=0.5</code>, <code>max-clade=0.02</code>),
 making it easy to distinguish different cutting parameters.</li>
 <li>This format can be directly used as input for <code>necom eval partition --input-format long</code> for
-batch evaluation.</li>
+batch evaluation after removing rows whose <code>ClusterID</code> is <code>0</code> (unassigned samples), e.g.
+<code>awk '$2 != 0' partitions.tsv &gt; assigned.tsv</code>.</li>
 </ul>
 </li>
 <li><strong>Statistics output (<code>--stats-out</code>)</strong>: If specified, writes the summary statistics
@@ -1735,7 +1800,7 @@ topological edge counts for all pairs.</li>
 <code>necom nwk subtree --condense</code>; no standalone <code>condense</code> subcommand is planned at this time.</li>
 <li><code>match</code>, <code>ed</code>, <code>duration</code>: Mapped from <code>newick_utils</code> but not yet implemented in
 <code>necom nwk</code>; no concrete plan at this time. <code>gen</code> (random tree generation) is decided
-not to be implemented — see <a href="../notes/design/nwk-planned.html"><code>notes/design/nwk-planned.md</code></a>.</li>
+not to be implemented — see <a href="../notes/design/denied.html"><code>notes/design/denied.md</code></a>.</li>
 </ul>
 <h2 id="history--migrated-commands"><a class="header" href="#history--migrated-commands">History / Migrated Commands</a></h2>
 <ul>
@@ -2099,7 +2164,7 @@ positional argument — that is the subject of the evaluation.</p>
 <h1 id="necom-eval-partition"><a class="header" href="#necom-eval-partition">necom eval partition</a></h1>
 <p>This document describes the design philosophy, metrics, and selection guidance
 for <code>necom eval partition</code>. For command-line options and usage examples, see
-<a href="#partition-1"><code>docs/help/eval/partition.md</code></a>.</p>
+<a href="#partition-1"><code>help/eval/partition.md</code></a>.</p>
 <h2 id="design-philosophy"><a class="header" href="#design-philosophy">Design Philosophy</a></h2>
 <p><code>necom</code> adopts a <strong>componentized</strong> design philosophy, separating cluster <strong>generation</strong> from
 <strong>evaluation</strong>. This differs from the integrated design of the Python package <code>clusteval</code>:</p>
@@ -2479,7 +2544,7 @@ finite.</li>
 <ul>
 <li><a href="#necom-clust"><code>necom clust</code></a> for command overview, supported algorithms, and
 partition/matrix/coordinate format conventions.</li>
-<li><a href="#partition-1"><code>docs/help/eval/partition.md</code></a> for the command-line help text, including
+<li><a href="#partition-1"><code>help/eval/partition.md</code></a> for the command-line help text, including
 available options and usage examples.</li>
 </ul>
 <div style="break-before: page; page-break-before: always;"></div>
@@ -2490,10 +2555,10 @@ single command.</p>
 <ul>
 <li><code>condense</code>: Condense monophyletic subtrees based on a taxonomy TSV file.</li>
 </ul>
-<p>For command-line options and usage examples, see <a href="#condense"><code>docs/help/pl/condense.md</code></a>.</p>
+<p>For command-line options and usage examples, see <a href="#condense"><code>help/pl/condense.md</code></a>.</p>
 <h2 id="full-example-with-test-data"><a class="header" href="#full-example-with-test-data">Full Example with Test Data</a></h2>
-<pre><code class="language-bash">necom pl condense --taxon tests/pipeline/strains.taxon.tsv \
-    tests/pipeline/minhash.reroot.newick
+<pre><code class="language-bash">necom pl condense --taxon crates/necom-cli/tests/pipeline/strains.taxon.tsv \
+    crates/necom-cli/tests/pipeline/minhash.reroot.newick
 </code></pre>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="necom-file-formats"><a class="header" href="#necom-file-formats">necom File Formats</a></h1>
@@ -2578,6 +2643,196 @@ GeneB	1.1	0.6	3.1
 conventions include label quoting for reserved characters and normalization of non-finite branch
 lengths. See <a href="#necom-nwk"><code>docs/nwk.md</code></a> for the full specification.</p>
 <div style="break-before: page; page-break-before: always;"></div>
+<h1 id="using-necom-as-a-library"><a class="header" href="#using-necom-as-a-library">Using <code>necom</code> as a Library</a></h1>
+<p>The project is split into two crates:</p>
+<ul>
+<li><code>necom</code> — algorithms only. No <code>clap</code>, no command-line parsing, no <code>stdout</code> writes.</li>
+<li><code>necom-cli</code> — the <code>necom</code> binary, a thin shell over <code>necom</code>.</li>
+</ul>
+<p>Depend on <code>necom</code> when you want the algorithms inside another Rust program: a pipeline driver, a
+web service, a notebook-style analysis tool, or a test harness.</p>
+<h2 id="add-the-dependency"><a class="header" href="#add-the-dependency">Add the dependency</a></h2>
+<pre><code class="language-toml">[dependencies]
+necom = "0.4"
+</code></pre>
+<p>Until the first crates.io release lands, point <code>Cargo.toml</code> at the repository or a local checkout
+instead:</p>
+<pre><code class="language-toml">[dependencies]
+necom = { git = "https://github.com/wang-q/necom" }
+
+# or, for a local checkout:
+# necom = { path = "../necom/crates/necom" }
+</code></pre>
+<p>Everything lives below <code>necom::libs</code>; the crate root re-exports only the I/O helpers
+(<code>necom::read_lines</code>, <code>necom::reader</code>, <code>necom::writer</code>).</p>
+<h2 id="module-map"><a class="header" href="#module-map">Module map</a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Path</th><th>Contents</th></tr>
+</thead>
+<tbody>
+<tr><td><code>libs::clust</code></td><td><code>hier</code>, <code>dbscan</code>, <code>scan_dbscan</code>, <code>k_medoids</code>, <code>mcl</code>, <code>nj</code>, <code>upgma</code>, <code>connected_components</code></td></tr>
+<tr><td><code>libs::cut</code></td><td>Tree-to-partition strategies (<code>k</code>, <code>height</code>, <code>root_dist</code>, clade metrics, <code>single_linkage</code>)</td></tr>
+<tr><td><code>libs::eval</code></td><td>External metrics (<code>evaluate</code>, <code>Metrics</code>), distance metrics, coordinate metrics</td></tr>
+<tr><td><code>libs::pairmat</code></td><td><code>CondensedMatrix</code>, <code>NamedMatrix</code>, <code>MatrixView</code>, <code>ScoringMatrix</code></td></tr>
+<tr><td><code>libs::phylo</code></td><td><code>Tree</code>, <code>Node</code>, Newick I/O, comparisons, rendering</td></tr>
+<tr><td><code>libs::feature</code></td><td><code>FeatureVector</code> for <code>mat from-vector</code> and coordinate metrics</td></tr>
+<tr><td><code>libs::linalg</code></td><td>Distance and similarity primitives</td></tr>
+<tr><td><code>libs::io</code></td><td><code>read_lines</code>, <code>reader</code>, <code>writer</code></td></tr>
+<tr><td><code>libs::par</code></td><td>Parallel helper utilities (built on <code>rayon</code>)</td></tr>
+</tbody>
+</table>
+</div>
+<p>All fallible functions return <code>anyhow::Result</code>, so a <code>main</code> returning <code>anyhow::Result&lt;()&gt;</code> can use
+<code>?</code> directly.</p>
+<h2 id="parse-a-tree-and-query-it"><a class="header" href="#parse-a-tree-and-query-it">Parse a tree and query it</a></h2>
+<pre class="playground"><code class="language-rust">use necom::libs::phylo::tree::Tree;
+
+fn main() -&gt; anyhow::Result&lt;()&gt; {
+    let tree = Tree::from_newick("((A:1,B:2)AB:3,C:4)Root;")?;
+
+    println!("{} nodes", tree.len()); // 5
+
+    let root = tree.get_root().unwrap();
+    println!("{:?}", tree.get_leaf_names()); // [Some("C"), Some("B"), Some("A")]
+
+    let a = tree.get_node_by_name("A").unwrap();
+    let c = tree.get_node_by_name("C").unwrap();
+
+    // (weighted distance, number of edges)
+    println!("{:?}", tree.get_distance(a, c)?); // (8.0, 3)
+
+    for id in tree.preorder(root) {
+        if let Some(node) = tree.get_node(id) {
+            println!("{} {}", id, node.name.as_deref().unwrap_or("-"));
+        }
+    }
+
+    Ok(())
+}</code></pre>
+<p><code>Tree::from_file()</code> instead returns <code>Vec&lt;Tree&gt;</code>, because a Newick file may hold several trees:</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>use necom::libs::phylo::tree::Tree;
+
+let trees = Tree::from_file("trees.nwk")?;
+for tree in &amp;trees {
+    println!("{} leaves", tree.get_leaves().len());
+}
+<span class="boring">}</span></code></pre>
+<h2 id="cluster-a-distance-matrix"><a class="header" href="#cluster-a-distance-matrix">Cluster a distance matrix</a></h2>
+<p><code>linkage()</code> and <code>linkage_inplace()</code> accept anything implementing <code>MatrixView&lt;f32&gt;</code>.
+<code>linkage_inplace()</code> consumes a <code>CondensedMatrix</code>, avoiding an extra allocation.</p>
+<pre class="playground"><code class="language-rust">use necom::libs::clust::hier::{linkage_inplace, to_tree, Method};
+use necom::libs::pairmat::CondensedMatrix;
+
+fn main() -&gt; anyhow::Result&lt;()&gt; {
+    // Condensed upper triangle: d(A,B) = 1, d(A,C) = 4, d(B,C) = 4.
+    let matrix = CondensedMatrix::from_vec(3, vec![1.0, 4.0, 4.0])?;
+
+    let steps = linkage_inplace(matrix, Method::Average);
+    println!("{} merge steps", steps.len()); // 2
+
+    let names: Vec&lt;String&gt; = ["A", "B", "C"].iter().map(|s| s.to_string()).collect();
+    let tree = to_tree(&amp;steps, &amp;names)?;
+
+    println!("{}", tree.to_newick()); // (C:2,(A:0.5,B:0.5):1.5);
+    Ok(())
+}</code></pre>
+<p>To start from a file instead of a vector, read a PHYLIP matrix with
+<code>NamedMatrix::from_relaxed_phylip()</code> and split it with <code>into_parts()</code>:</p>
+<pre class="playground"><code class="language-rust">use necom::libs::clust::hier::{linkage_inplace, to_tree, Method};
+use necom::libs::pairmat::NamedMatrix;
+
+fn main() -&gt; anyhow::Result&lt;()&gt; {
+    let matrix = NamedMatrix::from_relaxed_phylip("dist.phy")?;
+    let (names, condensed) = matrix.into_parts();
+
+    let steps = linkage_inplace(condensed, Method::Ward);
+    let tree = to_tree(&amp;steps, &amp;names)?;
+
+    println!("{}", tree.to_newick());
+    Ok(())
+}</code></pre>
+<h2 id="cut-a-tree-into-clusters"><a class="header" href="#cut-a-tree-into-clusters">Cut a tree into clusters</a></h2>
+<p><code>cut::cut()</code> dispatches to every strategy that <code>necom cut</code> exposes and returns a <code>Partition</code>.
+Cluster IDs are 1-based; unassigned leaves keep ID <code>0</code>.</p>
+<pre class="playground"><code class="language-rust">use necom::libs::cut::{self, Method};
+use necom::libs::phylo::tree::Tree;
+
+fn main() -&gt; anyhow::Result&lt;()&gt; {
+    let tree = Tree::from_newick("((A:1,B:1):1,C:4);")?;
+
+    let partition = cut::cut(&amp;tree, Method::K(2))?;
+    println!("{} clusters", partition.num_clusters); // 2
+
+    let mut clusters: Vec&lt;_&gt; = partition.get_clusters().into_iter().collect();
+    clusters.sort_by_key(|(cluster_id, _)| *cluster_id);
+    for (cluster_id, members) in clusters {
+        let names: Vec&lt;String&gt; = members
+            .iter()
+            .filter_map(|&amp;id| tree.get_node(id).and_then(|n| n.name.clone()))
+            .collect();
+        println!("{}: {}", cluster_id, names.join(", "));
+    }
+
+    Ok(())
+}</code></pre>
+<p>Threshold-based variants take an <code>f64</code> instead of a count: <code>Method::Height(h)</code>,
+<code>Method::RootDist(d)</code>, <code>Method::MaxClade(t)</code>, <code>Method::AvgClade(t)</code>, <code>Method::MedClade(t)</code>,
+<code>Method::SumBranch(t)</code>, <code>Method::SingleLinkage(t)</code>, and <code>Method::Inconsistent(t, depth)</code>.</p>
+<h2 id="compare-two-partitions"><a class="header" href="#compare-two-partitions">Compare two partitions</a></h2>
+<p><code>evaluate()</code> takes two <code>LabelMap</code>s (<code>HashMap&lt;String, u32&gt;</code>, one label per item) and returns all
+twelve external metrics at once.</p>
+<pre class="playground"><code class="language-rust">use necom::libs::eval::{evaluate, LabelMap};
+
+fn main() {
+    let mut truth = LabelMap::new();
+    truth.insert("A".to_string(), 0);
+    truth.insert("B".to_string(), 0);
+    truth.insert("C".to_string(), 1);
+
+    let mut observed = LabelMap::new();
+    observed.insert("A".to_string(), 0);
+    observed.insert("B".to_string(), 0);
+    observed.insert("C".to_string(), 1);
+
+    let metrics = evaluate(&amp;observed, &amp;truth);
+    println!("ARI {:.3}  AMI {:.3}  V-measure {:.3}", metrics.ari, metrics.ami, metrics.v_measure);
+}</code></pre>
+<p>Distance-based and coordinate-based metrics are separate entry points
+(<code>silhouette_score</code>, <code>davies_bouldin_score</code>, <code>calinski_harabasz_score</code>, …); see the <code>eval</code> module
+docs for the exact input types.</p>
+<h2 id="notes-and-pitfalls"><a class="header" href="#notes-and-pitfalls">Notes and pitfalls</a></h2>
+<ul>
+<li><strong><code>NodeId</code> is not stable across <code>compact()</code>.</strong> Nodes are removed lazily; <code>Tree::compact()</code>
+renumbers every surviving node, invalidating any <code>NodeId</code> you already hold. <code>algo::prune_nodes()</code>
+and friends compact internally, so re-query by name afterwards.</li>
+<li><strong>Leaf order is traversal order, not file order.</strong> <code>get_leaves()</code> and <code>get_leaf_names()</code> use an
+explicit-stack DFS, so leaves come back depth-first with sibling order reversed — for
+<code>((A,B),C)</code> you get <code>C, B, A</code>. Sort explicitly if you need a stable order.</li>
+<li><strong>Matrix distances are <code>f32</code>, tree branch lengths are <code>f64</code>.</strong> <code>CondensedMatrix</code> stores <code>f32</code>;
+<code>Node::length</code> and all tree distance queries use <code>f64</code>.</li>
+<li><strong><code>Node::set_length()</code> normalises bad input.</strong> Zero, negative, <code>NaN</code>, and infinite lengths are
+stored as <code>None</code>; <code>Node::finite_length()</code> reports them as <code>0.0</code>.</li>
+<li><strong>Rendering has two layers.</strong> Convenience methods live on <code>Tree</code> (<code>to_newick</code>,
+<code>to_newick_with_format</code>, <code>to_newick_subtree</code>, <code>to_dot</code>, <code>to_svg</code>); the same functions are exposed
+as free functions under <code>libs::phylo::tree::io</code>, plus <code>io::to_forest</code> for LaTeX.</li>
+<li><strong>No feature flags.</strong> <code>rayon</code> parallelism is compiled in unconditionally and used where the
+algorithms document it.</li>
+<li><strong>Output formatting is not your concern.</strong> The <code>format</code> submodules in <code>clust</code>, <code>cut</code>, and <code>eval</code>
+produce the exact text that the CLI prints; reuse them if you want identical output.</li>
+</ul>
+<h2 id="related-documentation"><a class="header" href="#related-documentation">Related documentation</a></h2>
+<ul>
+<li><a href="https://docs.rs/necom">docs.rs/necom</a> for the generated API reference, or
+<code>cargo doc --open -p necom</code> for a local build.</li>
+<li><a href="#necom-nwk">Newick Trees</a>, <a href="#necom-mat">Matrix Processing</a>, <a href="#necom-clust">Clustering</a>, <a href="#necom-cut">Tree Cutting</a>,
+<a href="#necom-eval">Evaluation</a> for the behaviour behind each function.</li>
+<li><a href="#necom-file-formats">File Formats</a> for the input formats the loaders accept.</li>
+</ul>
+<div style="break-before: page; page-break-before: always;"></div>
 <h1 id="cut"><a href="#cut" class="header">cut</a></h1>
 <p>Cut a Newick tree into flat clustering partitions.</p>
 <p><code>necom cut</code> is split into five focused subcommands. Run <code>necom cut &lt;subcommand&gt; --help</code> for detailed options.</p>
@@ -2631,7 +2886,7 @@ lengths. See <a href="#necom-nwk"><code>docs/nwk.md</code></a> for the full spec
 <ul>
 <li>Exactly one method option must be provided: <code>--k</code>, <code>--height</code>, <code>--root-dist</code>, <code>--max-clade</code>, <code>--avg-clade</code>, <code>--med-clade</code>, <code>--sum-branch</code>, <code>--leaf-dist-max</code>, <code>--leaf-dist-min</code>, <code>--leaf-dist-avg</code>, <code>--max-edge</code> (<code>--single-linkage</code>), <code>--inconsistent</code>.</li>
 <li><code>--k</code> must be a positive integer.</li>
-<li><code>--deep</code> controls the depth used by the <code>inconsistent</code> method (default: <code>2</code>).</li>
+<li><code>--deep</code> controls the depth used by the <code>inconsistent</code> method (default: <code>2</code>). It matches SciPy’s <code>d</code>, so the node itself counts as the first level.</li>
 <li><code>--rep</code> selects the cluster representative: <code>root</code> (default), <code>first</code>, or <code>medoid</code>.</li>
 <li><code>--support &lt;S&gt;</code> treats edges with support <code>&lt; S</code> as effectively infinite length, forcing a cut at low-support positions. Nodes without explicit support default to <code>100.0</code>.</li>
 <li>Distance/height thresholds must be non-negative finite numbers.</li>
@@ -2747,7 +3002,7 @@ lengths. See <a href="#necom-nwk"><code>docs/nwk.md</code></a> for the full spec
 <li>Exactly one method flag must be provided: <code>--k</code>, <code>--height</code>, <code>--root-dist</code>, <code>--max-clade</code>, <code>--avg-clade</code>, <code>--med-clade</code>, <code>--sum-branch</code>, <code>--leaf-dist-max</code>, <code>--leaf-dist-min</code>, <code>--leaf-dist-avg</code>, <code>--max-edge</code> (<code>--single-linkage</code>), <code>--inconsistent</code>.</li>
 <li><code>--range</code> is required and must be <code>start,end,step</code> with comma separators and no spaces.</li>
 <li><code>--k --range</code> requires integer values and the start must be at least <code>1</code>.</li>
-<li><code>--deep</code> controls the depth for the <code>inconsistent</code> method (default: <code>2</code>).</li>
+<li><code>--deep</code> controls the depth for the <code>inconsistent</code> method (default: <code>2</code>). It matches SciPy’s <code>d</code>, so the node itself counts as the first level.</li>
 <li>Distance/height thresholds must be non-negative finite numbers.</li>
 <li><code>--support &lt;S&gt;</code> treats edges with support <code>&lt; S</code> as effectively infinite length.</li>
 <li>The <code>--format</code> and <code>--rep</code> options are not available in scan mode.</li>
@@ -3009,7 +3264,7 @@ lengths. See <a href="#necom-nwk"><code>docs/nwk.md</code></a> for the full spec
 </ul>
 </li>
 <li>In <code>cluster</code> format, the representative is placed first; in <code>pair</code> format, it is the first column.</li>
-<li>During initialization, input similarities smaller than or equal to <code>1e-5</code> (including negative values) are treated as zero and ignored. This initial filtering threshold is independent of the <code>--prune</code> threshold used during iterations.</li>
+<li>During initialization, input similarities smaller than or equal to <code>1e-5</code> (including negative values) are treated as zero and ignored. This initial filtering threshold is independent of the <code>--prune</code> threshold used during iterations. Elements left without any remaining similarity are emitted as singleton clusters.</li>
 <li>Reference: Stijn van Dongen, Graph Clustering by Flow Simulation. PhD thesis, University of Utrecht, May 2000.</li>
 </ul>
 <p>Examples:</p>
@@ -3068,7 +3323,7 @@ lengths. See <a href="#necom-nwk"><code>docs/nwk.md</code></a> for the full spec
 </ul>
 <p>Notes:</p>
 <ul>
-<li><code>--scan &lt;start,end,step&gt;</code>: required. Epsilon scan range. All values must be positive finite numbers and <code>start &lt;= end</code>. The explicit <code>end</code> value is always included.</li>
+<li><code>--scan &lt;start,end,step&gt;</code>: required. Epsilon scan range. All values must be positive finite numbers, <code>start &lt;= end</code>, and the range must contain at most 1,000,000 steps. The explicit <code>end</code> value is always included.</li>
 <li><code>--min-points &lt;N&gt;</code>: minimum number of points (including the point itself) to form a dense region (default: <code>4</code>).</li>
 <li><code>--min-pct &lt;P&gt;</code>: alternative to <code>--min-points</code>; specify the minimum as a fraction of the total number of samples (range <code>(0, 1]</code>). The effective value is <code>ceil(P * n_samples)</code>. Mutually exclusive with <code>--min-points</code>.</li>
 <li><code>--same &lt;V&gt;</code>: default score of identical element pairs (default: <code>0.0</code>).</li>
@@ -3558,7 +3813,7 @@ lengths. See <a href="#necom-nwk"><code>docs/nwk.md</code></a> for the full spec
 <li>Use <code>-I</code> to exclude internal nodes and <code>-L</code> to exclude leaf nodes.</li>
 <li>Use <code>-n</code> / <code>-l</code> / <code>-x</code> to restrict reported nodes to a name, name-list file, or regex.</li>
 <li>When no name-based filter is given, all selected nodes (respecting <code>-I</code>/<code>-L</code>) are reported.</li>
-<li><code>--mode phylip</code> requires all selected nodes to be named; node names cannot contain whitespace characters.</li>
+<li><code>--mode phylip</code> requires all selected nodes to be named; node names cannot contain whitespace characters. Use <code>-I</code> to omit unnamed internal nodes.</li>
 </ul>
 <p>Examples:</p>
 <ol>
@@ -3571,8 +3826,8 @@ lengths. See <a href="#necom-nwk"><code>docs/nwk.md</code></a> for the full spec
 <code>necom nwk distance tree.nwk --mode pairwise</code></p>
 </li>
 <li>
-<p>Generate a PHYLIP matrix
-<code>necom nwk distance tree.nwk --mode phylip &gt; matrix.phy</code></p>
+<p>Generate a PHYLIP matrix from the named leaves
+<code>necom nwk distance tree.nwk --mode phylip -I &gt; matrix.phy</code></p>
 </li>
 <li>
 <p>Distances to parent for leaves only
@@ -3595,6 +3850,7 @@ lengths. See <a href="#necom-nwk"><code>docs/nwk.md</code></a> for the full spec
 <li>By default, prints the tree indented with two spaces (<code>--text</code> / <code>-t</code> “  “).</li>
 <li>Use <code>--text</code> / <code>-t</code> to customize the indentation string.</li>
 <li>Use <code>--compact</code> / <code>-c</code> to output the tree as a single line.</li>
+<li><code>--text</code> and <code>--compact</code> cannot be combined.</li>
 <li>The default output is valid Newick.</li>
 <li>Using non-whitespace characters for <code>--text</code> may produce invalid Newick.</li>
 </ul>
@@ -3628,7 +3884,8 @@ lengths. See <a href="#necom-nwk"><code>docs/nwk.md</code></a> for the full spec
 <li>Use <code>-I</code> to exclude internal nodes and <code>-L</code> to exclude leaf nodes.</li>
 <li>Selection options (<code>-n</code>, <code>-l</code>, <code>-x</code>) can be combined.</li>
 <li>With <code>-D</code>, descendants of selected internal nodes are also included.</li>
-<li><code>-M</code> verifies that the selected nodes form a clade with at least two nodes.</li>
+<li><code>-M</code> verifies that the selected nodes form a clade with at least two nodes. When the selection
+is not a clade, a warning is printed and no labels are written for that tree.</li>
 <li>Duplicate node names may affect selection and clade checks.</li>
 <li>Extra columns (<code>-c</code> / <code>--column</code>):
 <ul>
