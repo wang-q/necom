@@ -108,7 +108,7 @@ impl Coordinates {
                         fv.name()
                     );
                 }
-                data.insert(fv.name().clone(), vec);
+                data.insert(fv.name().to_string(), vec);
                 data_line_no += 1;
             } else {
                 return Err(anyhow::anyhow!(

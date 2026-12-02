@@ -10,6 +10,7 @@ pub mod k_medoids;
 pub mod mcl;
 pub mod medoid;
 pub mod nj;
+pub mod scan_dbscan;
 pub mod upgma;
 
 use anyhow::Result;

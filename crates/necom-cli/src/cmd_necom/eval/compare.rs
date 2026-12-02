@@ -94,9 +94,10 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .get_one::<String>("infile")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
     let compare_file = args.get_one::<String>("compare_file");
-    if infile == "stdin" && compare_file.map(|s| s == "stdin").unwrap_or(false) {
-        anyhow::bail!("only one input file may be \"stdin\" per invocation");
-    }
+    super::ensure_single_stdin(&[
+        Some(infile.as_str()),
+        compare_file.map(|s| s.as_str()),
+    ])?;
     let trees1 = load_trees(infile)?;
 
     // 2. Load second file (if provided) or self-compare against trees1

@@ -20,10 +20,10 @@ pub struct FeatureVector {
 
 impl FeatureVector {
     // Immutable accessors
-    pub fn name(&self) -> &String {
+    pub fn name(&self) -> &str {
         &self.name
     }
-    pub fn list(&self) -> &Vec<f32> {
+    pub fn list(&self) -> &[f32] {
         &self.list
     }
 
@@ -34,7 +34,7 @@ impl FeatureVector {
     /// let name = "Es_coli_005008_GCF_013426115_1".to_string();
     /// let list : Vec<f32> = vec![1.0,5.0,2.0,7.0,6.0,6.0];
     /// let entry = FeatureVector::from(&name, &list);
-    /// # assert_eq!(*entry.name(), "Es_coli_005008_GCF_013426115_1");
+    /// # assert_eq!(entry.name(), "Es_coli_005008_GCF_013426115_1");
     /// # assert_eq!(*entry.list().get(1).unwrap(), 5f32);
     /// ```
     pub fn from(name: &str, vector: &[f32]) -> Self {
@@ -56,7 +56,7 @@ impl FeatureVector {
     /// # use necom::libs::feature::FeatureVector;
     /// let line = "Es_coli_005008_GCF_013426115_1\t1\t5\t2\t7\t6\t6".to_string();
     /// let entry = FeatureVector::parse(&line).unwrap();
-    /// # assert_eq!(*entry.name(), "Es_coli_005008_GCF_013426115_1");
+    /// # assert_eq!(entry.name(), "Es_coli_005008_GCF_013426115_1");
     /// # assert_eq!(*entry.list().get(1).unwrap(), 5f32);
     /// ```
     pub fn parse(line: &str) -> anyhow::Result<FeatureVector> {
@@ -169,7 +169,7 @@ mod tests {
         let line = "A\t1.0\t2.0\t3.0";
         let fv = FeatureVector::parse(line).unwrap();
         assert_eq!(fv.name(), "A");
-        assert_eq!(fv.list(), &vec![1.0, 2.0, 3.0]);
+        assert_eq!(fv.list(), &[1.0, 2.0, 3.0]);
     }
 
     #[test]
@@ -267,10 +267,10 @@ mod tests {
 
         // Verify specific binarization outcomes: >0.0 -> 1.0, else 0.0.
         assert_eq!(entries[0].name(), "A");
-        assert_eq!(entries[0].list(), &vec![1.0, 0.0, 0.0, 1.0]);
+        assert_eq!(entries[0].list(), &[1.0, 0.0, 0.0, 1.0]);
 
         assert_eq!(entries[1].name(), "B");
-        assert_eq!(entries[1].list(), &vec![0.0, 0.0, 1.0, 1.0]);
+        assert_eq!(entries[1].list(), &[0.0, 0.0, 1.0, 1.0]);
 
         Ok(())
     }

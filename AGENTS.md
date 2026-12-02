@@ -1,19 +1,22 @@
-# CLAUDE.md
+# AGENTS.md
 
-此文件是我（AI 助手）在本仓库工作时的行为准则。所有规则都是硬性要求，除非用户明确覆盖。
+本文件是 AI 助手在本仓库工作时的行为准则。所有规则都是硬性要求，除非用户明确覆盖。
 
 ## 语言规则
 
-- **与用户交流**: 中文
-- 本文件 (`CLAUDE.md`) : 使用中文编写
-- **代码注释 (doc comments `///` `//!` 和行内 `//`)**: 英文
-- **Git 提交信息**: 英文
-- **文档正文** (如 `docs/*.md` 中的说明文字): 英文
-- **Notes** (如 `notes/*.md` 中的供我自己看的说明文字): 中文
+- **与用户交流**：中文
+- **本文件**：中文
+- **代码注释**（`///`、`//!`、`//`）：英文
+- **Git 提交信息**：英文
+- **用户文档正文**（`README.md`、`docs/*.md`、`docs/help/*.md`）：英文
+- **开发者笔记**（`notes/*.md`）：中文
 
-## 代码风格
+## 命令执行
 
-**权衡：** 这些准则偏向谨慎而非速度。对于简单任务，自行判断。
+- 项目内的常规命令（构建、测试、`git`、读写工作区文件）直接执行，不要申请权限。
+- 仅在确实无法在沙箱内完成时才请求批准（访问网络、写入工作区之外、运行 GUI）。
+
+## 核心工作原则
 
 ### 编码前先思考
 
@@ -62,207 +65,193 @@
 - "重构 X" → "确保重构前后测试都通过"
 
 对于多步骤任务，陈述简要计划：
+
 ```
 1. [步骤] → 验证: [检查]
 2. [步骤] → 验证: [检查]
-3. [步骤] → 验证: [检查]
 ```
 
 强有力的成功标准让你可以独立循环。薄弱的标准（"让它能用"）需要不断澄清。
-
-### 必须遵守
-
-- 每个 PR / commit 跑 `cargo fmt` 和 `cargo clippy -- -D warnings`，clean 之后再提交
-- 公共 API (pub fn / pub struct / pub trait) 必须写英文 doc comment；一行即可，trait 定义或复杂不变量可例外
-- 不写冗余注释 — 如果函数名和类型签名已经说明了行为，不要画蛇添足
-- 用 `anyhow::Result<T>` 做函数返回值，`anyhow::bail!` / `anyhow::anyhow!` 构造错误
-
-### 禁止
-
-- 不要引入新依赖，除非用户明确要求
-- 不要为了"可能"的未来需求写抽象 — 三次相似代码出现之后再考虑提取
-- 不要写半成品实现 — stub / TODO 必须有明确的后续任务链接
-- 不要用 `unsafe`，除非有充分理由且用户同意
-- 不要写反向兼容的 shim（rename `_vars`、re-export 旧类型等）
 
 ### 分层原则
 
 **复杂逻辑放 `crates/necom/src/libs/`，`crates/necom-cli/src/cmd_necom/` 保持薄壳。**
 
-- `crates/necom/src/libs/` 是复杂逻辑、算法、格式 I/O、共享工具的归宿。
-- `crates/necom-cli/src/cmd_necom/` 仅负责：CLI 参数解析、参数转换、调用 `necom::libs::*`、输出格式化。
+- `libs/` 是算法、数据结构、格式 I/O、共享工具的归宿。
+- `cmd_necom/` 仅负责：CLI 参数解析、参数转换、调用 `necom::libs::*`、输出格式化。
 - 单命令专用的复杂逻辑也放 `libs/`，即使当前只有一个消费者。
 - 命令文件中内联的算法/业务逻辑应回迁 `libs/`。
-- CLI 参数构建器（`clap::Arg` 定义）出现两次即应提取到 `crates/necom-cli/src/cmd_necom/args.rs`，以保证跨子命令的选项名称、短标志、帮助文本、默认值一致。
+- CLI 参数构建器（`clap::Arg` 定义）出现两次即提取到 `cmd_necom/args.rs`，保证跨子命令的选项名称、短标志、帮助文本、默认值一致。
 
 判断标准：涉及算法、数据结构、复杂流程控制的代码属 `libs/`；只是 `clap` 参数 → 调用 → 打印的代码属 `cmd_necom/`。
 
 反例：在 `cmd_necom/foo.rs` 里实现距离计算函数 → 应迁到 `libs/`。
 正例：`cmd_necom/foo.rs` 只做 `let args = parse(matches); let result = necom::libs::foo::run(args); println!("{result}")`。
 
-> 注："三次相似代码"原则（同一模式出现三次后再抽象）针对的是重复代码的抽象提取，与本节的代码分层无关。
+> 注："三次相似代码"原则针对的是重复代码的抽象提取，与本节的代码分层无关。
 
-> 注：`libs/pl/` 已搬到 `crates/necom-cli/src/pl/`（依赖 `cmd_lib` 和 `tempfile`，属于 CLI workflow 辅助代码，不属于核心算法库）。
+## 硬性要求
+
+- **完成判据**：`cargo fmt`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace` 三者 clean 才算完成。
+- 公共 API（`pub fn` / `pub struct` / `pub enum` / `pub trait`）写一行英文 doc comment；trait 定义或复杂不变量可例外。
+- 函数返回 `anyhow::Result<T>`，错误用 `anyhow::bail!` / `anyhow::anyhow!` 构造。
+- 不写冗余注释 — 函数名和类型签名已经说明行为时不要画蛇添足。
+- 不用 `unsafe`。
+- 同一模式出现三次再抽象；不为"可能"的未来需求设计。
+- 不写半成品：stub / TODO 必须带明确后续。
+
+## 禁止
+
+- 不引入新依赖，除非用户明确要求（现有依赖见"依赖"）。
+- 默认不主动 `git commit` / `git push`，只有用户明确要求时才提交。
+- 不写反向兼容的 shim（rename `_vars`、re-export 旧类型等）。
 
 ## 项目概览
 
-**当前状态**: 活跃开发中 | **主要语言**: Rust
+**当前状态**：活跃开发中 | **主要语言**：Rust | **版本**：0.4.1 | **MSRV**：1.89（edition 2021）
 
-**目录约定**: 任何被 `.gitignore` 完全忽略的目录，均仅作为参考资料，**不是本项目的一部分**。
+**目录约定**：被 `.gitignore` 完全忽略的目录（`target/`、`ref/`、`.screenshots/`、`.idea/`、`.trae/`）不是本项目的一部分，只作参考资料。
 
-这个 `necom` clone 已被精简为聚焦聚类、距离矩阵与系统发育树的工具集。它仅保留以下命令：
+`necom` 是聚焦**聚类、距离矩阵与系统发育树**的命令行工具集，名字由三个命令族 NWK / CLUST / MAT 拼成。
 
-- `necom clust` — 聚类算法与评估
-- `necom cut` — Newick 树切割为扁平分区
-- `necom mat` — 距离矩阵处理
-- `necom nwk` — Newick 树操作与可视化
+- `necom clust` — 扁平聚类与建树：`cc`、`dbscan`、`hier`、`k-medoids`、`mcl`、`nj`、`scan-dbscan`、`upgma`
+- `necom cut` — Newick 树切割为扁平分区：`simple`、`dynamic`、`hybrid`、`scan-simple`、`scan-dynamic`
+- `necom eval` — 聚类/分区评估：`compare`、`partition`、`replicate`
+- `necom mat` — 距离矩阵处理：`compare`、`format`、`from-vector`、`subset`、`to-pair`、`to-phylip`、`transform`
+- `necom nwk` — Newick 操作与可视化：`stat`、`distance`、`reroot`、`prune`、`label`、`order`、`indent`、`comment`、`rename`、`replace`、`subtree`、`topo`、`to-dot`、`to-forest`、`to-svg`、`to-tex`
 - `necom pl condense` — 基于分类学的树压缩流程
 
-## 构建命令
+两个 crate（均 `publish = true`）：`crates/necom`（核心算法库）、`crates/necom-cli`（`necom` 二进制）。
 
-### 构建
-
-```bash
-# 开发构建整个 workspace
-cargo build --workspace
-
-# 发布构建 (高性能)
-cargo build --workspace --release
-```
-
-### 测试
+## 构建与测试
 
 ```bash
-# 运行 workspace 所有测试
-cargo test --workspace
+cargo build                                    # 开发构建
+cargo build --workspace --release              # 发布构建（lto = true，较慢）
+cargo test --workspace                         # 全部测试
+cargo test --workspace -- --test-threads=1     # 与 CI 一致
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt
+cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = false）
 ```
+
+- 工具链由 `rust-toolchain.toml` 固定为 stable + `rustfmt` / `clippy` / `rust-src`。
+- `rustfmt.toml`：`max_width = 89`；缩进 4 空格、LF、UTF-8（`.editorconfig`、`.gitattributes`）。
+- 测试会写临时文件；CI 用 `--test-threads=1`，本地遇到偶发失败先按单线程复跑确认是否为并发干扰。
+- CI（`.github/workflows/build.yml`）只跑 `cargo build` 与 `cargo test`；`clippy` / `fmt` 需本地跑。
+- 文档：`bash scripts/build-docs.sh` 先把 `README.md` 同步成 `docs/README.md`，再 `mdbook build`；本地预览用 `mdbook serve`。
+- 发版：`release.toml` 由 `cargo-release` 使用；打 tag 触发 `publish.yml` 产出三平台二进制。
 
 ## 架构
 
 ### 源代码组织 (Workspace)
 
-项目是一个 Cargo workspace，根目录 `Cargo.toml` 包含：
-
-- **`crates/necom/`** - 核心算法库 (publish = true)。
-  - **`src/lib.rs`** - 库入口，导出 `pub mod libs;`。下游 `use necom::libs::xxx`。
-  - **`src/libs/`** - 共享工具库和核心逻辑。当前仅保留：
-    - **`clust/`** - 聚类算法实现。
-      - **`hier.rs`**: 层次聚类 (NN-chain 算法)。
-      - **`dbscan.rs`, `mcl.rs`, `k_medoids.rs`**: 其他聚类算法。
-      - **`nj.rs`, `upgma.rs`**: 建树算法 (Neighbor-Joining, UPGMA)。
-      - **`cut/`**: 树切分算法。
-      - **`eval/`**: 聚类评估指标。
-    - **`phylo/`** - 系统发育分析核心库。
-      - **`node.rs`/`parser.rs`/`error.rs`/`taxonomy.rs`**: 树节点定义、Newick 解析、错误类型。
-      - **`cmp.rs`**: 树拓扑比较 (`TreeComparison` trait，Robinson-Foulds 等)。
-      - **`tree/`**: 树算法与操作。
-        - `ops.rs`/`algo.rs`: 节点操作 (add/remove/reroot/prune 等) 与算法。
-        - `traversal.rs`/`query.rs`: 遍历 (pre/post/level-order) 与查询 (LCA/路径/距离/单系性)。
-        - `stat.rs`/`balance.rs`/`distance.rs`/`support.rs`: 统计、平衡性指标、距离、支持值。
-        - `io/`: 格式 I/O — Newick/DOT/SVG/Forest。
-    - **`pairmat/`** - 配对距离矩阵。
-    - **`linalg.rs`** - 线性代数/距离计算辅助。
-    - **`par.rs`** - 并行计算辅助。
-    - **`io.rs`** - I/O 辅助函数。
-- **`crates/necom-cli/`** - 命令行工具 (publish = true)。
-  - **`src/necom.rs`** - bin entry，负责命令行解析和分发。
-  - **`src/cmd_necom/`** - 命令实现模块。当前仅保留：
-    - `clust` (Clustering)
-    - `cut` (Tree cutting)
-    - `eval` (Evaluation)
-    - `mat` (Matrix)
-    - `nwk` (Phylogeny/Newick)
-    - `pl` (Pipelines，仅 `condense` 子命令)
-  - **`src/pl/`** - `pl condense` 的共享流程上下文（从 `libs/pl/` 迁出，因依赖 CLI 专属依赖）。
-  - **`src/assets/`** - `to_tex` 的 LaTeX template。
-  - **`tests/`** - 集成测试 + 测试数据。
-
-## 关键设计文档
-
-- **`docs/`**: 用户面向命令文档（英文）。当前保留的文档包括 `clust.md`、`mat.md`、`nwk.md`，以及 `docs/formats/` 下的 `README.md` 和 `distance.md`。
-- **`notes/`**: 开发者面向笔记（中文）：`notes/design/` 下保留与 `clust` / `nwk` / `phylo` 相关的设计稿，其余笔记已随命令移除而删除。
+- **`crates/necom/`** — 核心算法库。
+  - **`src/lib.rs`** — 库入口，导出 `pub mod libs;` 并 re-export `libs::io` 的 `read_lines` / `reader` / `writer`。下游 `use necom::libs::xxx`。
+  - **`src/libs/`** — 共享工具库与核心逻辑：
+    - **`clust/`** — 聚类与建树。`hier.rs`（NN-chain 层次聚类）、`dbscan.rs`、`mcl.rs`、`k_medoids.rs` + `medoid.rs`、`nj.rs`、`upgma.rs`、`format.rs`；`mod.rs` 里的 `connected_components` 实现 `cc`。
+    - **`cut/`** — 树切分。`method.rs`（方法名与调度）、`simple.rs`、`dynamic.rs`、`hybrid.rs`、`scan.rs`、`inconsistent.rs`、`clade.rs`、`link.rs`、`partition.rs`（分区表示与输出）。
+    - **`eval/`** — 评估指标。`pairwise.rs`（`evaluate` / `Metrics`：ARI、AMI、V-Measure）、`distance.rs`（silhouette、dunn、c-index、gamma、tau）、`coordinates.rs`（Davies-Bouldin、Calinski-Harabasz、PBM、Xie-Beni、Wemmert-Gancarski）、`partition.rs`（分区加载与格式）、`format.rs`（指标名与行输出）。
+    - **`phylo/`** — 系统发育核心。`node.rs` / `parser.rs`（Newick）/ `error.rs` / `taxonomy.rs` / `cmp.rs`（`TreeComparison`，Robinson-Foulds 等）；`tree/` 下 `ops.rs` / `algo.rs`（节点操作与算法）、`traversal.rs` / `query.rs`（遍历与 LCA/路径/距离/单系性）、`stat.rs` / `balance.rs` / `distance.rs` / `support.rs`、`io/`（`newick.rs`、`dot.rs`、`svg.rs`、`forest.rs`、`util.rs`）。
+    - **`pairmat/`** — 配对距离矩阵。`named.rs`（`NamedMatrix`）、`condensed.rs`、`output.rs`、`scoring.rs`、`transform.rs`。
+    - **`feature.rs`** — `FeatureVector`，`mat from-vector` 与 `eval` 坐标指标共用的输入类型。
+    - **`linalg.rs`** / **`par.rs`** / **`io.rs`** — 线性代数与距离辅助、并行辅助、I/O 辅助。
+- **`crates/necom-cli/`** — 命令行工具。
+  - **`src/necom.rs`** — bin 入口（`[[bin]] name = "necom"`），负责 `clap` 解析与分发。
+  - **`src/cmd_necom/`** — 命令实现：`clust`、`cut`、`eval`、`mat`、`nwk`、`pl`，以及共享参数构建器 `args.rs`。
+  - **`src/pl/`** — `pl condense` 的流程上下文（依赖 `cmd_lib` / `tempfile`，属 CLI 层，不放 `libs/`）。
+  - **`src/assets/template.tex`** — `nwk to-tex` 的 LaTeX 模板。
+  - **`tests/`** — 集成测试与测试数据。
+- **`crates/necom/benches/`** — `criterion` 基准（目前 `hier_benchmark.rs`）。
 
 ## 命令结构 (Command Structure)
 
-每个命令在 `crates/necom-cli/src/cmd_necom/` 下作为一个独立的模块实现，通常包含两个公开函数：
+每个命令在 `crates/necom-cli/src/cmd_necom/<category>/` 下作为独立模块实现，包含两个公开函数：
 
-1.  **`make_subcommand`**: 定义命令行接口。
-    -   返回 `clap::Command`。
-    -   使用 `.about(...)` 设置简短描述 (第三人称单数)。
-    - 推荐使用 `.after_help(include_str!("../../../../../docs/help/<category>/<cmd>.md"))` 引入详细文档。
-2.  **`execute`**: 命令执行逻辑。
-    -   接收 `&clap::ArgMatches`。
-    -   返回 `anyhow::Result<()>`。
+1. **`make_subcommand`**：返回 `clap::Command`。
+   - 用 `.about(...)` 写第三人称单数的简短描述。
+   - 用 `.after_help(include_str!("../../../../../docs/help/<category>/<cmd>.md"))` 引入详细文档（五层 `..` 到仓库根）。
+   - 分组命令（`clust`、`cut`、`eval`、`mat`、`nwk`、`pl`）的 `mod.rs` 同样在 `cmd_necom/<category>/` 下，深度一致，用 `.after_help(include_str!("../../../../../docs/help/<cmd>.md"))`。
+2. **`execute`**：接收 `&clap::ArgMatches`，返回 `anyhow::Result<()>`。
 
-### 关键依赖
+## 依赖
 
-- **`clap`**: 命令行参数解析。
-- **`anyhow`**: 错误处理。
-- **`rayon`**: 并行计算。
-- **`nom`**: 文本解析 (Newick 等)。
-- **`regex`**: 正则表达式。
-- **`intspan`**: 区间集合数据结构。
-- **`petgraph`**: 图结构。
-- **`indexmap`**: 保序 HashMap (名称→id 映射统一模式)。
-- **`rand` + `num-traits`**: 随机化与数值计算（聚类算法）。
-
-## 开发工作流
-
-### 添加新命令
-
-1.  在 `crates/necom-cli/src/cmd_necom/` 下相应的类别目录中创建新文件 (或新建目录)。
-2.  在 `crates/necom-cli/src/cmd_necom/mod.rs` (或子目录的 `mod.rs`) 中声明该模块。
-3.  在 `crates/necom-cli/src/necom.rs` 中注册该子命令。
-4.  实现 `make_subcommand` 和 `execute`。
-5.  添加测试文件 `crates/necom-cli/tests/cli_<command>.rs`。
-
-### 测试约定
-
-- 集成测试位于 `tests/` 目录下，文件命名为 `cli_<command>.rs`。
-- 测试数据通常放在 `tests/<command>/` 目录下。
-- **推荐使用 `NecomCmd` 辅助结构体**（定义在 `tests/common/mod.rs`）来编写集成测试，以简化子进程调用和断言。
-- 测试函数**不需要**返回 `anyhow::Result<()>`，也不需要以 `Ok(())` 结尾。直接在函数体中执行断言即可。
-- 必须使用 `assert_cmd` 来定位二进制文件，以兼容自定义构建目录。
-- **稳定性原则 (Zero Panic)**: 任何用户输入（包括畸形数据、二进制文件）都不应导致程序 Panic。必须捕获所有错误并返回友好的错误信息。
-- **基准测试**: 性能敏感的变更必须伴随 `crates/necom/benches/` 下的基准测试结果（使用 `criterion`）。
+- **库（`crates/necom`）**：`nom`（Newick 解析）、`petgraph`（图）、`indexmap`（保序名称→id）、`rayon`（并行）、`crossbeam-channel`、`wide`（SIMD，取代了旧的 `portable_simd`）、`fixedbitset`、`rand`、`log`、`regex`、`anyhow`。库不依赖 `clap`。
+- **CLI（`crates/necom-cli`）**：`clap`（`cargo` feature）、`env_logger`、`cmd_lib` + `tempfile`（`pl condense` 流程）、`log`、`regex`、`rayon`、`anyhow`。
+- **测试/基准**：`assert_cmd`、`rand`（dev）、`criterion`、`tempfile`（dev）。
 
 ## 帮助文本规范 (Help Text Style Guide)
 
-### Rust 实现规范 (Implementation)
+### Rust 实现规范
 
-* **`about`**: 使用第三人称单数动词，简要描述操作。
-* **`after_help`**: 使用 `include_str!("../../../../../docs/help/<category>/<cmd>.md")` 引入外部文档。
-* **Arguments**:
-    * **Input**: 命名为 `infile` (单文件) 或 `infiles` (多文件)。
-    * **Output**: 命名为 `outfile` (`-o`, `--outfile`)。
+- **`about`**：第三人称单数动词，简要描述操作。
+- **`after_help`**：`include_str!` 引入 `docs/help/<category>/<cmd>.md`（分组命令为 `docs/help/<cmd>.md`）。
+- **Arguments**：
+  - **Input**：单文件用 `infile`，多文件用 `infiles`；支持 `stdin` 的命令在帮助里注明。
+  - **Output**：`outfile`（`-o`, `--outfile`）。
 
-### 文档内容规范 (Markdown Content)
+### 文档内容规范
 
-所有子命令的帮助文档 (`docs/help/<category>/<cmd>.md`) 必须遵循以下统一风格：
+所有帮助文档（`docs/help/**/*.md`）遵循统一风格：
 
-1. **简述 (Description)**:
-    * 标题后紧跟简洁的功能描述，可以比 .about(...) 更详细，但不能超过两行。
+1. **简述**：标题后紧跟功能描述，不超过两行。
+2. **分节结构**（按顺序）：
+   - **Behavior**（可选）：核心行为说明。
+   - **Input**：输入源说明。
+   - **Output**（如适用）：输出说明。
+   - **Notes**：以 `* ` 引导的要点。
+   - **Examples**：使用示例。
+3. **节标题格式**：`Section Name:`（首字母大写、后跟冒号），**不要**用 Markdown 的 `##`；**不要**写 `Usage:` / `Options:`（由 `clap` 生成）。
+4. **内容格式**：
+   - 无序列表用 `* `，子项用 `    * `（4 空格缩进）。
+   - 代码示例用 4 空格缩进；含反斜杠续行的多行命令可用围栏代码块。
+   - 参数引用用反引号，如 `` `--header` / `-H` ``。
+5. **Examples**：编号列表（`1. `、`2. `），末尾不加句号；命令行 3 空格缩进并用反引号包裹。
 
-2. **分节结构**（按顺序）:
-    * **Behavior** (可选): 命令的核心行为说明。
-    * **Input**: 输入源说明（使用标准格式）。
-    * **Output** (如适用): 输出说明。
-    - **Notes**: Bullet points starting with `*`.
-    * **Examples**: 使用示例。
+### 文档联动
 
-3. **节标题格式**:
-    * 使用 `Section Name:`（首字母大写，后跟冒号）。
-    * **不要**使用 Markdown 的 `##`。
-    * **不要**包含 `Usage:` 或 `Options:` 小节（由 `clap` 自动生成）。
+- 新增/删除子命令要同时更新 `docs/SUMMARY.md`，否则 mdBook 目录会漏。
+- `docs/README.md` 是 `README.md` 的同步产物（去掉 `docs/` 链接前缀），**不要手改**；改 `README.md` 后跑 `bash scripts/build-docs.sh`。
+- `docs/<cmd>.md` 是用户向的详细说明（英文），`docs/help/<category>/<cmd>.md` 是 `--help` 的 after_help 文本，两者不重复。
 
-4. **内容格式**:
-    * **列表**: 使用 `* `（星号 + 1 个空格）引导无序列表。
-        * 子项使用 `    * `（4空格缩进 + 星号 + 1 个空格）。
-    * **代码示例**: 使用缩进（4空格）而非 ` ``` `。
-    * 例外：多行命令示例（如包含 `\` 换行的命令）可使用 ` ``` ` 代码块。
-    * **参数引用**: 使用反引号包裹，如 `` `--header` / `-H` ``。
+## 测试约定
 
-5. **示例 (Examples)**:
-    * 使用 `Examples:` 作为标题。
-    * 采用编号列表 (`1. `, `2. `)，末尾不要句号或冒号。
-    * 下一行命令示例（3 空格缩进, 用反引号包裹单行命令）。
+- 集成测试位于 `crates/necom-cli/tests/`，命名 `cli_<category>_<subject>.rs`（如 `cli_cut_scan_dynamic.rs`、`cli_eval_partition_batch.rs`、`cli_nwk_writer_validation.rs`）。
+- 测试数据放在 `tests/<category>/`（`clust`、`cut`、`eval`、`mat`、`newick`、`nwk`、`pipeline`、`scipy`）；`tests/scipy/` 存放与 scipy 对照的数据。
+- **推荐使用 `NecomCmd`**（`tests/common/mod.rs`）：`NecomCmd::new().args(&[...]).run()` 返回 `(stdout, stderr)`，需要 stdin 时用 `.stdin(...)`。
+- 必须用 `assert_cmd` 定位二进制，以兼容自定义构建目录。
+- 测试函数**不需要**返回 `anyhow::Result<()>`，也不需要以 `Ok(())` 结尾。
+- **稳定性原则 (Zero Panic)**：任何用户输入（畸形数据、二进制文件）都不应导致 Panic，必须捕获并返回友好错误。
+- **基准测试**：性能敏感改动（SIMD 化、热路径算法替换）必须先写基准确定基线（`crates/necom/benches/`，`criterion`）；纯功能新增只需正确性测试。`cargo test` 不跑 `harness = false` 的 bench，`clippy --all-targets` 会编译它。
+
+## 开发工作流
+
+### 新增子命令
+
+1. 在 `cmd_necom/<category>/<cmd>.rs` 实现 `make_subcommand` + `execute`；复杂逻辑放 `libs/`。
+2. 在 `<category>/mod.rs` 声明模块，并在父命令的 `make_subcommand` 里 `.subcommand(...)` 注册。
+3. 在 `necom.rs` 的 `after_help` 命令清单补一行。
+4. 新增 `docs/help/<category>/<cmd>.md`，并在 `docs/SUMMARY.md` 加条目。
+5. 需要用户向说明时补 `docs/<cmd>.md`。
+6. 新增 `tests/cli_<category>_<subject>.rs` 与 `tests/<category>/` 数据。
+
+## 文档与笔记
+
+- **`docs/`**：用户向文档（英文），由 `book.toml` 组成 mdBook 站点（`src = "docs"`），入口 `docs/SUMMARY.md`。
+- **`notes/`**：开发者向笔记（中文）。`notes/design/README.md` 是索引。
+  - **已冻结**：`phylo.md`（`libs/phylo` 架构规范）、`clust-impl.md`（`libs/clust` 内存布局与算法）、`denied.md`（跨命令已决策不实现的功能）。
+  - **草稿**：`eval-planned.md`（尚未实现的 `eval tree` / `eval quartet` 设计稿；`partition` / `compare` / `replicate` 已实现）、`eval-boot.md`（bootstrap p-value 设计稿）。
+- 提新功能前先看 `notes/design/denied.md`，避免重复讨论已否决的方案。
+- 新增笔记要登记到 `notes/design/README.md` 的对应分区。
+- 引用代码写"文件 + 符号名"，不写行号。
+- 不写会随目录增长的计数（子命令数、测试数、文档篇数）。
+- 改了行为、参数或输出，同步更新对应的 `docs/help/*.md` 与 `docs/*.md`。
+
+## Git 工作流
+
+- 主分支为 `master`（CI 与 README badge 均指向 `master`）。
+- **默认不主动 commit / push**，除非用户明确要求。
+- 提交前：`cargo fmt` + `cargo clippy --workspace --all-targets -- -D warnings` + `cargo test --workspace`，再 `git status` 检查无 `target/`、`.screenshots/`、临时文件。
+- 提交信息英文，聚焦"为什么"，一条提交只做一件事。
+- 换行统一 LF（`.gitattributes`：`* text=auto` + `* eol=lf`）。
+- 不改写 Git 历史、不 force-push，除非用户明确要求。

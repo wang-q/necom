@@ -142,21 +142,13 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         anyhow::bail!("--no-singletons requires --other/--truth");
     }
 
-    // Only one input stream may be stdin at a time; otherwise the second read
-    // sees EOF and produces a confusing "empty file" error.
-    let stdin_count = [
+    super::ensure_single_stdin(&[
         Some(p1_path.as_str()),
         args.get_one::<String>("other").map(|s| s.as_str()),
         args.get_one::<String>("matrix").map(|s| s.as_str()),
         args.get_one::<String>("tree").map(|s| s.as_str()),
         args.get_one::<String>("coords").map(|s| s.as_str()),
-    ]
-    .iter()
-    .filter(|&&p| p == Some("stdin"))
-    .count();
-    if stdin_count > 1 {
-        anyhow::bail!("only one input file may be \"stdin\" per invocation");
-    }
+    ])?;
 
     // Enforce mutual exclusion of evaluation targets. This applies uniformly
     // to both single and batch modes, so that users get an explicit error

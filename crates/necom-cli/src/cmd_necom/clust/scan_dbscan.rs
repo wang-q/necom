@@ -3,7 +3,9 @@ use clap::{builder, Arg, ArgMatches, Command};
 use std::io::Write;
 
 use crate::cmd_necom::clust::dbscan::resolve_min_points;
-use necom::libs::eval::{davies_bouldin_distance_score, silhouette_score, LabelMap};
+use necom::libs::clust::scan_dbscan::{
+    best_eps, cluster_at, eps_values, scan, EpsCriterion,
+};
 
 /// Build the `clust scan-dbscan` subcommand.
 pub fn make_subcommand() -> Command {
@@ -68,90 +70,29 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     let outfile = crate::cmd_necom::args::get_outfile(args);
 
-    // 2. Load Matrix
+    // 2. Load matrix and resolve min_points
     let matrix = necom::libs::pairmat::NamedMatrix::from_pair_scores(
         infile,
         opt_same,
         opt_missing,
     )?;
-    let names: Vec<String> = matrix.get_names().iter().map(|s| s.to_string()).collect();
+    let names: Vec<String> = matrix.get_names().into_iter().cloned().collect();
     let opt_min_points = resolve_min_points(args, names.len())?;
 
-    // 3. Build eps values
-    let eps_values = build_eps_values(start, end, step)?;
-
-    // 4. Scan
-    let mut best_eps: Option<f32> = None;
-    let mut best_score: Option<f64> = None;
+    // 3. Scan
+    let values = eps_values(start, end, step)?;
+    let rows = scan(&matrix, &values, opt_min_points)?;
 
     let mut writer = necom::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 
-    if opt_eps.is_none() {
-        writer.write_all(b"Epsilon\tClusters\tNoise\tSilhouette\tDBIndex\n")?;
-    }
-
-    for eps in &eps_values {
-        let mut dbscan = necom::libs::clust::dbscan::Dbscan::new(*eps, opt_min_points)?;
-        dbscan.perform_clustering(&matrix);
-        let (cluster_count, noise_count) = dbscan.counts();
-        let clusters = dbscan.results_cluster();
-
-        let partition = clusters_to_partition(&clusters, &names);
-        let silhouette = silhouette_score(&partition, &matrix);
-        let db_index = davies_bouldin_distance_score(&partition, &matrix);
-
-        if let Some(criterion) = opt_eps {
-            let score = match criterion {
-                "silhouette" => {
-                    if silhouette.is_nan() {
-                        f64::NEG_INFINITY
-                    } else {
-                        silhouette
-                    }
-                }
-                "max-clusters" => cluster_count as f64,
-                "min-noise" => -(noise_count as f64),
-                _ => unreachable!(),
-            };
-
-            let is_better = match best_score {
-                None => true,
-                Some(current) => {
-                    // Prefer smaller eps on ties.
-                    score > current || (score == current && Some(*eps) < best_eps)
-                }
-            };
-
-            if is_better {
-                best_score = Some(score);
-                best_eps = Some(*eps);
-            }
-        } else {
-            writer.write_all(
-                format!(
-                    "{}\t{}\t{}\t{}\t{}\n",
-                    format_eps(*eps),
-                    cluster_count,
-                    noise_count,
-                    format_metric(silhouette),
-                    format_metric(db_index)
-                )
-                .as_bytes(),
-            )?;
-        }
-    }
-
-    // 5. Output the best partition if requested.
+    // 4. Output
     if let Some(criterion) = opt_eps {
-        let eps = best_eps.ok_or_else(|| {
-            anyhow::anyhow!("could not select a best eps for criterion '{}'", criterion)
-        })?;
+        let criterion = EpsCriterion::parse(criterion)?;
+        let eps = best_eps(&rows, criterion)
+            .ok_or_else(|| anyhow::anyhow!("no epsilon value was scanned"))?;
 
-        let mut dbscan = necom::libs::clust::dbscan::Dbscan::new(eps, opt_min_points)?;
-        dbscan.perform_clustering(&matrix);
-        let mut clusters = dbscan.results_cluster();
-
+        let mut clusters = cluster_at(&matrix, eps, opt_min_points)?;
         let out = necom::libs::clust::format::format_flat_clusters_with_rep(
             &mut clusters,
             &names,
@@ -162,49 +103,25 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         )?;
 
         writer.write_all(out.as_bytes())?;
+    } else {
+        writer.write_all(b"Epsilon\tClusters\tNoise\tSilhouette\tDBIndex\n")?;
+        for row in &rows {
+            writer.write_all(
+                format!(
+                    "{}\t{}\t{}\t{}\t{}\n",
+                    format_eps(row.eps),
+                    row.clusters,
+                    row.noise,
+                    format_metric(row.silhouette),
+                    format_metric(row.db_index)
+                )
+                .as_bytes(),
+            )?;
+        }
     }
 
     writer.flush()?;
     Ok(())
-}
-
-/// Build the list of eps values from a validated scan range.
-fn build_eps_values(start: f64, end: f64, step: f64) -> anyhow::Result<Vec<f32>> {
-    let n_steps_f = ((end - start) / step).floor();
-    if !n_steps_f.is_finite() || n_steps_f < 0.0 || n_steps_f > i64::MAX as f64 {
-        anyhow::bail!(
-            "scan range too large: start={}, end={}, step={}",
-            start,
-            end,
-            step
-        );
-    }
-    let n_steps = n_steps_f as i64;
-
-    let mut values: Vec<f32> = Vec::with_capacity((n_steps + 2) as usize);
-    for i in 0..=n_steps {
-        values.push((start + (i as f64) * step) as f32);
-    }
-    // Ensure the explicit end value is included even when step does not
-    // evenly divide the interval.
-    if let Some(&last) = values.last() {
-        if end > (last as f64) + 1e-9 {
-            values.push(end as f32);
-        }
-    }
-    Ok(values)
-}
-
-/// Convert flat clustering results (noise points emitted as singletons) into a
-/// partition map suitable for `libs::eval` metrics.
-fn clusters_to_partition(clusters: &[Vec<usize>], names: &[String]) -> LabelMap {
-    let mut partition = LabelMap::new();
-    for (label, members) in clusters.iter().enumerate() {
-        for &idx in members {
-            partition.insert(names[idx].clone(), label as u32);
-        }
-    }
-    partition
 }
 
 /// Format a metric value, emitting `NA` for non-finite values.

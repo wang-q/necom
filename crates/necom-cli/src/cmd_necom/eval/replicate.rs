@@ -76,9 +76,10 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let replicates_file = args
         .get_one::<String>("replicates")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: replicates"))?;
-    if target_file == "stdin" && replicates_file == "stdin" {
-        anyhow::bail!("only one input file may be \"stdin\" per invocation");
-    }
+    super::ensure_single_stdin(&[
+        Some(target_file.as_str()),
+        Some(replicates_file.as_str()),
+    ])?;
     let percent = args.get_flag("percent");
     let override_root = args.get_flag("override_root");
 
