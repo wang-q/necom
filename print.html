@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-1303f53d.js";
+            window.path_to_searchindex_js = "searchindex-e76432d4.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-6f2534e5.js"></script>
@@ -307,8 +307,8 @@ necom pl condense --taxon crates/necom-cli/tests/pipeline/strains.taxon.tsv \
     crates/necom-cli/tests/pipeline/minhash.reroot.newick
 </code></pre>
 <h2 id="using-it-as-a-library"><a class="header" href="#using-it-as-a-library">Using it as a library</a></h2>
-<pre class="playground"><code class="language-rust">use necom::libs::clust::hier::{linkage_inplace, to_tree, Method};
-use necom::libs::pairmat::CondensedMatrix;
+<pre class="playground"><code class="language-rust">use necom::clust::hier::{linkage_inplace, to_tree, Method};
+use necom::pairmat::CondensedMatrix;
 
 fn main() -&gt; anyhow::Result&lt;()&gt; {
     // Condensed upper triangle: d(A,B) = 1, d(A,C) = 4, d(B,C) = 4.
@@ -321,8 +321,8 @@ fn main() -&gt; anyhow::Result&lt;()&gt; {
     println!("{}", tree.to_newick()); // (C:2,(A:0.5,B:0.5):1.5);
     Ok(())
 }</code></pre>
-<p>All algorithms live under <code>necom::libs</code> (<code>clust</code>, <code>cut</code>, <code>eval</code>, <code>pairmat</code>, <code>phylo</code>, <code>feature</code>,
-<code>linalg</code>, <code>io</code>), and every fallible function returns <code>anyhow::Result</code>. See
+<p>All algorithms live directly under the crate root (<code>clust</code>, <code>cut</code>, <code>eval</code>, <code>pairmat</code>, <code>phylo</code>,
+<code>feature</code>, <code>linalg</code>, <code>io</code>), and every fallible function returns <code>anyhow::Result</code>. See
 <a href="#using-necom-as-a-library"><code>docs/library.md</code></a> for the module map, more examples, and the <code>NodeId</code>
 invalidation rules that apply after <code>Tree::compact()</code>.</p>
 <h2 id="documentation"><a class="header" href="#documentation">Documentation</a></h2>
@@ -1968,7 +1968,7 @@ or convert formats.</li>
 <li><strong>Strict validation</strong>: External evaluation requires matching sample sets; internal evaluation
 requires every partition sample to be present in the supplied matrix, tree, or coordinate file.
 This prevents silent sample dropping and misleading <code>NaN</code> metrics.</li>
-<li><strong>Shared implementation</strong>: Metrics are implemented once in <code>libs/eval</code> and reused across
+<li><strong>Shared implementation</strong>: Metrics are implemented once in <code>eval</code> and reused across
 commands (e.g., <code>silhouette_score</code> is used by both <code>eval partition --matrix/--tree</code> and the
 planned <code>eval tree</code>).</li>
 </ul>
@@ -2663,31 +2663,30 @@ necom = { git = "https://github.com/wang-q/necom" }
 # or, for a local checkout:
 # necom = { path = "../necom/crates/necom" }
 </code></pre>
-<p>Everything lives below <code>necom::libs</code>; the crate root re-exports only the I/O helpers
+<p>Everything lives directly under <code>necom::</code>; the crate root additionally re-exports the I/O helpers
 (<code>necom::read_lines</code>, <code>necom::reader</code>, <code>necom::writer</code>).</p>
 <h2 id="module-map"><a class="header" href="#module-map">Module map</a></h2>
 <div class="table-wrapper">
 <table>
 <thead>
-<tr><th>Path</th><th>Contents</th></tr>
+<tr><th>Module</th><th>Contents</th></tr>
 </thead>
 <tbody>
-<tr><td><code>libs::clust</code></td><td><code>hier</code>, <code>dbscan</code>, <code>scan_dbscan</code>, <code>k_medoids</code>, <code>mcl</code>, <code>nj</code>, <code>upgma</code>, <code>connected_components</code></td></tr>
-<tr><td><code>libs::cut</code></td><td>Tree-to-partition strategies (<code>k</code>, <code>height</code>, <code>root_dist</code>, clade metrics, <code>single_linkage</code>)</td></tr>
-<tr><td><code>libs::eval</code></td><td>External metrics (<code>evaluate</code>, <code>Metrics</code>), distance metrics, coordinate metrics</td></tr>
-<tr><td><code>libs::pairmat</code></td><td><code>CondensedMatrix</code>, <code>NamedMatrix</code>, <code>MatrixView</code>, <code>ScoringMatrix</code></td></tr>
-<tr><td><code>libs::phylo</code></td><td><code>Tree</code>, <code>Node</code>, Newick I/O, comparisons, rendering</td></tr>
-<tr><td><code>libs::feature</code></td><td><code>FeatureVector</code> for <code>mat from-vector</code> and coordinate metrics</td></tr>
-<tr><td><code>libs::linalg</code></td><td>Distance and similarity primitives</td></tr>
-<tr><td><code>libs::io</code></td><td><code>read_lines</code>, <code>reader</code>, <code>writer</code></td></tr>
-<tr><td><code>libs::par</code></td><td>Parallel helper utilities (built on <code>rayon</code>)</td></tr>
+<tr><td><code>clust</code></td><td><code>hier</code>, <code>dbscan</code>, <code>scan_dbscan</code>, <code>k_medoids</code>, <code>mcl</code>, <code>nj</code>, <code>upgma</code>, <code>connected_components</code></td></tr>
+<tr><td><code>cut</code></td><td>Tree-to-partition strategies (<code>k</code>, <code>height</code>, <code>root_dist</code>, clade metrics, <code>single_linkage</code>)</td></tr>
+<tr><td><code>eval</code></td><td>External metrics (<code>evaluate</code>, <code>Metrics</code>), distance metrics, coordinate metrics</td></tr>
+<tr><td><code>pairmat</code></td><td><code>CondensedMatrix</code>, <code>NamedMatrix</code>, <code>MatrixView</code>, <code>ScoringMatrix</code></td></tr>
+<tr><td><code>phylo</code></td><td><code>Tree</code>, <code>Node</code>, Newick I/O, comparisons, rendering</td></tr>
+<tr><td><code>feature</code></td><td><code>FeatureVector</code> for <code>mat from-vector</code> and coordinate metrics</td></tr>
+<tr><td><code>linalg</code></td><td>Distance and similarity primitives</td></tr>
+<tr><td><code>io</code></td><td><code>read_lines</code>, <code>reader</code>, <code>writer</code></td></tr>
 </tbody>
 </table>
 </div>
 <p>All fallible functions return <code>anyhow::Result</code>, so a <code>main</code> returning <code>anyhow::Result&lt;()&gt;</code> can use
 <code>?</code> directly.</p>
 <h2 id="parse-a-tree-and-query-it"><a class="header" href="#parse-a-tree-and-query-it">Parse a tree and query it</a></h2>
-<pre class="playground"><code class="language-rust">use necom::libs::phylo::tree::Tree;
+<pre class="playground"><code class="language-rust">use necom::phylo::tree::Tree;
 
 fn main() -&gt; anyhow::Result&lt;()&gt; {
     let tree = Tree::from_newick("((A:1,B:2)AB:3,C:4)Root;")?;
@@ -2714,7 +2713,7 @@ fn main() -&gt; anyhow::Result&lt;()&gt; {
 <p><code>Tree::from_file()</code> instead returns <code>Vec&lt;Tree&gt;</code>, because a Newick file may hold several trees:</p>
 <pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
 </span><span class="boring">fn main() {
-</span>use necom::libs::phylo::tree::Tree;
+</span>use necom::phylo::tree::Tree;
 
 let trees = Tree::from_file("trees.nwk")?;
 for tree in &amp;trees {
@@ -2724,8 +2723,8 @@ for tree in &amp;trees {
 <h2 id="cluster-a-distance-matrix"><a class="header" href="#cluster-a-distance-matrix">Cluster a distance matrix</a></h2>
 <p><code>linkage()</code> and <code>linkage_inplace()</code> accept anything implementing <code>MatrixView&lt;f32&gt;</code>.
 <code>linkage_inplace()</code> consumes a <code>CondensedMatrix</code>, avoiding an extra allocation.</p>
-<pre class="playground"><code class="language-rust">use necom::libs::clust::hier::{linkage_inplace, to_tree, Method};
-use necom::libs::pairmat::CondensedMatrix;
+<pre class="playground"><code class="language-rust">use necom::clust::hier::{linkage_inplace, to_tree, Method};
+use necom::pairmat::CondensedMatrix;
 
 fn main() -&gt; anyhow::Result&lt;()&gt; {
     // Condensed upper triangle: d(A,B) = 1, d(A,C) = 4, d(B,C) = 4.
@@ -2742,8 +2741,8 @@ fn main() -&gt; anyhow::Result&lt;()&gt; {
 }</code></pre>
 <p>To start from a file instead of a vector, read a PHYLIP matrix with
 <code>NamedMatrix::from_relaxed_phylip()</code> and split it with <code>into_parts()</code>:</p>
-<pre class="playground"><code class="language-rust">use necom::libs::clust::hier::{linkage_inplace, to_tree, Method};
-use necom::libs::pairmat::NamedMatrix;
+<pre class="playground"><code class="language-rust">use necom::clust::hier::{linkage_inplace, to_tree, Method};
+use necom::pairmat::NamedMatrix;
 
 fn main() -&gt; anyhow::Result&lt;()&gt; {
     let matrix = NamedMatrix::from_relaxed_phylip("dist.phy")?;
@@ -2758,8 +2757,8 @@ fn main() -&gt; anyhow::Result&lt;()&gt; {
 <h2 id="cut-a-tree-into-clusters"><a class="header" href="#cut-a-tree-into-clusters">Cut a tree into clusters</a></h2>
 <p><code>cut::cut()</code> dispatches to every strategy that <code>necom cut</code> exposes and returns a <code>Partition</code>.
 Cluster IDs are 1-based; unassigned leaves keep ID <code>0</code>.</p>
-<pre class="playground"><code class="language-rust">use necom::libs::cut::{self, Method};
-use necom::libs::phylo::tree::Tree;
+<pre class="playground"><code class="language-rust">use necom::cut::{self, Method};
+use necom::phylo::tree::Tree;
 
 fn main() -&gt; anyhow::Result&lt;()&gt; {
     let tree = Tree::from_newick("((A:1,B:1):1,C:4);")?;
@@ -2785,7 +2784,7 @@ fn main() -&gt; anyhow::Result&lt;()&gt; {
 <h2 id="compare-two-partitions"><a class="header" href="#compare-two-partitions">Compare two partitions</a></h2>
 <p><code>evaluate()</code> takes two <code>LabelMap</code>s (<code>HashMap&lt;String, u32&gt;</code>, one label per item) and returns all
 twelve external metrics at once.</p>
-<pre class="playground"><code class="language-rust">use necom::libs::eval::{evaluate, LabelMap};
+<pre class="playground"><code class="language-rust">use necom::eval::{evaluate, LabelMap};
 
 fn main() {
     let mut truth = LabelMap::new();
@@ -2818,9 +2817,10 @@ explicit-stack DFS, so leaves come back depth-first with sibling order reversed 
 stored as <code>None</code>; <code>Node::finite_length()</code> reports them as <code>0.0</code>.</li>
 <li><strong>Rendering has two layers.</strong> Convenience methods live on <code>Tree</code> (<code>to_newick</code>,
 <code>to_newick_with_format</code>, <code>to_newick_subtree</code>, <code>to_dot</code>, <code>to_svg</code>); the same functions are exposed
-as free functions under <code>libs::phylo::tree::io</code>, plus <code>io::to_forest</code> for LaTeX.</li>
-<li><strong>No feature flags.</strong> <code>rayon</code> parallelism is compiled in unconditionally and used where the
-algorithms document it.</li>
+as free functions under <code>phylo::tree::io</code>, plus <code>io::to_forest</code> for LaTeX.</li>
+<li><strong>No feature flags, and no thread pool.</strong> Every algorithm runs on the calling thread, so the
+library has no <code>rayon</code> dependency. Parallelise across inputs in your own code if you need to; the
+CLI’s writer-thread + rayon helper stays in <code>necom-cli</code>.</li>
 <li><strong>Output formatting is not your concern.</strong> The <code>format</code> submodules in <code>clust</code>, <code>cut</code>, and <code>eval</code>
 produce the exact text that the CLI prints; reuse them if you want identical output.</li>
 </ul>
