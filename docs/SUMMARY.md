@@ -18,10 +18,6 @@
 
 - [Using necom as a Library](library.md)
 
-# Development
-
-- [Releasing](releasing.md)
-
 # Command Reference
 
 ## Tree Cutting
