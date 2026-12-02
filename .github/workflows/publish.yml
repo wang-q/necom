@@ -3,31 +3,50 @@ name: Publish
 on:
   push:
     tags:
-      - '*'
+      - 'v*'
 
 # We need this to be able to create releases.
 permissions:
   contents: write
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  linux-gnu:
+  # Gate: nothing is uploaded unless the suite passes on the tagged commit.
+  test:
     runs-on: ubuntu-latest
+
     steps:
-      - uses: hecrj/setup-rust-action@v1
-        with:
-          rust-version: stable
-          targets: x86_64-unknown-linux-gnu
-      - uses: goto-bus-stop/setup-zig@v2
-      - name: Install cargo-zigbuild
-        run: cargo install cargo-zigbuild
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+
+      - name: Run tests
+        run: cargo test --locked -- --test-threads=1
+
+  linux-gnu:
+    needs: test
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          target: x86_64-unknown-linux-gnu
+      - uses: goto-bus-stop/setup-zig@v2
+
+      - name: Install cargo-zigbuild
+        run: cargo install cargo-zigbuild --locked
+
       - name: Build
-        run: cargo zigbuild --verbose --release --target x86_64-unknown-linux-gnu.2.17
+        run: cargo zigbuild --locked --verbose --release --target x86_64-unknown-linux-gnu.2.17
+
       - name: Create tarball
         run: tar cvfz necom.tar.gz --transform 's|.*/||' target/x86_64-unknown-linux-gnu/release/necom
         shell: bash
+
       - name: Upload binaries to releases
         uses: svenstaro/upload-release-action@v2
         with:
@@ -36,25 +55,31 @@ jobs:
           asset_name: necom-x86_64-unknown-linux-gnu.tar.gz
           tag: ${{ github.ref }}
           overwrite: true
+
   macos:
-    runs-on: macOS-latest
+    needs: test
+    # Pinned explicitly: `macOS-latest` is Apple Silicon now, but the label can
+    # move again and the artifact name below claims a specific architecture.
+    runs-on: macos-26
+
     steps:
-      - name: Checkout sources
-        uses: actions/checkout@v4
-      - name: Setup Rust Toolchain for GitHub CI
-        uses: actions-rust-lang/setup-rust-toolchain@v1
+      - uses: actions/checkout@v6
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
         with:
-          rustflags: ""
+          target: aarch64-apple-darwin
 
       - name: Build
         env:
-          MACOSX_DEPLOYMENT_TARGET: 10.12
-        run: cargo build --verbose --release
+          # 11.0 is the floor for arm64; the old 10.12 only applied to Intel.
+          MACOSX_DEPLOYMENT_TARGET: "11.0"
+        run: cargo build --locked --verbose --release --target aarch64-apple-darwin
+
       - name: Create tarball
         run: |
-          cd target/release
-          tar cvfz ../../necom.tar.gz necom
+          cd target/aarch64-apple-darwin/release
+          tar cvfz ../../../necom.tar.gz necom
         shell: bash
+
       - name: Upload binaries to releases
         uses: svenstaro/upload-release-action@v2
         with:
@@ -62,26 +87,29 @@ jobs:
           file: necom.tar.gz
           asset_name: necom-aarch64-apple-darwin.tar.gz
           tag: ${{ github.ref }}
+          overwrite: true
+
   windows:
+    needs: test
     runs-on: windows-latest
+
     steps:
-      - name: Checkout sources
-        uses: actions/checkout@v4
-      - name: Setup Rust Toolchain for GitHub CI
-        uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          rustflags: ""
+      - uses: actions/checkout@v6
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
 
       - name: Enable static CRT linkage
+        shell: bash
         run: |
-          mkdir .cargo
-          echo '[target.x86_64-pc-windows-msvc]' >> .cargo/config
-          echo 'rustflags = ["-Ctarget-feature=+crt-static"]' >> .cargo/config
+          mkdir -p .cargo
+          printf '[target.x86_64-pc-windows-msvc]\nrustflags = ["-Ctarget-feature=+crt-static"]\n' >> .cargo/config.toml
+
       - name: Build
-        run: cargo build --verbose --release
+        run: cargo build --locked --verbose --release
+
       - name: Create zip
         run: Compress-Archive -DestinationPath ./necom.zip -Path ./target/release/necom.exe
         shell: powershell
+
       - name: Upload binaries to releases
         uses: svenstaro/upload-release-action@v2
         with:
@@ -89,3 +117,4 @@ jobs:
           file: necom.zip
           asset_name: necom-x86_64-pc-windows-msvc.zip
           tag: ${{ github.ref }}
+          overwrite: true

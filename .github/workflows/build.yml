@@ -1,26 +1,64 @@
 name: Build
 
-on: [push]
+on:
+  # Branches only: tags are handled by publish.yml, which runs its own test job
+  # before uploading the release artifacts.
+  push:
+    branches: ["**"]
+  pull_request:
 
 env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  build:
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The release ships binaries for all three platforms, so the test suite
+        # runs on all three as well.
+        os: [ubuntu-latest, macos-latest, windows-latest]
 
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          rustflags: ""
+
+      - name: Run tests
+        run: cargo test --locked -- --test-threads=1
+
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          components: rustfmt, clippy
+
+      - name: Check formatting
+        run: cargo fmt --all --check
+      - name: Run clippy
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+  msrv:
+    name: msrv (${{ matrix.rust }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      matrix:
+        # Mirrors `rust-version` in the workspace manifest.
+        rust: ["1.89"]
 
     steps:
-    - name: Checkout sources
-      uses: actions/checkout@v4
-    - name: Setup Rust Toolchain for GitHub CI
-      uses: actions-rust-lang/setup-rust-toolchain@v1
-      with:
-        rustflags: ""
+      - uses: actions/checkout@v6
+      - name: Install Rust ${{ matrix.rust }}
+        run: rustup toolchain install ${{ matrix.rust }} --profile minimal
+      # This job installs the toolchain with rustup, so the cache is explicit.
+      - uses: Swatinem/rust-cache@v2
 
-    - name: Build
-      run: cargo build --verbose
-    - name: Run tests
-      run: cargo test -- --test-threads=1
+      - name: Check the declared minimum version still compiles
+        run: cargo +${{ matrix.rust }} check --locked --workspace
