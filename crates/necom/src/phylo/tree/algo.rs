@@ -744,14 +744,14 @@ pub fn prune_nodes(tree: &mut Tree, to_remove: Vec<NodeId>) -> anyhow::Result<()
 
     // 2. Remove the requested nodes.
     for id in to_remove {
-        ops::remove_node(tree, id, true);
+        ops::remove_node(tree, id);
     }
 
     // 3. Clean up internals that became leaves (reverse so deeper nodes first).
     for id in old_internals.into_iter().rev() {
         if let Some(node) = tree.node(id) {
             if node.children.is_empty() {
-                ops::remove_node(tree, id, true);
+                ops::remove_node(tree, id);
             }
         }
     }

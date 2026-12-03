@@ -34,6 +34,11 @@ public name; the list stays at that level rather than naming each renamed item.
 *   `Node` and `Partition` are read-only from outside. Their fields are
     private; mutation goes through `Tree::set_node_name` / `set_node_length` /
     `set_node_property` and `Partition::from_assignment`.
+*   `phylo::tree::ops::remove_node(tree, id)` lost its `recursive` flag and
+    deletes the subtree, which is what `Tree::remove_node` always did. Removing
+    a node while leaving its children in the arena was reachable only through
+    the `false` flag and is now crate-internal; `Tree::detach_node` remains the
+    public way to take a subtree out of the tree.
 *   Getters that can find nothing return `Option` instead of a sentinel:
     `Tree::height`, the `diameter` family, `leaf_names`
     (`Vec<Option<&str>>`), `NamedMatrix::index`. `MatrixView::get` answers

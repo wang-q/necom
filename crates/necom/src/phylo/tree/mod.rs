@@ -227,8 +227,8 @@ impl Tree {
     ///
     /// The detached node becomes parentless. The subtree stays in the arena, so
     /// [`Self::len`] still counts it even though no traversal from the root
-    /// reaches it — this is the only remaining way to produce such a state,
-    /// since [`Self::remove_node`] is always recursive.
+    /// reaches it — this is the only public way to produce such a state, since
+    /// [`Self::remove_node`] deletes the whole subtree.
     ///
     /// # Errors
     ///
@@ -289,7 +289,7 @@ impl Tree {
         if self.node(id).is_none() {
             anyhow::bail!("node {} not found or deleted", id);
         }
-        ops::remove_node(self, id, true);
+        ops::remove_node(self, id);
         Ok(())
     }
 
@@ -301,7 +301,7 @@ impl Tree {
     /// then delete the old parent. Unknown or deleted ids are a no-op; the
     /// caller is expected to have a live id from the same tree.
     pub(crate) fn remove_node_keeping_children(&mut self, id: NodeId) {
-        ops::remove_node(self, id, false)
+        ops::remove_keeping_children(self, id)
     }
 
     /// Collapse an internal node by splicing its children to its parent.

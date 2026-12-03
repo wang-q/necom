@@ -155,51 +155,57 @@ fn detach_and_delete(tree: &mut Tree, id: NodeId) {
     }
 }
 
-/// Soft remove a node and its descendants (optional recursive).
-/// If recursive is false, children are orphaned (parent set to None).
-pub fn remove_node(tree: &mut Tree, id: NodeId, recursive: bool) {
+/// Soft-delete a node and every node below it.
+///
+/// The counterpart of [`Tree::remove_node`], which is the usual entry point.
+/// Deleted nodes keep their arena slots; [`Tree::compact`] reclaims them.
+pub fn remove_node(tree: &mut Tree, id: NodeId) {
     if tree.node(id).is_none() {
         return;
     }
 
-    if recursive {
-        // Collect all descendants using an explicit stack. `std::mem::take`
-        // moves the children vector out in place, avoiding a clone of every
-        // child list during recursive deletion.
-        let mut to_remove = vec![id];
-        let mut stack = vec![id];
-        while let Some(cur) = stack.pop() {
-            // Guard against malformed trees where a child ID is out of bounds or deleted.
-            if tree.node(cur).is_none() {
-                continue;
-            }
-            let children = if let Some(node) = tree.node_mut(cur) {
-                std::mem::take(&mut node.children)
-            } else {
-                continue;
-            };
-            for child_id in children {
-                stack.push(child_id);
-                to_remove.push(child_id);
-            }
+    // Collect all descendants using an explicit stack. `std::mem::take`
+    // moves the children vector out in place, avoiding a clone of every
+    // child list during recursive deletion.
+    let mut to_remove = vec![id];
+    let mut stack = vec![id];
+    while let Some(cur) = stack.pop() {
+        // Guard against malformed trees where a child ID is out of bounds or deleted.
+        if tree.node(cur).is_none() {
+            continue;
         }
-        for cur in to_remove {
-            detach_and_delete(tree, cur);
-        }
-    } else {
-        // Orphan direct children without deleting them.
-        let children = if let Some(node) = tree.node_mut(id) {
+        let children = if let Some(node) = tree.node_mut(cur) {
             std::mem::take(&mut node.children)
         } else {
-            return;
+            continue;
         };
         for child_id in children {
-            if let Some(child) = tree.node_mut(child_id) {
-                child.parent = None;
-            }
+            stack.push(child_id);
+            to_remove.push(child_id);
         }
-        detach_and_delete(tree, id);
     }
+    for cur in to_remove {
+        detach_and_delete(tree, cur);
+    }
+}
+
+/// Delete `id` itself and leave its children in the arena, parentless.
+///
+/// Crate-internal on purpose: [`Tree::remove_node_keeping_children`] is the
+/// only caller, and "delete a node but keep its children reachable from
+/// nowhere" is not an operation the public API offers.
+pub(crate) fn remove_keeping_children(tree: &mut Tree, id: NodeId) {
+    let children = if let Some(node) = tree.node_mut(id) {
+        std::mem::take(&mut node.children)
+    } else {
+        return;
+    };
+    for child_id in children {
+        if let Some(child) = tree.node_mut(child_id) {
+            child.parent = None;
+        }
+    }
+    detach_and_delete(tree, id);
 }
 
 /// Collapse a node, removing it and connecting its children to its parent.
@@ -730,7 +736,7 @@ where
 
     for id in to_remove {
         if tree.node(id).is_some() {
-            remove_node(tree, id, true);
+            remove_node(tree, id);
         }
     }
 }
@@ -764,11 +770,11 @@ pub fn condense_subtree(
             node.add_property("tri", "white");
         }
 
-        remove_node(tree, sub_root_id, true);
+        remove_node(tree, sub_root_id);
         tree.add_child(parent_id, new_node_id)?;
     } else {
         // Subtree root is the tree root: replace entire tree with a single root node.
-        remove_node(tree, sub_root_id, true);
+        remove_node(tree, sub_root_id);
 
         let new_root = tree.add_node();
         tree.set_root(new_root)?;
