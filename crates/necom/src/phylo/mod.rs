@@ -23,6 +23,8 @@
 
 /// Tree comparison algorithms.
 pub mod cmp;
+/// Taxonomy-driven tree condensation.
+pub mod condense;
 /// Error types for tree operations.
 pub mod error;
 /// Node representation and ID type.
@@ -40,6 +42,8 @@ mod split;
 pub use cmp::format_float;
 /// Tree comparison trait (RF, WRF, KF distances and splits).
 pub use cmp::TreeComparison;
+/// Taxonomy-driven condensation of monophyletic groups.
+pub use condense::{condense_by_taxonomy, CondensedGroup};
 /// Tree-level error type.
 pub use error::TreeError;
 /// Node type and its lightweight ID.
@@ -50,5 +54,7 @@ pub use parser::newick_safe;
 pub use split::Split;
 /// Taxonomy table parser and type.
 pub use taxonomy::{read_taxonomy, read_taxonomy_from_path, TaxonomyTable};
+/// Read a `name<TAB>replacement...` table for [`tree::ops::replace_annotations`].
+pub use tree::read_replacement_table;
 /// Arena-based phylogenetic tree.
 pub use tree::Tree;

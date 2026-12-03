@@ -64,6 +64,8 @@ approximately $N(N-1)/2$ values, i.e. $O(N^2)$.
   become identical after truncation, the conversion fails with an error rather than writing
   indistinguishable rows.
 - Numeric format: space-separated, usually kept to 6 decimal places.
+- No sequence-count header: the first line is already the first data row, so a strict reader does
+  not see one extra record.
 
 Variants:
 
@@ -145,7 +147,8 @@ be filled with `--missing` and self-pairs with `--same`.
 #### `necom mat to-pair`
 
 Flatten a PHYLIP matrix into a three-column pairwise TSV (`A B distance`), emitting the lower
-triangle including the diagonal.
+triangle including the diagonal. Non-finite values are written as `NA`, which the pair reader does
+not accept: a round trip through `mat from-pair` turns them into the `--missing` default.
 
 #### `necom mat format`
 

@@ -812,23 +812,19 @@ fn test_cut_overview_help() {
 
 #[test]
 fn test_cut_scan_simple_oversized_range_no_stats_header() {
-    // Regression: `run_scan` must validate the scan range *before* writing
-    // any headers. Previously, an oversized range (rejected by
-    // `compute_n_steps`) left a header-only `--stats-out` file on disk.
-    // After the fix, the stats file is created (truncated by `File::create`)
-    // but contains no header bytes when validation fails.
+    // Regression: `run_scan` must validate the scan range *before* any writer
+    // is opened. An oversized range is rejected while parsing `--range`, so an
+    // existing `--stats-out` file must keep its contents untouched rather than
+    // being truncated to an empty (or header-only) file.
     use std::io::Write;
 
     let mut stats_file = Builder::new().suffix(".tsv").tempfile().unwrap();
     let stats_path = stats_file.path().to_str().unwrap().to_string();
-    // Pre-populate with a marker so we can detect whether the header was
-    // written (rather than relying on file existence alone).
     writeln!(stats_file, "MARKER_LINE").unwrap();
     stats_file.as_file().sync_all().unwrap();
-    drop(stats_file);
 
     // Range too large: (1e308 - 0.0) / 1e-10 > i64::MAX.
-    let (_stdout, _stderr) = NecomCmd::new()
+    let (_stdout, stderr) = NecomCmd::new()
         .args(&[
             "cut",
             "scan-simple",
@@ -841,11 +837,18 @@ fn test_cut_scan_simple_oversized_range_no_stats_header() {
         ])
         .run_fail();
 
-    let contents = fs::read_to_string(&stats_path).expect("stats file readable");
+    // The failure has to be the range check. The handle above is still open, so
+    // a "could not open --stats-out" error would also fail the run; naming the
+    // cause keeps the assertion from passing for the wrong reason.
     assert!(
-        !contents.contains("Group\tClusters\tSingletons"),
-        "stats file must not contain header on validation failure, got: {}",
-        contents
+        stderr.contains("scan range too large"),
+        "expected the range to be rejected, got stderr: {stderr}"
+    );
+
+    let contents = fs::read_to_string(&stats_path).expect("stats file readable");
+    assert_eq!(
+        contents, "MARKER_LINE\n",
+        "stats file must be untouched when range validation fails"
     );
 }
 

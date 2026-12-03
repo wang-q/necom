@@ -45,6 +45,11 @@
 | 23 | 性能只拿 release 对 release 比 | 测试与验证 | 借自 dkrev |
 | 24 | 先让判据变准，不要用强制绕过 | 测试与验证 | 借自 dkrev |
 | 25 | 换行归一：库里早就对了，脏的是工作区 | Windows 与沙箱 | 本项目 |
+| 26 | 注释说"库已经校验了"，先去看库代码 | 分层与契约 | 本项目 |
+| 27 | CLI 兜底的校验，是库契约缺口的位置标记 | 分层与契约 | 本项目 |
+| 28 | 先写表头再逐行算，失败就留半截文件 | 分层与契约 | 本项目 |
+| 29 | 批量模式的错误不带上组名，等于没报 | 分层与契约 | 本项目 |
+| 30 | 扫描区间的上限要数展开后的阈值，不是步数 | 分层与契约 | 本项目 |
 
 ## A. 测试与验证
 
@@ -450,3 +455,70 @@ TMP="$(cygpath -w target/tmp)" TEMP="$(cygpath -w target/tmp)" cargo test --work
 **回归**：`AGENTS.md` 的模块清单写了谁依赖谁；`cargo tree -p necom` 里不应出现 CLI 的依赖。
 
 **出处**：helixplay `docs/LESSONS.md` §12。
+
+## G. 分层与契约
+
+### item 26 — 注释说"库已经校验了"，先去看库代码 `[本项目]`
+
+**现象**：`cmd_necom/cut/mod.rs` 的 `resolve_method` 注释写"阈值由 `cut::validate_method`
+校验"，而 `dynamic`/`hybrid` 的 `min-size`、`max-tree-height`、`max-pam-dist` 根本不在
+`validate_method` 的覆盖范围（它只认 `Method` 的 12 个变体）；另一处注释说"k 超叶数只有
+`cut simple` 会警告"，实际 scan 路径走同一函数也会打。
+
+**根因**：注释描述的是写它时的"设计意图"，不是调用链上的事实。
+
+**修法**：写"这里已经校验/这里不会报错"之前，把被调函数的分支列一遍；列不出来就不写这句话。
+校验下沉到库之后，注释改为指向具体入口（`DynamicTreeOptions::validate` / `HybridOptions::validate`）。
+
+**回归**：改校验时 grep `already validated` / `validated by`，逐条对照被调函数。
+
+### item 27 — CLI 兜底的校验，是库契约缺口的位置标记 `[本项目]`
+
+**现象**：`--same` / `--missing` 的有限性在 4 个命令里查、3 个命令里不查；`KMedoids` 的
+退化参数全靠 CLI 挡；`eval` 的覆盖/对齐只在 CLI 里做。外部用户直接调库时，这些约束全都不存在。
+
+**根因**：库的构造函数不返回 `Result`、选项结构体没有 `validate`，CLI 只能就地兜底；
+兜底代码一旦复制，就会漏（见上面 4 有 3 无）。
+
+**修法**：把不变量收回库里——构造器返回 `Result`、`XOptions::validate()`、`ensure_*` 公开
+辅助、解析器里补 `Error::Io { path }`。CLI 只留 flag 文案与批量上下文，不再重复判据。
+
+**回归**：新增 CLI 校验前先 grep 库里的同名字段；库里已有 `validate` 的，CLI 不许再算一遍
+（已写进 `AGENTS.md` 的分层原则）。
+
+### item 28 — 先写表头再逐行算，失败就留半截文件 `[本项目]`
+
+**现象**：`eval run_batch` 先写表头再逐组评估，`cut scan-simple` 先 `File::create` 再校验
+范围；坏输入留下一个只有表头（或全空）的 outfile，下游脚本把它当正常结果读。
+
+**根因**：输出与计算交错，错误发生在已经落笔之后。
+
+**修法**：先把结果算进内存，全部成功后再开 writer（`run_batch` 现在的做法）；必须流式时，
+把"第一条成功的结果"当作打开表头的条件（`run_scan` 的 `header_written`）。
+
+**回归**：错误路径断言"outfile 未被创建 / 内容保持原样"，不是只断言退出码。
+
+### item 29 — 批量模式的错误不带上组名，等于没报 `[本项目]`
+
+**现象**：`eval partition` 批量对齐失败只报 `partition sample sets do not match: ...
+first/second partition`，用户不知道是哪个 group；修之前 CLI 自己的版本是带组名的。
+
+**根因**：校验辅助不知道分组，CLI 把它换成库调用时没有补 `context`。
+
+**修法**：`Error::context(format!("group {group}"))`；库侧文案只描述"两个分区"，分组信息由
+调用方补，这样 CLI 与库两边的措辞都不必退让。
+
+**回归**：批量路径的错误断言带 `group ` 前缀。
+
+### item 30 — 扫描区间的上限要数展开后的阈值，不是步数 `[本项目]`
+
+**现象**：`ScanRange` 以 `n_steps < MAX_SCAN_STEPS` 判上限，但 `values()` 会额外产出 `end`
+（最多 `n_steps + 2` 个值）；`end` 只比最后一个网格点大不到 `1e-9` 时，旧实现干脆不补 end。
+
+**根因**：上限判断与展开算法分头写，两处口径不一致。
+
+**修法**：把"是否追加 end"抽成一个函数，cap 按 `n_steps + 1 + appends_end` 判；末点用相对
+epsilon（`step` 的倍数）判断，宁可把最后一点替换成 `end`，也不要同时出现"最后一点 + end"。
+
+**回归**：`range_rejects_more_than_the_cap`、`end_is_kept_when_the_remainder_is_below_the_epsilon`、
+`last_grid_point_snaps_to_end_instead_of_duplicating_it`。

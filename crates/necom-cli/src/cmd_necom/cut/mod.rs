@@ -218,9 +218,9 @@ pub fn init_stats_writer(args: &ArgMatches) -> Result<Option<Box<dyn Write>>> {
 /// Resolve a method name and threshold into a typed `Method`.
 ///
 /// Only the name and the shape of `val` (a positive integer for `k`) are
-/// checked here. Numeric thresholds and `deep` are validated by
-/// `cut::validate_method` / the library entry points, so the bounds and their
-/// error messages live in one place.
+/// checked here. Scalar thresholds are validated by `cut::validate_method`;
+/// dynamic/hybrid options are validated by `DynamicTreeOptions::validate` /
+/// `HybridOptions::validate` inside the library entry points.
 pub fn resolve_method(name: &str, val: f64, deep: usize) -> Result<Method> {
     match name {
         "k" => {
@@ -324,38 +324,22 @@ impl DispatchBuilder {
     }
 
     /// Build the `CutSpec`.
+    ///
+    /// The option values are checked by the library's own
+    /// `DynamicTreeOptions::validate` / `HybridOptions::validate` (called here
+    /// as well as at the entry points, so a caller that builds a spec early can
+    /// still fail before opening an output file). Do not restate those rules
+    /// here — the ranges belong to the library.
     pub fn build(self) -> Result<CutSpec> {
-        if let Some(h) = self.max_tree_height {
-            if !h.is_finite() || h < 0.0 {
-                anyhow::bail!(
-                    "max-tree-height must be a non-negative finite number, got {}",
-                    h
-                );
-            }
-        }
-        if let Some(d) = self.max_pam_dist {
-            if !d.is_finite() || d < 0.0 {
-                anyhow::bail!(
-                    "max-pam-dist must be a non-negative finite number, got {}",
-                    d
-                );
-            }
-        }
-
         if let Some(min_module_size) = self.dynamic_tree {
-            if min_module_size == 0 {
-                anyhow::bail!("dynamic-tree min cluster size must be greater than 0");
-            }
             let mut options = DynamicTreeOptions::new(min_module_size);
             options.deep_split = self.deep_split;
             options.max_tree_height = self.max_tree_height;
+            options.validate()?;
             return Ok(CutSpec::DynamicTree(options));
         }
 
         if let Some(min_cluster_size) = self.dynamic_hybrid {
-            if min_cluster_size == 0 {
-                anyhow::bail!("dynamic-hybrid min cluster size must be greater than 0");
-            }
             let dist_matrix = self.matrix.ok_or_else(|| {
                 anyhow::anyhow!("dynamic-hybrid requires a distance matrix")
             })?;
@@ -365,6 +349,7 @@ impl DispatchBuilder {
             options.deep_split = self.deep_split;
             options.pam_respects_dendro = !self.no_pam_dendro;
             options.max_pam_dist = self.max_pam_dist;
+            options.validate()?;
             return Ok(CutSpec::DynamicHybrid(options));
         }
 
@@ -379,16 +364,10 @@ impl DispatchBuilder {
 mod tests {
     use super::{cut, resolve_method, DispatchBuilder, METHOD_FLAGS};
     use necom::cut::Method;
-    use necom::pairmat::NamedMatrix;
     use necom::phylo::tree::Tree;
 
     fn tiny_tree() -> Tree {
         Tree::from_newick("((A:1,B:1):1,C:2);").expect("valid newick")
-    }
-
-    fn tiny_matrix() -> NamedMatrix {
-        NamedMatrix::new_from_values(vec!["A".to_string(), "B".to_string()], vec![0.5])
-            .expect("valid matrix")
     }
 
     const THRESHOLD_METHODS: &[&str] = &[
@@ -486,40 +465,6 @@ mod tests {
     #[test]
     fn test_resolve_method_rejects_unknown_name() {
         assert!(resolve_method("nope", 1.0, 2).is_err());
-    }
-
-    #[test]
-    fn test_dispatch_builder_rejects_zero_min_cluster_size() {
-        assert!(DispatchBuilder::dynamic(0).build().is_err());
-        assert!(DispatchBuilder::hybrid(0, tiny_matrix()).build().is_err());
-    }
-
-    #[test]
-    fn test_dispatch_builder_rejects_invalid_max_tree_height() {
-        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0] {
-            assert!(
-                DispatchBuilder::dynamic(2)
-                    .max_tree_height(Some(bad))
-                    .build()
-                    .is_err(),
-                "max-tree-height should reject {}",
-                bad
-            );
-        }
-    }
-
-    #[test]
-    fn test_dispatch_builder_rejects_invalid_max_pam_dist() {
-        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0] {
-            assert!(
-                DispatchBuilder::hybrid(2, tiny_matrix())
-                    .max_pam_dist(Some(bad))
-                    .build()
-                    .is_err(),
-                "max-pam-dist should reject {}",
-                bad
-            );
-        }
     }
 
     #[test]

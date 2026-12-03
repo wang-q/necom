@@ -103,15 +103,13 @@ fn command_mat_format_strict() {
         .stdin("2\nAAAAAAAAAA 0 0.5\nBBBBBBBBBB 0.5 0\n")
         .run();
 
-    assert_eq!(stdout.lines().count(), 3);
+    assert_eq!(stdout.lines().count(), 2);
 
     let lines: Vec<&str> = stdout.lines().collect();
-    assert_eq!(lines[0].trim(), "2"); // Number of sequences line
-
-    // Check format of the first sequence
-    assert!(lines[1].starts_with("AAAAAAAAAA"));
-    assert_eq!(lines[1].chars().take(10).count(), 10); // Name length limit
-    assert!(lines[1].contains(" 0.000000")); // Formatted distance value
+    // Strict PHYLIP has no `size` header: the first line is the first row.
+    assert!(lines[0].starts_with("AAAAAAAAAA"));
+    assert_eq!(lines[0].chars().take(10).count(), 10); // Name length limit
+    assert!(lines[0].contains(" 0.000000")); // Formatted distance value
 }
 
 #[test]

@@ -9,16 +9,16 @@ Input:
 
 Output:
 
-* Condensed Newick tree written to `-o`/`--outfile` or `stdout`.
+* Condensed Newick trees written to `-o`/`--outfile` or `stdout`, one compact single-line tree per input tree. A multi-tree input keeps every tree, whether or not a group matched it.
 * With `--map`, also writes `condensed.tsv` to the current working directory. It contains two tab-separated columns: original node name and condensed label.
 
 Notes:
 
 * Use `--rank` to select which column(s) of the taxonomy TSV to use for grouping (1-based index, default: `2`).
-* Multiple `--rank` values may be supplied to condense at multiple levels.
+* Multiple `--rank` values may be supplied to condense at multiple levels; they run in the order given, so `--rank 2 --rank 3` and `--rank 3 --rank 2` can produce different trees.
 * Only monophyletic subtrees with the same taxonomic term are condensed; non-monophyletic groups are skipped.
-* Condensed nodes are named `{term}||{count}`, where `{count}` is the number of leaves in the condensed group.
-* Condensed nodes carry `member=<count>` and `tri=white` comments for visualization.
+* Condensed nodes are named `{term}||{count}`, where `{count}` is the number of leaves in the taxon group, including leaves already absorbed by an earlier rank.
+* Condensed nodes carry `member=<count>` and `tri=white` comments for visualization. `member` counts only the leaves that were still separate nodes when the group was condensed, so with nested ranks it can be smaller than `{count}` (e.g. `F||4` with `member=2`).
 
 Examples:
 

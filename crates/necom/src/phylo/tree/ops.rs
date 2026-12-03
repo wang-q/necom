@@ -2,6 +2,49 @@ use super::Tree;
 use crate::error::{Error, Result};
 use crate::phylo::node::NodeId;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::io::BufRead;
+
+/// Read a `name<TAB>replacement...` table, one row per annotation.
+///
+/// This is the companion reader for [`replace_annotations`]: the returned map
+/// is exactly its `mapping` parameter. Lines with fewer than two columns are
+/// skipped with a warning. A repeated key keeps its first occurrence and warns;
+/// later rows cannot silently override it.
+///
+/// # Errors
+///
+/// Returns an error if `reader` fails (including invalid UTF-8).
+pub fn read_replacement_table<R: BufRead>(
+    reader: R,
+) -> Result<BTreeMap<String, Vec<String>>> {
+    let mut map: BTreeMap<String, Vec<String>> = BTreeMap::new();
+
+    for line in reader.lines() {
+        let line = line?;
+        let parts: Vec<&str> = line.split('\t').collect();
+        if parts.len() < 2 {
+            log::warn!("skipping malformed line in replace file: {}", line);
+            continue;
+        }
+
+        let name = parts[0].to_string();
+        let replacements: Vec<String> =
+            parts.iter().skip(1).map(|s| s.to_string()).collect();
+        match map.entry(name) {
+            std::collections::btree_map::Entry::Occupied(entry) => {
+                log::warn!(
+                    "duplicate replacement key '{}' in replace file, keeping first occurrence",
+                    entry.key()
+                );
+            }
+            std::collections::btree_map::Entry::Vacant(entry) => {
+                entry.insert(replacements);
+            }
+        }
+    }
+
+    Ok(map)
+}
 
 /// Check if `ancestor` is on the parent chain of `descendant`.
 fn is_ancestor_of(tree: &Tree, ancestor: NodeId, descendant: NodeId) -> bool {
@@ -751,8 +794,29 @@ pub fn condense_subtree(
             node.add_property("tri", "white");
         }
 
+        // Remember where the condensed clade sat in the parent's child list.
+        // `add_child` appends, which would move the replacement to the end of
+        // the parent and silently reorder every downstream leaf-order consumer
+        // (`to_svg`, `to_dot`, `to_tex`, `sort`).
+        let slot = tree
+            .node(parent_id)
+            .and_then(|parent| parent.children.iter().position(|&c| c == sub_root_id));
+
         remove_node(tree, sub_root_id);
         tree.add_child(parent_id, new_node_id)?;
+
+        if let Some(index) = slot {
+            if let Some(parent) = tree.node_mut(parent_id) {
+                if let Some(pos) = parent.children.iter().position(|&c| c == new_node_id)
+                {
+                    let child = parent.children.remove(pos);
+                    // `remove_node` already dropped the old entry, so `index`
+                    // is exactly the position the clade used to occupy.
+                    let index = index.min(parent.children.len());
+                    parent.children.insert(index, child);
+                }
+            }
+        }
     } else {
         // Subtree root is the tree root: replace entire tree with a single root node.
         remove_node(tree, sub_root_id);

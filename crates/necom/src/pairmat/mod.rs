@@ -17,11 +17,15 @@
 //!
 //! // Named: build a pair table from a 3-column TSV.
 //! let tsv = "A\tB\t1\nA\tC\t4\nB\tC\t4\n";
-//! let named = NamedMatrix::from_pair_scores_reader(tsv.as_bytes(), 0.0, f32::NAN)?;
+//! let named = NamedMatrix::from_pair_scores_reader(tsv.as_bytes(), 0.0, 0.0)?;
 //! assert_eq!(named.names(), vec!["A", "B", "C"]);
 //! assert_eq!(named.get_by_name("C", "A"), Some(4.0));
 //! # Ok::<(), necom::Error>(())
 //! ```
+//!
+//! The `same` / `missing` fill values must be finite: they are copied into every
+//! unset cell, so a `NaN` or `inf` default would silently poison the whole
+//! matrix instead of failing at the loader.
 
 mod condensed;
 mod named;
@@ -33,14 +37,35 @@ pub(crate) use condensed::condensed_index;
 pub use condensed::CondensedMatrix;
 pub use named::NamedMatrix;
 pub use output::{
-    check_strict_names, extract_common_lower_triangle, write_phylip_matrix,
-    write_subset, MatrixFormat,
+    check_strict_names, extract_common_lower_triangle, write_pair_scores,
+    write_phylip_matrix, write_subset, MatrixFormat, NonFiniteToken,
 };
 pub use scoring::ScoringMatrix;
 pub use transform::{transform_matrix, TransformMethod, TransformSpec};
 
 /// One parsed pairwise entry: `(row index, col index, score)`.
 pub(crate) type PairScoreEntry = (usize, usize, f32);
+
+/// Reject non-finite `same` / `missing` fill values.
+///
+/// Both are written into every cell without an explicit pair, so a `NaN` or
+/// `inf` gets copied across the whole matrix and every downstream comparison
+/// against it becomes `false` — a wrong answer that looks like data. The
+/// pairwise loaders are the only place that knows these two numbers are fill
+/// values, so the check lives here rather than in each caller.
+pub(crate) fn ensure_finite_fill(same: f32, missing: f32) -> crate::error::Result<()> {
+    if !same.is_finite() {
+        return Err(crate::error::Error::InvalidParameter(format!(
+            "same default must be a finite number, got {same}"
+        )));
+    }
+    if !missing.is_finite() {
+        return Err(crate::error::Error::InvalidParameter(format!(
+            "missing default must be a finite number, got {missing}"
+        )));
+    }
+    Ok(())
+}
 
 /// Parse a 3-column pairwise TSV into `(names, entries)`.
 ///

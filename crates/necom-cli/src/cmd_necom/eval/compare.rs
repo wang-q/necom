@@ -2,7 +2,7 @@ use anyhow::Context;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use necom::phylo::tree::Tree;
 use std::collections::BTreeSet;
-use std::io::{Read, Write};
+use std::io::Write;
 
 /// Build the clap subcommand for compare.
 pub fn make_subcommand() -> Command {
@@ -26,24 +26,6 @@ pub fn make_subcommand() -> Command {
         )
         .arg(crate::libs::args::outfile_arg())
 }
-/// Load trees from `infile`.
-///
-/// An empty input yields an empty vector rather than an error, so the caller
-/// can report which of its inputs was empty; a non-empty input that does not
-/// parse is an error here.
-fn load_trees(infile: &str) -> anyhow::Result<Vec<Tree>> {
-    let mut reader = crate::libs::io::reader(infile)?;
-    let mut content = String::new();
-    reader
-        .read_to_string(&mut content)
-        .with_context(|| format!("failed to read {}", infile))?;
-    if content.trim().is_empty() {
-        return Ok(Vec::new());
-    }
-    Tree::from_newick_multi(&content)
-        .with_context(|| format!("failed to parse '{}'", infile))
-}
-
 /// Build a sorted set of leaf names for `tree`, bailing on unnamed or
 /// duplicate leaves. Used by [`validate_leaf_consistency`] to pre-check leaf
 /// sets before the writer is opened, so that mismatches do not leave a
@@ -100,11 +82,11 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         Some(infile.as_str()),
         compare_file.map(|s| s.as_str()),
     ])?;
-    let trees1 = load_trees(infile)?;
+    let trees1 = crate::libs::io::read_trees(infile)?;
 
     // 2. Load second file (if provided) or self-compare against trees1
     let trees2_owned: Vec<Tree> = if let Some(f2) = compare_file {
-        load_trees(f2)?
+        crate::libs::io::read_trees(f2)?
     } else {
         Vec::new()
     };

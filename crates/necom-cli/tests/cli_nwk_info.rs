@@ -827,11 +827,11 @@ fn command_distance_reference_parent() {
 }
 
 #[test]
-fn command_distance_phylip_rejects_unnamed_nodes() {
+fn command_distance_phylip_synthesizes_labels_for_unnamed_nodes() {
     let mut file = Builder::new().suffix(".nwk").tempfile().unwrap();
     writeln!(file, "((A,B),(C,D))Root;").unwrap();
 
-    let (_, stderr) = NecomCmd::new()
+    let (stdout, _) = NecomCmd::new()
         .args(&[
             "nwk",
             "distance",
@@ -839,12 +839,19 @@ fn command_distance_phylip_rejects_unnamed_nodes() {
             "--mode",
             "phylip",
         ])
-        .run_fail();
+        .run();
 
+    // Unnamed internal nodes get `#<id>` labels instead of failing the whole
+    // matrix; the result is still valid relaxed Phylip.
     assert!(
-        stderr.contains("Phylip matrix requires all selected nodes to be named"),
-        "expected clear error for unnamed nodes, got stderr: {}",
-        stderr
+        stdout.contains('#'),
+        "expected synthetic labels for unnamed nodes, got: {}",
+        stdout
+    );
+    assert!(
+        stdout.split_whitespace().any(|field| field == "A"),
+        "named leaves must keep their names: {}",
+        stdout
     );
 }
 

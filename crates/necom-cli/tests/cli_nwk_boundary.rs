@@ -214,16 +214,16 @@ fn command_deep_tree_to_svg_no_panic() {
 }
 
 #[test]
-fn command_distance_phylip_unnamed_nodes_error() {
-    // PHYLIP mode requires all selected nodes to be named.
-    let (_, stderr) = NecomCmd::new()
+fn command_distance_phylip_unnamed_nodes_get_synthetic_labels() {
+    // Unnamed nodes are given `#<id>` labels; the matrix is still valid Phylip.
+    let (stdout, _) = NecomCmd::new()
         .args(&["nwk", "distance", "stdin", "--mode", "phylip"])
         .stdin("(,);")
-        .run_fail();
+        .run();
 
     assert!(
-        stderr.contains("named") || stderr.contains("name"),
-        "expected naming requirement error, got stderr: {}",
-        stderr
+        stdout.contains('#'),
+        "expected synthetic labels, got stdout: {}",
+        stdout
     );
 }

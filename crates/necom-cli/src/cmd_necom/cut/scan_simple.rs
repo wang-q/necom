@@ -49,29 +49,53 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
     let name = detect_method(args)?;
     let range_str = args.get_one::<String>("range").unwrap();
 
-    let (start, end, step) = if name == "k" {
-        let (s, e, st) = parse_scan_range_usize(range_str)?;
-        if s < 1 {
-            anyhow::bail!("--range start must be at least 1 for cluster count scanning");
-        }
-        (s as f64, e as f64, st as f64)
-    } else {
-        parse_scan_range(range_str)?
-    };
-
     let deep = *args.get_one::<usize>("deep").unwrap();
 
-    // Validate both ends of the range before opening any writer. All method
-    // bounds are monotone in the scan value, so checking start and end covers
-    // every intermediate step and an invalid range cannot truncate an existing
-    // `--stats-out` file. `cut::validate_method` checks the library-owned bounds
-    // (e.g. `leaf_dist_*`) without running a throwaway cut.
+    // `-k` is an integer sweep: keep it in `CountRange` all the way to
+    // `run_count_scan` instead of round-tripping through `ScanRange`.
+    if name == "k" {
+        let range = parse_scan_range_usize(range_str)?;
+        if range.start() < 1 {
+            anyhow::bail!("--range start must be at least 1 for cluster count scanning");
+        }
+
+        // All method bounds are monotone in the scan value, so checking start
+        // and end covers every intermediate step; an invalid range must not
+        // truncate an existing `--stats-out` file.
+        for bound in [range.start(), range.end()] {
+            cut::validate_method(&tree, &cut::Method::K(bound))?;
+        }
+
+        let mut writer = crate::libs::io::writer("stdout")?;
+        let mut stats_writer = init_stats_writer(args)?;
+        cut::scan::run_count_scan(
+            &tree,
+            &mut writer,
+            &mut stats_writer,
+            name,
+            &range,
+            // Build `Method::K` from the `usize` itself. Going through
+            // `resolve_method` would convert back to `f64`, where a `k` above
+            // 2^53 rounds to a neighbour and the cut would no longer match the
+            // integer the row is labelled with.
+            |val| Ok(cut::CutSpec::Standard(cut::Method::K(val))),
+        )?;
+        return Ok(());
+    }
+
+    let range = parse_scan_range(range_str)?;
+    let (start, end) = (range.start(), range.end());
+
+    // Validate both ends of the range before opening the stats writer. All
+    // method bounds are monotone in the scan value, so checking start and end
+    // covers every intermediate step and an invalid range cannot truncate an
+    // existing `--stats-out` file. `cut::validate_method` checks the
+    // library-owned bounds (e.g. `leaf_dist_*`) without running a throwaway cut.
     for bound in [start, end] {
         cut::validate_method(&tree, &super::resolve_method(name, bound, deep)?)?;
     }
 
-    let params = cut::scan::ScanParams::new(start, end, step, name);
-
+    let params = cut::scan::ScanParams::new(start, end, range.step(), name);
     let mut writer = crate::libs::io::writer("stdout")?;
     let mut stats_writer = init_stats_writer(args)?;
 

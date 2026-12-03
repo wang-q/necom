@@ -34,7 +34,9 @@ Subcommands are grouped into three categories:
 Compute distances between nodes or generate a distance matrix. Use `--mode` to select root, parent,
 pairwise, lca, or phylip output. All modes use one unit per tree: if the tree has any positive
 non-root branch length, distances are sums of branch lengths; otherwise they are edge counts. A
-length attached to the root is ignored, so `(A,B)Root:100;` is treated as a cladogram.
+length attached to the root is ignored, so `(A,B)Root:100;` is treated as a cladogram. In `phylip`
+mode, unnamed nodes are labelled `#<id>` (with `_1`, `_2`, … on collision) and named nodes must not
+contain whitespace.
 
 ### label
 

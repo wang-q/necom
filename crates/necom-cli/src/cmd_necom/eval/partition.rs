@@ -1,101 +1,22 @@
 use clap::{Arg, ArgMatches, Command};
 use necom::eval::{
-    load_batch_partitions_from_reader, load_partition_from_reader, remove_singletons,
-    run_batch, run_single, Coordinates, EvalTarget, LabelMap, PartitionFormat,
-    TreeDistance,
+    ensure_aligned, ensure_covered, load_batch_partitions_from_reader,
+    load_partition_from_reader, remove_singletons, retain_reference, run_batch,
+    run_single, Coordinates, EvalTarget, LabelMap, PartitionFormat, TreeDistance,
 };
 use necom::pairmat::NamedMatrix;
 use necom::phylo::tree::Tree;
 use std::collections::HashSet;
 use std::io::Write;
 
-/// Verify that every item in `partition` has a coordinate vector.
-///
-/// Prevents silent dropping of samples in coordinate-based metrics; if any
-/// partition item is missing from the coordinate file, the command bails with
-/// a clear message instead of producing misleading scores.
-fn ensure_coords_cover_partition(
-    partition: &LabelMap,
-    coords: &Coordinates,
-) -> anyhow::Result<()> {
-    let missing: Vec<&str> = partition
-        .keys()
-        .filter(|k| !coords.contains(k))
-        .map(|k| k.as_str())
-        .collect();
-    if !missing.is_empty() {
-        anyhow::bail!(
-            "{} sample(s) from the partition are missing in --coords (showing up to 5): {:?}",
-            missing.len(),
-            missing.iter().take(5).copied().collect::<Vec<_>>()
-        );
-    }
-    Ok(())
-}
-
-/// Verify that every item in `partition` is present in `names`.
-///
-/// A partition sample missing from the distance source (matrix or tree) leaves
-/// every distance metric undefined, so the command bails instead of writing a
-/// row of `NA` that looks like a computed result.
-fn ensure_names_cover_partition(
-    partition: &LabelMap,
-    names: &HashSet<String>,
-    source: &str,
-) -> anyhow::Result<()> {
-    let missing: Vec<&str> = partition
-        .keys()
-        .filter(|k| !names.contains(*k))
-        .map(|k| k.as_str())
-        .collect();
-    if !missing.is_empty() {
-        anyhow::bail!(
-            "{} sample(s) from the partition are missing in {} (showing up to 5): {:?}",
-            missing.len(),
-            source,
-            missing.iter().take(5).copied().collect::<Vec<_>>()
-        );
-    }
-    Ok(())
-}
-
 /// Verify that `partition` is not empty.
+///
+/// This is deliberately not folded into `ensure_covered`: coverage asks
+/// "is every sample present in the source", which an empty partition satisfies
+/// vacuously. The two failures need different fixes.
 fn ensure_non_empty(partition: &LabelMap, context: &str) -> anyhow::Result<()> {
     if partition.is_empty() {
         anyhow::bail!("{} is empty (no samples found)", context);
-    }
-    Ok(())
-}
-
-/// Verify that two partitions cover exactly the same sample set.
-///
-/// External metrics require the two partitions to be comparable; silently
-/// intersecting keys can hide mismatched inputs and produce misleading scores.
-/// `p1_context` is used in error messages (e.g. "p1" or a batch group id).
-fn ensure_partitions_align(
-    p1: &LabelMap,
-    p2: &LabelMap,
-    p1_context: &str,
-) -> anyhow::Result<()> {
-    let only_in_p1: Vec<&str> = p1
-        .keys()
-        .filter(|k| !p2.contains_key(*k))
-        .map(|k| k.as_str())
-        .collect();
-    let only_in_p2: Vec<&str> = p2
-        .keys()
-        .filter(|k| !p1.contains_key(*k))
-        .map(|k| k.as_str())
-        .collect();
-    if !only_in_p1.is_empty() || !only_in_p2.is_empty() {
-        anyhow::bail!(
-            "partition sample sets do not match: {} only in {} {:?}, {} only in the other partition {:?}",
-            only_in_p1.len(),
-            p1_context,
-            only_in_p1.iter().take(5).copied().collect::<Vec<_>>(),
-            only_in_p2.len(),
-            only_in_p2.iter().take(5).copied().collect::<Vec<_>>()
-        );
     }
     Ok(())
 }
@@ -199,7 +120,7 @@ fn load_targets(
         let matrix_names: HashSet<String> =
             matrix.names().into_iter().map(str::to_string).collect();
         for partition in partitions {
-            ensure_names_cover_partition(partition, &matrix_names, "--matrix")?;
+            ensure_covered(partition, matrix_names.iter(), "--matrix")?;
         }
         Some(matrix)
     } else {
@@ -215,7 +136,7 @@ fn load_targets(
             .map(str::to_string)
             .collect();
         for partition in partitions {
-            ensure_names_cover_partition(partition, &tree_names, "--tree")?;
+            ensure_covered(partition, tree_names.iter(), "--tree")?;
         }
         Some(TreeDistance::new(tree)?)
     } else {
@@ -225,7 +146,7 @@ fn load_targets(
     let coords = if let Some(path) = args.get_one::<String>("coords") {
         let coords = Coordinates::from_reader(crate::libs::io::reader(path)?)?;
         for partition in partitions {
-            ensure_coords_cover_partition(partition, &coords)?;
+            ensure_covered(partition, coords.data().keys(), "--coords")?;
         }
         Some(coords)
     } else {
@@ -346,7 +267,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
                     // Samples removed from the reference by --no-singletons
                     // are excluded from evaluation rather than treated as a
                     // mismatch.
-                    p1.retain(|k, _| truth.contains_key(k));
+                    retain_reference(truth, &mut p1);
                     // After filtering, the group may have become empty. Catch
                     // this explicitly so the user gets a clear message instead
                     // of a generic "sample sets do not match" error.
@@ -355,7 +276,8 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
                         &format!("group {} after --no-singletons filtering", group),
                     )?;
                 }
-                ensure_partitions_align(&p1, truth, &group)?;
+                ensure_aligned(&p1, truth)
+                    .map_err(|err| err.context(format!("group {group}")))?;
             }
             processed_batches.push((group, p1));
         }
@@ -388,9 +310,9 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     // silent intersection.
     if let Some(truth) = targets.other.as_ref() {
         if remove_singletons_flag {
-            p1.retain(|k, _| truth.contains_key(k));
+            retain_reference(truth, &mut p1);
         }
-        ensure_partitions_align(&p1, truth, "p1")?;
+        ensure_aligned(&p1, truth)?;
     }
 
     // Open the writer only after all inputs have been loaded and validated.

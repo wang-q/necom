@@ -30,11 +30,12 @@ pub fn make_subcommand() -> Command {
             Arg::new("opt_eps")
                 .long("opt-eps")
                 .num_args(1)
-                .value_parser([
-                    builder::PossibleValue::new("silhouette"),
-                    builder::PossibleValue::new("max-clusters"),
-                    builder::PossibleValue::new("min-noise"),
-                ])
+                .value_parser(
+                    EpsCriterion::ALL
+                        .iter()
+                        .map(|c| builder::PossibleValue::new(c.name()))
+                        .collect::<Vec<_>>(),
+                )
                 .help("Select the best eps and output that partition instead of the summary"),
         )
 }
@@ -60,10 +61,12 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     }
 
     let scan_range = args.get_one::<String>("scan").unwrap();
-    let (start, end, step) =
-        crate::libs::args::parse_scan_range_named(scan_range, "--scan")?;
-    if start <= 0.0 {
-        anyhow::bail!("--scan start must be a positive number, got {}", start);
+    let range = crate::libs::args::parse_scan_range_named(scan_range, "--scan")?;
+    if range.start() <= 0.0 {
+        anyhow::bail!(
+            "--scan start must be a positive number, got {}",
+            range.start()
+        );
     }
 
     let outfile = crate::libs::args::get_outfile(args);
@@ -78,14 +81,14 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let opt_min_points = resolve_min_points(args, names.len())?;
 
     // 3. Scan
-    let values = eps_values(start, end, step)?;
+    let values = eps_values(range.start(), range.end(), range.step())?;
     let rows = scan(&matrix, &values, opt_min_points)?;
 
     let mut writer = crate::libs::io::writer(outfile)?;
 
     // 4. Output
     if let Some(criterion) = opt_eps {
-        let criterion = parse_eps_criterion(criterion)?;
+        let criterion = criterion.parse::<EpsCriterion>()?;
         let eps = best_eps(&rows, criterion)
             .ok_or_else(|| anyhow::anyhow!("no epsilon value was scanned"))?;
 
@@ -119,16 +122,6 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     writer.flush()?;
     Ok(())
-}
-
-/// Parse a criterion name used by `--opt-eps`.
-fn parse_eps_criterion(name: &str) -> anyhow::Result<EpsCriterion> {
-    match name {
-        "silhouette" => Ok(EpsCriterion::Silhouette),
-        "max-clusters" => Ok(EpsCriterion::MaxClusters),
-        "min-noise" => Ok(EpsCriterion::MinNoise),
-        _ => anyhow::bail!("unknown eps criterion: {}", name),
-    }
 }
 
 /// Format a metric value, emitting `NA` when it has no value.

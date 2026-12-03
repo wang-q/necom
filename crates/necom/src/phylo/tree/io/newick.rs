@@ -4,6 +4,7 @@ use super::super::Tree;
 use crate::error::{Error, Result};
 use crate::phylo::node::NodeId;
 use crate::phylo::parser::is_newick_reserved;
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::fs::File;
 use std::io::{BufReader, Read};
@@ -172,20 +173,33 @@ fn node_info(tree: &Tree, node_id: NodeId) -> String {
     // cladograms clean and match the documented output semantics.
 
     if let Some(props) = &node.properties {
-        if !props.is_empty() {
-            node_info.push_str("[&&NHX");
-            for (k, v) in props {
-                if v.is_empty() {
-                    let _ = write!(node_info, ":{}", k);
-                } else {
-                    let _ = write!(node_info, ":{}={}", k, escape_nhx_value(v));
-                }
-            }
-            node_info.push(']');
-        }
+        node_info.push_str(&format_nhx(props));
     }
 
     node_info
+}
+
+/// Serialize node properties as a `[&&NHX:key=value...]` comment.
+///
+/// Returns an empty string when `props` is empty. Values are escaped with
+/// [`escape_nhx_value`]; an empty value renders as a bare `:key`. This is the
+/// single implementation behind `to_newick` and `nwk label --extra-column full`,
+/// so the escaping rules cannot drift between the two.
+pub fn format_nhx(props: &BTreeMap<String, String>) -> String {
+    if props.is_empty() {
+        return String::new();
+    }
+
+    let mut out = String::from("[&&NHX");
+    for (key, value) in props {
+        if value.is_empty() {
+            let _ = write!(out, ":{key}");
+        } else {
+            let _ = write!(out, ":{key}={}", escape_nhx_value(value));
+        }
+    }
+    out.push(']');
+    out
 }
 
 fn quote_label(label: &str) -> String {

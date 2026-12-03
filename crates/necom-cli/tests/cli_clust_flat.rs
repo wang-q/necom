@@ -1074,3 +1074,40 @@ fn command_clust_mcl_bad_infile_does_not_truncate_outfile() {
     let preserved = std::fs::read_to_string(out_path).unwrap();
     assert_eq!(preserved, "preserve me");
 }
+
+#[test]
+fn command_clust_mcl_warns_when_iterations_run_out() {
+    // A path graph is not a fixed point after a single iteration, so the run
+    // must be reported as truncated instead of looking converged.
+    let temp = tempfile::TempDir::new().unwrap();
+    let input = temp.path().join("path.tsv");
+    std::fs::write(
+        &input,
+        "A\tB\t1.0\nB\tA\t1.0\nB\tC\t1.0\nC\tB\t1.0\nC\tD\t1.0\nD\tC\t1.0\n",
+    )
+    .unwrap();
+
+    let (stdout, stderr) = NecomCmd::new()
+        .args(&["clust", "mcl", input.to_str().unwrap(), "--max-iter", "1"])
+        .run();
+
+    assert!(!stdout.trim().is_empty(), "clusters are still written");
+    assert!(
+        stderr.contains("did not converge within 1 iterations"),
+        "expected a truncation warning, got stderr: {stderr}"
+    );
+}
+
+#[test]
+fn command_clust_mcl_default_run_is_silent() {
+    // The default settings converge on the fixture, so no warning is emitted.
+    let (stdout, stderr) = NecomCmd::new()
+        .args(&["clust", "mcl", "tests/clust/mcl_test.tsv"])
+        .run();
+
+    assert!(stdout.contains("A\tB\tC"));
+    assert!(
+        !stderr.contains("did not converge"),
+        "unexpected truncation warning: {stderr}"
+    );
+}

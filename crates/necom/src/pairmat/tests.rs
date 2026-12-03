@@ -2,6 +2,7 @@ use super::condensed::{condensed_index, CondensedMatrix};
 use super::named::NamedMatrix;
 use super::scoring::ScoringMatrix;
 use super::transform::{TransformMethod, TransformSpec};
+use super::MatrixView;
 
 #[test]
 fn test_condensed_matrix_indexing() {
@@ -870,9 +871,8 @@ fn test_write_phylip_strict_name_truncation_bytes() {
     let output = String::from_utf8(buf).unwrap();
     let lines: Vec<&str> = output.lines().collect();
 
-    // First line is the count; second line starts with exactly 10 bytes of name.
-    assert_eq!(lines[0], "2");
-    let first_line = lines[1];
+    // No count header: the first line already starts with a 10-byte name field.
+    let first_line = lines[0];
     let name_field = &first_line[..10];
     assert_eq!(name_field.len(), 10, "strict name field must be 10 bytes");
     assert!(name_field.starts_with("α"));
@@ -913,9 +913,10 @@ fn test_write_phylip_strict_allows_unique_prefixes() {
     )
     .unwrap();
     let output = String::from_utf8(buf).unwrap();
+    // Strict PHYLIP has no count header.
     assert_eq!(
         output,
-        "2\nAAAAAAAAAA 0.000000 0.500000\nBBBBBBBBBB 0.500000 0.000000\n"
+        "AAAAAAAAAA 0.000000 0.500000\nBBBBBBBBBB 0.500000 0.000000\n"
     );
 }
 
@@ -1304,4 +1305,117 @@ fn test_condensed_cell_count_is_checked() {
 #[should_panic(expected = "more cells than a usize can index")]
 fn test_condensed_matrix_new_panics_instead_of_wrapping() {
     let _ = CondensedMatrix::new(usize::MAX);
+}
+
+#[test]
+fn test_pair_score_loaders_reject_non_finite_fill_values() {
+    // `same` / `missing` are copied into every unset cell, so a non-finite
+    // default poisons the matrix silently. Both loaders must reject it, and the
+    // message has to name the parameter (not a CLI flag).
+    const TSV: &str = "A\tB\t1\n";
+
+    let err =
+        NamedMatrix::from_pair_scores_reader(TSV.as_bytes(), f32::NAN, 0.0).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("same default must be a finite number"),
+        "got {err}"
+    );
+
+    let err = NamedMatrix::from_pair_scores_reader(TSV.as_bytes(), 0.0, f32::INFINITY)
+        .unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("missing default must be a finite number"),
+        "got {err}"
+    );
+
+    let err = ScoringMatrix::from_pair_scores_reader(TSV.as_bytes(), f32::NAN, 0.0)
+        .unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("same default must be a finite number"),
+        "got {err}"
+    );
+
+    let err =
+        ScoringMatrix::from_pair_scores_reader(TSV.as_bytes(), 0.0, f32::NEG_INFINITY)
+            .unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("missing default must be a finite number"),
+        "got {err}"
+    );
+
+    // Finite defaults still load.
+    assert!(NamedMatrix::from_pair_scores_reader(TSV.as_bytes(), 1.0, 0.0).is_ok());
+    assert!(ScoringMatrix::from_pair_scores_reader(TSV.as_bytes(), 1.0, 0.0).is_ok());
+}
+
+#[test]
+fn test_write_pair_scores_round_trips_through_the_reader() {
+    use super::output::{write_pair_scores, NonFiniteToken};
+
+    let mut matrix = NamedMatrix::new_from_values(
+        vec!["A".to_string(), "B".to_string(), "C".to_string()],
+        vec![0.5, 1.5, 2.5],
+    )
+    .unwrap();
+    matrix.set_diags(vec![0.0, 0.0, 0.0]).unwrap();
+
+    let mut buf: Vec<u8> = Vec::new();
+    write_pair_scores(&matrix, NonFiniteToken::Error, &mut buf).unwrap();
+
+    let (loaded, names) =
+        ScoringMatrix::from_pair_scores_reader(buf.as_slice(), 0.0, 0.0).unwrap();
+    assert_eq!(names, vec!["A", "B", "C"]);
+    for i in 0..3 {
+        for j in 0..3 {
+            assert_eq!(
+                loaded.get_or(i, j),
+                matrix.get_or(i, j),
+                "cell ({i}, {j}) changed across the round trip"
+            );
+        }
+    }
+}
+
+#[test]
+fn test_write_pair_scores_na_token_is_documented_as_lossy() {
+    use super::output::{write_pair_scores, NonFiniteToken};
+
+    let mut matrix =
+        NamedMatrix::new_from_values(vec!["A".to_string(), "B".to_string()], vec![0.5])
+            .unwrap();
+    matrix.set(0, 1, f32::NAN).unwrap();
+
+    // `Na` writes the cell as NA, which the reader cannot parse back: the cell
+    // silently becomes the `missing` default. This is the trade-off the enum
+    // documents, and why `Error` exists.
+    let mut buf: Vec<u8> = Vec::new();
+    write_pair_scores(&matrix, NonFiniteToken::Na, &mut buf).unwrap();
+    let text = String::from_utf8(buf.clone()).unwrap();
+    assert!(text.contains("A\tB\tNA"), "got {text}");
+    let (loaded, _) =
+        ScoringMatrix::from_pair_scores_reader(buf.as_slice(), 0.0, 0.25).unwrap();
+    assert_eq!(loaded.get_or(0, 1), 0.25);
+}
+
+#[test]
+fn test_write_pair_scores_error_token_writes_nothing() {
+    use super::output::{write_pair_scores, NonFiniteToken};
+
+    let mut matrix =
+        NamedMatrix::new_from_values(vec!["A".to_string(), "B".to_string()], vec![0.5])
+            .unwrap();
+    matrix.set(1, 0, f32::INFINITY).unwrap();
+
+    let mut buf: Vec<u8> = Vec::new();
+    let err = write_pair_scores(&matrix, NonFiniteToken::Error, &mut buf).unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("pair score for (A, B) is not a finite number"),
+        "got {err}"
+    );
+    assert!(buf.is_empty(), "a failed write must not emit half a file");
 }

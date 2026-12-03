@@ -25,12 +25,15 @@
 //!
 //! // Distances between clusters are large (default 100.0)
 //!
-//! let kmedoids = KMedoids::new(2, 100, 5);
+//! let kmedoids = KMedoids::new(2, 100, 5)?;
 //! let clusters = kmedoids.perform_clustering(&sm);
 //!
 //! assert_eq!(clusters.len(), 2);
+//! # Ok::<(), necom::Error>(())
 //! ```
 use rand::prelude::*;
+
+use crate::error::{Error, Result};
 
 /// K-Medoids Clustering (Lloyd-like algorithm).
 #[derive(Debug)]
@@ -54,16 +57,32 @@ impl KMedoids {
     /// * `max_iter` - Maximum number of iterations per run
     /// * `runs` - Number of random initializations to perform
     ///
-    /// Unlike `Dbscan::new` and `Mcl::new`, this constructor does not validate
-    /// its arguments. Degenerate inputs (`k == 0`, `runs == 0`, or
-    /// `max_iter == 0`) cause `perform_clustering` to return an empty `Vec`.
-    pub fn new(k: usize, max_iter: usize, runs: usize) -> Self {
-        Self {
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidParameter`] when `k`, `max_iter`, or `runs` is
+    /// zero. Degenerate values used to produce an empty `Vec` from
+    /// [`KMedoids::perform_clustering`], which is indistinguishable from a
+    /// legitimate empty result.
+    pub fn new(k: usize, max_iter: usize, runs: usize) -> Result<Self> {
+        if k == 0 {
+            return Err(Error::InvalidParameter("k must be at least 1".to_string()));
+        }
+        if max_iter == 0 {
+            return Err(Error::InvalidParameter(
+                "max_iter must be at least 1".to_string(),
+            ));
+        }
+        if runs == 0 {
+            return Err(Error::InvalidParameter(
+                "runs must be at least 1".to_string(),
+            ));
+        }
+        Ok(Self {
             k,
             max_iter,
             runs,
             seed: None,
-        }
+        })
     }
 
     /// Set a fixed random seed for reproducible results.
@@ -72,13 +91,19 @@ impl KMedoids {
         self
     }
 
-    /// Perform clustering on the given distance matrix
+    /// Perform clustering on the given distance matrix.
+    ///
+    /// An empty matrix yields an empty `Vec`. When `k >= n`, every sample
+    /// becomes its own singleton cluster (so the result has `n` clusters, not
+    /// `k`); this is the documented behaviour, not an error. Build the value
+    /// with [`KMedoids::new`] to rule out `k == 0`, `max_iter == 0`, and
+    /// `runs == 0` up front.
     pub fn perform_clustering<M>(&self, matrix: &M) -> Vec<Vec<usize>>
     where
         M: crate::pairmat::MatrixView<f32>,
     {
         let n = matrix.size();
-        if n == 0 || self.k == 0 || self.runs == 0 || self.max_iter == 0 {
+        if n == 0 {
             return vec![];
         }
         if self.k >= n {
@@ -195,7 +220,7 @@ mod tests {
         sm.set(0, 1, 1.0).unwrap();
         sm.set(2, 3, 1.0).unwrap();
 
-        let kmedoids = KMedoids::new(2, 100, 10).with_seed(42);
+        let kmedoids = KMedoids::new(2, 100, 10).unwrap().with_seed(42);
         let clusters = kmedoids.perform_clustering(&sm);
 
         assert_eq!(clusters.len(), 2);
@@ -214,7 +239,7 @@ mod tests {
     fn test_kmedoids_trivial() {
         // k=1
         let sm = ScoringMatrix::<f32>::with_size_and_defaults(3, 0.0, 1.0);
-        let kmedoids = KMedoids::new(1, 10, 1).with_seed(42);
+        let kmedoids = KMedoids::new(1, 10, 1).unwrap().with_seed(42);
         let clusters = kmedoids.perform_clustering(&sm);
 
         assert_eq!(clusters.len(), 1);
@@ -225,7 +250,7 @@ mod tests {
     fn test_kmedoids_k_equals_n() {
         // k=n
         let sm = ScoringMatrix::<f32>::with_size_and_defaults(3, 0.0, 1.0);
-        let kmedoids = KMedoids::new(3, 10, 1).with_seed(42);
+        let kmedoids = KMedoids::new(3, 10, 1).unwrap().with_seed(42);
         let clusters = kmedoids.perform_clustering(&sm);
 
         assert_eq!(clusters.len(), 3);
@@ -233,20 +258,14 @@ mod tests {
 
     #[test]
     fn test_kmedoids_k_zero() {
-        let sm = ScoringMatrix::<f32>::with_size_and_defaults(3, 0.0, 1.0);
-        let kmedoids = KMedoids::new(0, 10, 1);
-        let clusters = kmedoids.perform_clustering(&sm);
-
-        assert!(clusters.is_empty());
+        let err = KMedoids::new(0, 10, 1).unwrap_err();
+        assert!(err.to_string().contains("k must be at least 1"), "{err}");
     }
 
     #[test]
     fn test_kmedoids_runs_zero() {
-        let sm = ScoringMatrix::<f32>::with_size_and_defaults(3, 0.0, 1.0);
-        let kmedoids = KMedoids::new(2, 10, 0);
-        let clusters = kmedoids.perform_clustering(&sm);
-
-        assert!(clusters.is_empty());
+        let err = KMedoids::new(2, 10, 0).unwrap_err();
+        assert!(err.to_string().contains("runs must be at least 1"), "{err}");
     }
 
     #[test]
@@ -257,7 +276,7 @@ mod tests {
         sm.set(0, 1, 1.0).unwrap();
         sm.set(2, 3, 1.0).unwrap();
 
-        let kmedoids = KMedoids::new(2, 100, 10).with_seed(42);
+        let kmedoids = KMedoids::new(2, 100, 10).unwrap().with_seed(42);
         let clusters1 = kmedoids.perform_clustering(&sm);
         let clusters2 = kmedoids.perform_clustering(&sm);
 
@@ -266,22 +285,18 @@ mod tests {
 
     #[test]
     fn test_kmedoids_max_iter_zero() {
-        // max_iter=0 short-circuits to an empty result, matching k=0 and runs=0.
-        let mut sm = ScoringMatrix::<f32>::with_size_and_defaults(4, 0.0, 10.0);
-        sm.set(0, 1, 1.0).unwrap();
-        sm.set(2, 3, 1.0).unwrap();
-
-        let kmedoids = KMedoids::new(2, 0, 1).with_seed(42);
-        let clusters = kmedoids.perform_clustering(&sm);
-
-        assert!(clusters.is_empty());
+        let err = KMedoids::new(2, 0, 1).unwrap_err();
+        assert!(
+            err.to_string().contains("max_iter must be at least 1"),
+            "{err}"
+        );
     }
 
     #[test]
     fn test_kmedoids_empty_matrix() {
         // n=0: no samples to cluster; result must be empty without panic.
         let sm = ScoringMatrix::<f32>::with_size_and_defaults(0, 0.0, 1.0);
-        let kmedoids = KMedoids::new(2, 10, 1).with_seed(42);
+        let kmedoids = KMedoids::new(2, 10, 1).unwrap().with_seed(42);
         let clusters = kmedoids.perform_clustering(&sm);
         assert!(clusters.is_empty());
     }

@@ -34,6 +34,16 @@ Entries give the new contract; the full surface is in `docs/library.md`.
     reachable; `Display` is the whole report and `source()` stays `None`, so
     match the variant to reach the cause. `Error` implements
     `std::error::Error`, so `anyhow` callers keep `?`.
+*   `KMedoids::new` returns `Result<Self>` and rejects `k`, `max_iter`, or
+    `runs` below 1, like `Dbscan::new` and `Mcl::new`. `perform_clustering`
+    still returns `Vec<Vec<usize>>`; `k >= n` remains the documented
+    "n singleton clusters" case.
+*   `Mcl::perform_clustering` returns `MclOutcome { clusters, iterations,
+    converged }` instead of `Vec<Vec<usize>>`, so a run that exhausted
+    `max_iter` can be told apart from a converged one.
+*   `MatrixFormat::Strict` no longer writes the leading sequence-count line: a
+    strict reader takes the first line as a data row, so the file used to come
+    back one row too long.
 
 ### Changed
 
@@ -56,6 +66,29 @@ Entries give the new contract; the full surface is in `docs/library.md`.
 *   The cluster formatters (`clust::format_flat_clusters`,
     `clust::format_flat_clusters_with_rep`, `cut::format_clusters`,
     `cut::format_scan_rows`) return `String`; writing into one cannot fail.
+*   `pl condense` runs entirely in the library: every input tree is written
+    back (a multi-tree input no longer loses the trees a group did not match),
+    and the output is compact Newick in both the condensed and the untouched
+    case instead of switching to `nwk indent` output.
+*   `Mcl`'s pruning threshold, sparse floor, and convergence tolerance are three
+    separate values (`set_prune_limit`, `set_sparse_threshold`,
+    `set_tolerance`). `--prune 0` used to double as a bitwise-equality
+    tolerance, so every run exhausted `--max-iter` and returned a truncated
+    partition silently; `clust mcl` now prints a warning when that happens.
+*   `cut scan-dynamic` sweeps integer min module sizes (`run_count_scan`) and
+    labels them as integers, without a `usize -> f64 -> usize` round trip;
+    `cut scan-simple -k` does the same.
+*   `scan::MAX_SCAN_STEPS` caps the thresholds a range expands to, counting the
+    appended `end`, and `ScanRange::values` snaps a last grid point that differs
+    from `end` only by rounding instead of emitting a duplicate threshold.
+*   `nwk distance --mode phylip` synthesizes `#<id>` labels for unnamed nodes
+    instead of rejecting them, and rejects names containing whitespace.
+*   The pair loaders (`NamedMatrix::from_pair_scores*`,
+    `ScoringMatrix::from_pair_scores*`) reject a non-finite `same` / `missing`
+    default, which used to be copied into every unset cell.
+*   `cut scan-*` and `clust scan-dbscan` share `scan::ScanRange` /
+    `CountRange`: the range rules and the step cap live in one place, and
+    `MAX_SCAN_STEPS` moved out of `cut` so `clust` no longer depends on it.
 
 ### Added
 
@@ -70,6 +103,22 @@ Entries give the new contract; the full surface is in `docs/library.md`.
     fallible public function, `Debug` on every public type.
 *   A `semver` CI job compares the public API against the last tag; advisory
     until the surface settles.
+*   `phylo::condense_by_taxonomy` / `CondensedGroup`: condensing a tree by
+    taxonomy is a library call, not a CLI pipeline.
+*   `scan::{ScanRange, CountRange, MAX_SCAN_STEPS}` and
+    `cut::scan::run_count_scan` for integer sweeps.
+*   `pairmat::write_pair_scores` with `NonFiniteToken::{Na, Error}` — the write
+    direction of the pair TSV, next to `parse_pair_scores`.
+*   `eval::{ensure_aligned, ensure_covered, retain_reference}`: the sample-set
+    invariants the metrics assume, callable before a metric runs.
+*   `DynamicTreeOptions::validate` / `HybridOptions::validate`, so direct library
+    callers get the same threshold checks as the CLI.
+*   `phylo::tree::support::{prepare_replicates, ensure_leaf_set,
+    count_clades_checked}`, `phylo::tree::distance::phylip_id_map`,
+    `phylo::tree::format_nhx`, `phylo::read_replacement_table`, and
+    `Tree::{from_reader_single, from_reader_allow_empty}`.
+*   `EpsCriterion` gained `name`, `FromStr`, `Display`, and `ALL`, matching
+    `ClusterFormat`; `TaxonomyTable` exposes the `ranks` it was read with.
 
 ### Fixed
 
@@ -84,6 +133,21 @@ Entries give the new contract; the full surface is in `docs/library.md`.
     add the context once, so a missing input reports
     `cannot open missing.nwk for reading` instead of a bare
     `No such file or directory`.
+*   `Tree::condense_subtree` keeps the condensed clade where its members were.
+    It appended the replacement node, so a condensed group jumped to the end of
+    its parent and every leaf-order consumer (`to_svg`, `to_dot`, `to_tex`,
+    `nwk sort`) saw a reordered tree.
+*   `eval::run_batch` writes the header only after every group has been scored,
+    so a failure in group 5 no longer leaves a table with one row.
+*   A scan range is rejected while parsing `--range`, before either output is
+    opened, so an invalid `cut scan-*` invocation no longer creates or truncates
+    the `--stats-out` file.
+*   `Coordinates::from_path` and `load_partition` report the path in
+    `Error::Io`, like the other two path loaders.
+*   `linalg::{euclidean_distance, dot_product}` documents that mismatched
+    lengths produce a meaningless value rather than a truncated one, and
+    `cut::apply_support_filter` documents the two cut methods where a sentinel
+    support does not behave as infinity.
 
 ## 0.4.3 - 2026-07-29
 

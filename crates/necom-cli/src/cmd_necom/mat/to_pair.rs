@@ -24,24 +24,19 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let matrix = necom::pairmat::NamedMatrix::from_relaxed_phylip_reader(
         crate::libs::io::reader(infile)?,
     )?;
-    let names = matrix.names();
 
     let outfile = crate::libs::args::get_outfile(args);
     let mut writer = crate::libs::io::writer(outfile)?;
 
-    // Output pairwise distances (lower triangle including diagonal).
-    // Non-finite values (NaN/Inf) are emitted as "NA" to keep the TSV
-    // parseable by downstream tools, matching `mat compare`'s convention.
-    for i in 0..matrix.size() {
-        for j in 0..=i {
-            match matrix.get(i, j) {
-                Some(distance) if distance.is_finite() => {
-                    writeln!(writer, "{}\t{}\t{}", names[j], names[i], distance)?;
-                }
-                _ => writeln!(writer, "{}\t{}\tNA", names[j], names[i])?,
-            }
-        }
-    }
+    // `NA` keeps the TSV parseable by downstream tools (the same token
+    // `mat compare` uses). It is not readable by `necom` itself: reading the
+    // file back turns those cells into the `missing` default, which is why the
+    // library also offers `NonFiniteToken::Error`.
+    necom::pairmat::write_pair_scores(
+        &matrix,
+        necom::pairmat::NonFiniteToken::Na,
+        &mut writer,
+    )?;
 
     writer.flush()?;
     Ok(())

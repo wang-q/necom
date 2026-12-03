@@ -63,11 +63,11 @@ mod tests;
 pub mod traversal;
 
 pub use io::{
-    compute_scale_bar, escape_nhx_value, format_display_text, from_file, from_reader,
-    parse_visual_props, to_dot, to_forest, to_newick, to_newick_subtree,
+    compute_scale_bar, escape_nhx_value, format_display_text, format_nhx, from_file,
+    from_reader, parse_visual_props, to_dot, to_forest, to_newick, to_newick_subtree,
     to_newick_with_format, to_svg, SvgOptions,
 };
-pub use ops::{AnnotationMode, StripTopology};
+pub use ops::{read_replacement_table, AnnotationMode, StripTopology};
 
 use super::node::{Node, NodeId};
 use crate::error::{Error, Result};
@@ -245,7 +245,8 @@ impl Tree {
     ///
     /// The detached node becomes parentless. The subtree stays in the arena, so
     /// [`Self::len`] still counts it even though no traversal from the root
-    /// reaches it — this is the only public way to produce such a state, since
+    /// reaches it — together with [`Self::set_root`] on a node that still has a
+    /// parent, this is one of the ways to produce such a state, since
     /// [`Self::remove_node`] deletes the whole subtree.
     ///
     /// # Errors
@@ -268,6 +269,11 @@ impl Tree {
     }
 
     /// Set a node as the root of the tree.
+    ///
+    /// The node is expected to be parentless. Setting an inner node as root
+    /// leaves its old parent in place, so the remaining nodes become
+    /// unreachable from the new root; use [`Self::remove_node`] or
+    /// [`crate::phylo::tree::ops::reroot_at`] to re-root instead.
     ///
     /// # Errors
     ///
@@ -690,6 +696,67 @@ impl Tree {
     /// ```
     pub fn from_reader<R: std::io::Read>(reader: R) -> Result<Vec<Tree>> {
         io::from_reader(reader)
+    }
+
+    /// Read exactly one tree, failing on zero or multiple trees.
+    ///
+    /// Use this instead of calling [`Tree::from_reader`] and indexing `[0]`:
+    /// indexing silently accepts a multi-tree file and panics on an empty one.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidParameter`] when the input holds zero or more
+    /// than one tree, or any error from [`Tree::from_reader`].
+    ///
+    /// # Example
+    /// ```
+    /// use std::io::Cursor;
+    ///
+    /// let tree = necom::phylo::tree::Tree::from_reader_single(
+    ///     Cursor::new("(A:1,B:2);"),
+    /// )?;
+    /// assert_eq!(tree.leaves().len(), 2);
+    ///
+    /// assert!(necom::phylo::tree::Tree::from_reader_single(
+    ///     Cursor::new("(A,B);(C,D);")
+    /// )
+    /// .is_err());
+    /// # Ok::<(), necom::Error>(())
+    /// ```
+    pub fn from_reader_single<R: std::io::Read>(reader: R) -> Result<Tree> {
+        let mut trees = Self::from_reader(reader)?;
+        match trees.len() {
+            0 => Err(Error::InvalidParameter(
+                "no trees found in input".to_string(),
+            )),
+            1 => Ok(trees.remove(0)),
+            n => Err(Error::InvalidParameter(format!(
+                "expected exactly one tree, found {n}"
+            ))),
+        }
+    }
+
+    /// Read all trees, treating empty (or whitespace-only) input as zero trees.
+    ///
+    /// [`Tree::from_reader`] rejects an empty stream because the parser has no
+    /// tree to return; callers that legitimately accept "no trees" (a batch
+    /// comparison over an empty replicate file, for example) use this instead
+    /// of reading the text, trimming it, and calling `from_newick_multi`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the reader fails or if the content is not valid
+    /// Newick.
+    pub fn from_reader_allow_empty<R: std::io::Read>(
+        mut reader: R,
+    ) -> Result<Vec<Tree>> {
+        let mut content = String::new();
+        reader.read_to_string(&mut content)?;
+        if content.trim().is_empty() {
+            Ok(Vec::new())
+        } else {
+            Ok(Self::from_newick_multi(&content)?)
+        }
     }
 
     /// Read Newick trees from a file.

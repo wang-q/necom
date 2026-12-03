@@ -38,9 +38,11 @@ const LANES: usize = 8;
 ///
 /// # Contract
 /// Caller must ensure `a.len() == b.len()`. Debug builds assert on a length
-/// mismatch; release builds truncate to the shorter slice (SIMD `zip`
-/// stops at the shorter input). Use [`vector_score`] for a length-checked
-/// entry point.
+/// mismatch; release builds do not check, and the result is **meaningless**
+/// rather than truncated: the remainder/chunk split (`as_rchunks`) is computed
+/// per slice, so unequal lengths pair elements at different offsets (len 9 vs
+/// 8 compares `a[1..9]` with `b[0..8]`). Use [`vector_score`] for a
+/// length-checked entry point.
 ///
 /// # Examples
 /// ```
@@ -73,7 +75,8 @@ pub fn euclidean_distance(a: &[f32], b: &[f32]) -> f32 {
 ///
 /// # Contract
 /// Caller must ensure `a.len() == b.len()`. Debug builds assert on a length
-/// mismatch; release builds truncate to the shorter slice. Use
+/// mismatch; release builds do not check, and unequal lengths are paired at
+/// different offsets (see [`euclidean_distance`]) rather than truncated. Use
 /// [`vector_score`] for a length-checked entry point.
 ///
 /// # Arguments
@@ -213,7 +216,8 @@ pub fn mean(a: &[f32]) -> f32 {
 ///
 /// # Contract
 /// Caller must ensure `a.len() == b.len()`. Debug builds assert on a length
-/// mismatch; release builds truncate to the shorter slice. Use
+/// mismatch; release builds do not check, and unequal lengths are paired at
+/// different offsets (see [`euclidean_distance`]) rather than truncated. Use
 /// [`vector_score`] for a length-checked entry point.
 ///
 /// # Arguments
@@ -253,7 +257,8 @@ pub fn jaccard_intersection(a: &[f32], b: &[f32]) -> f32 {
 ///
 /// # Contract
 /// Caller must ensure `a.len() == b.len()`. Debug builds assert on a length
-/// mismatch; release builds truncate to the shorter slice. Use
+/// mismatch; release builds do not check, and unequal lengths are paired at
+/// different offsets (see [`euclidean_distance`]) rather than truncated. Use
 /// [`vector_score`] for a length-checked entry point.
 ///
 /// # Arguments
@@ -349,7 +354,8 @@ pub fn pearson_correlation(a: &[f32], b: &[f32]) -> f32 {
 ///
 /// # Contract
 /// Caller must ensure `a.len() == b.len()`. Debug builds assert on a length
-/// mismatch; release builds truncate to the shorter slice. Use
+/// mismatch; release builds do not check, and unequal lengths are paired at
+/// different offsets (see [`euclidean_distance`]) rather than truncated. Use
 /// [`vector_score`] for a length-checked entry point.
 pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
     debug_assert_eq!(a.len(), b.len(), "vector length mismatch");
@@ -367,7 +373,8 @@ pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
 ///
 /// # Contract
 /// Caller must ensure `a.len() == b.len()`. Debug builds assert on a length
-/// mismatch; release builds truncate to the shorter slice. Use
+/// mismatch; release builds do not check, and unequal lengths are paired at
+/// different offsets (see [`euclidean_distance`]) rather than truncated. Use
 /// [`vector_score`] for a length-checked entry point.
 pub fn weighted_jaccard_similarity(a: &[f32], b: &[f32]) -> f32 {
     debug_assert_eq!(a.len(), b.len(), "vector length mismatch");

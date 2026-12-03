@@ -1,45 +1,7 @@
 use anyhow::Context;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use necom::phylo::tree::{support, Tree};
-use std::collections::BTreeSet;
-use std::io::{Read, Write};
-
-/// Load trees from `infile`.
-///
-/// An empty input yields an empty vector rather than an error, so the caller
-/// can report which of its inputs was empty; a non-empty input that does not
-/// parse is an error here.
-fn load_trees(infile: &str) -> anyhow::Result<Vec<Tree>> {
-    let mut reader = crate::libs::io::reader(infile)?;
-    let mut content = String::new();
-    reader
-        .read_to_string(&mut content)
-        .with_context(|| format!("failed to read {}", infile))?;
-    if content.trim().is_empty() {
-        return Ok(Vec::new());
-    }
-    Tree::from_newick_multi(&content)
-        .with_context(|| format!("failed to parse '{}'", infile))
-}
-
-/// Verify that every leaf in `tree` carries a name.
-///
-/// `support::build_leaf_map` silently skips unnamed leaves, which would make
-/// clade bitsets ignore their positions and produce incorrect support values
-/// (clades containing unnamed leaves would be matched as if the unnamed leaves
-/// did not exist). Reject such trees upfront so the user gets a clear error
-/// instead of misleading output.
-fn ensure_all_leaves_named(tree: &Tree, label: &str) -> anyhow::Result<()> {
-    for name in tree.leaf_names() {
-        if name.is_none() {
-            anyhow::bail!(
-                "{} contains an unnamed leaf; all leaves must be named for support value calculation",
-                label
-            );
-        }
-    }
-    Ok(())
-}
+use std::io::Write;
 
 /// Build the clap subcommand for replicate.
 pub fn make_subcommand() -> Command {
@@ -86,70 +48,38 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let override_root = args.get_flag("override_root");
 
     // We read replicates first to build the leaf map and counts, similar to nw_support logic
-    let replicates = load_trees(replicates_file)?;
+    let replicates = crate::libs::io::read_trees(replicates_file)?;
     if replicates.is_empty() {
         anyhow::bail!("No replicate trees found");
     }
     let total_reps = replicates.len();
 
     // 2. Read Target Trees
-    let mut targets = load_trees(target_file)?;
+    let mut targets = crate::libs::io::read_trees(target_file)?;
     if targets.is_empty() {
         anyhow::bail!("No target trees found");
     }
 
-    // 3. Build Leaf Map (from first replicate).
-    // `build_leaf_map` silently skips unnamed leaves, which would corrupt
-    // clade bitsets; reject such trees first so the error is precise.
-    ensure_all_leaves_named(&replicates[0], "replicate tree 1")?;
-    let leaf_map = support::build_leaf_map(&replicates[0])
-        .with_context(|| "build_leaf_map failed")?;
+    // 3. Build the shared leaf index. The library rejects unnamed leaves,
+    //    duplicate names, and replicate trees whose leaf set differs from the
+    //    first one, naming the offending input in the error.
+    let rep_labels: Vec<String> = (0..replicates.len())
+        .map(|i| format!("replicate tree {}", i + 1))
+        .collect();
+    let labelled_reps: Vec<(&str, &Tree)> = rep_labels
+        .iter()
+        .map(String::as_str)
+        .zip(replicates.iter())
+        .collect();
+    let leaf_map = support::prepare_replicates(&labelled_reps)?;
 
-    // 3.5 Validate that all replicate trees share the same leaf set.
-    let first_replicate_leaves: BTreeSet<String> = leaf_map.keys().cloned().collect();
-    for (i, rep) in replicates.iter().enumerate().skip(1) {
-        let label = format!("replicate tree {}", i + 1);
-        ensure_all_leaves_named(rep, &label)?;
-        let rep_leaf_map = support::build_leaf_map(rep)
-            .with_context(|| format!("{} has invalid leaf names", label))?;
-        let rep_leaves: BTreeSet<String> = rep_leaf_map.keys().cloned().collect();
-        if rep_leaves != first_replicate_leaves {
-            let only_rep: Vec<_> =
-                rep_leaves.difference(&first_replicate_leaves).collect();
-            let only_first: Vec<_> =
-                first_replicate_leaves.difference(&rep_leaves).collect();
-            anyhow::bail!(
-                "replicate tree {} leaf set differs from first replicate: only in replicate {:?}, only in first {:?}",
-                i + 1,
-                only_rep,
-                only_first
-            );
-        }
-    }
-
-    // 3.6 Validate that every target tree shares the same leaf set as the replicates.
-    let replicate_leaves = first_replicate_leaves;
+    // 4. Every target tree must cover the same leaf set as the replicates.
     for (i, target) in targets.iter().enumerate() {
         let label = format!("target tree {}", i + 1);
-        ensure_all_leaves_named(target, &label)?;
-        let target_leaf_map = support::build_leaf_map(target)
-            .with_context(|| format!("{} has invalid leaf names", label))?;
-        let target_leaves: BTreeSet<String> = target_leaf_map.keys().cloned().collect();
-        if target_leaves != replicate_leaves {
-            let only_target: Vec<_> =
-                target_leaves.difference(&replicate_leaves).collect();
-            let only_replicates: Vec<_> =
-                replicate_leaves.difference(&target_leaves).collect();
-            anyhow::bail!(
-                "target tree {} leaf set differs from replicate trees: only in target {:?}, only in replicates {:?}",
-                i + 1,
-                only_target,
-                only_replicates
-            );
-        }
+        support::ensure_leaf_set(&label, target, "replicate trees", &leaf_map)?;
     }
 
-    // 4. Count Clades in Replicates
+    // 5. Count Clades in Replicates
     let counts = support::count_clades(&replicates, &leaf_map)
         .with_context(|| "count_clades failed")?;
 

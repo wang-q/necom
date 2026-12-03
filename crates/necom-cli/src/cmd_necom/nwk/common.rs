@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use anyhow::bail;
 use clap::ArgMatches;
 use necom::phylo::node::{Node, NodeId};
-use necom::phylo::tree::escape_nhx_value;
+use necom::phylo::tree::format_nhx;
 use necom::phylo::tree::stat::duplicate_names;
 use necom::phylo::tree::{Tree, Weighting};
 use regex::RegexBuilder;
@@ -56,22 +56,25 @@ pub(crate) fn format_label_columns(
             }
             "full" => {
                 let _ = write!(out, "\t");
-                if let Some(p) = node.properties().filter(|p| !p.is_empty()) {
-                    let _ = write!(out, "[&&NHX");
-                    for (k, v) in p {
-                        if v.is_empty() {
-                            let _ = write!(out, ":{}", k);
-                        } else {
-                            let _ = write!(out, ":{}={}", k, escape_nhx_value(v));
-                        }
-                    }
-                    let _ = write!(out, "]");
+                if let Some(props) = node.properties() {
+                    out.push_str(&format_nhx(props));
                 }
             }
             _ => bail!("unknown extra column: {}", column),
         }
     }
     Ok(out)
+}
+
+/// Whether the user supplied any name-based selector.
+///
+/// `--node`, `-l/--name-list`, and `-x/--regex` are the three ways a `nwk`
+/// command can name nodes; "no selector at all" is distinct from "selector
+/// matched nothing" and the commands warn differently for each.
+pub(crate) fn has_name_selector(args: &ArgMatches) -> bool {
+    args.try_contains_id("node").unwrap_or(false)
+        || args.try_contains_id("name_list").unwrap_or(false)
+        || args.try_contains_id("regex").unwrap_or(false)
 }
 
 /// Return the value of a flag argument, defaulting to `false` when absent
@@ -158,9 +161,7 @@ pub(crate) fn match_names(
 ) -> anyhow::Result<BTreeSet<NodeId>> {
     let mut ids = collect_name_selection(tree, args, "node", "name_list", "regex")?;
 
-    let has_selector = args.try_contains_id("node").unwrap_or(false)
-        || args.try_contains_id("name_list").unwrap_or(false)
-        || args.try_contains_id("regex").unwrap_or(false);
+    let has_selector = has_name_selector(args);
 
     if !has_selector && default_to_all {
         ids = tree.name_id().values().cloned().collect();

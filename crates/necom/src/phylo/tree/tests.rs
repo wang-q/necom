@@ -1175,3 +1175,43 @@ fn test_detach_node_leaves_subtree_reachable_from_itself() {
     assert_eq!(tree.node(internal).unwrap().children().len(), 2);
     assert!(tree.detach_node(NodeId::new(9999)).is_err());
 }
+
+#[test]
+fn from_file_reports_the_path_on_open_failure() {
+    use crate::error::Error;
+
+    let missing = std::env::temp_dir().join("necom-missing-tree-6c3a.nwk");
+    let err = Tree::from_file(&missing).unwrap_err();
+    match err {
+        Error::Io { path, .. } => {
+            assert_eq!(path.as_deref(), Some(missing.as_path()));
+        }
+        other => panic!("expected Error::Io, got {other:?}"),
+    }
+}
+
+#[test]
+fn condense_subtree_keeps_the_clade_in_place() {
+    // The condensed clade must stay where it was in the parent's child list.
+    // `add_child` appends, so without the reordering the new node jumped to the
+    // end and every leaf-order consumer (`to_svg`, `to_dot`, `to_tex`) saw a
+    // silently reordered tree.
+    let mut tree = Tree::from_newick("(A:1,(B:1,C:1)X:0.5,D:3);").unwrap();
+    let x_id = tree.node_by_name("X").unwrap();
+
+    tree.condense_subtree(x_id, "s2||2", 2).unwrap();
+
+    assert_eq!(
+        tree.to_newick(),
+        "(A:1,s2||2:0.5[&&NHX:member=2:tri=white],D:3);"
+    );
+    let root = tree.root().unwrap();
+    let names: Vec<Option<&str>> = tree
+        .node(root)
+        .unwrap()
+        .children
+        .iter()
+        .map(|&c| tree.node(c).and_then(|n| n.name.as_deref()))
+        .collect();
+    assert_eq!(names, vec![Some("A"), Some("s2||2"), Some("D")]);
+}

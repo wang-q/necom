@@ -416,6 +416,10 @@ Scan subcommands always emit long format:
    table (threshold, cluster count, singleton count, non-singleton count, max cluster size) to that
    file.
 
+The scan range is validated before any output is opened, so an invalid range (bad bound, non-positive
+step, or more thresholds than the scan cap) fails without creating or truncating either output file.
+The explicit `end` value is always included, even when the step does not divide the interval evenly.
+
 Example:
 
 ```bash

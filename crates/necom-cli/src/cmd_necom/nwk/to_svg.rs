@@ -1,5 +1,4 @@
 use clap::{Arg, ArgMatches, Command};
-use necom::phylo::tree::Tree;
 use std::io::Write;
 
 /// Build the clap subcommand for to-svg.
@@ -49,17 +48,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .get_one::<String>("infile")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
 
-    let trees = Tree::from_reader(crate::libs::io::reader(infile)?)?;
-    if trees.len() > 1 {
-        log::warn!(
-            "file contains {} trees, only the first will be processed",
-            trees.len()
-        );
-    }
-    let tree = trees
-        .into_iter()
-        .next()
-        .ok_or_else(|| anyhow::anyhow!("no trees found in {}", infile))?;
+    let tree = crate::libs::io::read_first_tree(infile)?;
 
     // Auto-detect: if any non-root node has a branch length, draw phylogram.
     let has_bl = necom::phylo::tree::stat::has_branch_lengths(&tree);

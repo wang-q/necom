@@ -1,7 +1,6 @@
 use anyhow::Context;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use necom::phylo::format_float;
-use necom::phylo::tree::Tree;
 use necom::phylo::tree::{compute_scale_bar, to_forest};
 use std::fmt::Write as _;
 use std::io::Read;
@@ -54,17 +53,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
         s
     } else {
-        let trees = Tree::from_reader(crate::libs::io::reader(infile)?)?;
-        if trees.len() > 1 {
-            log::warn!(
-                "file contains {} trees, only the first will be processed",
-                trees.len()
-            );
-        }
-        let tree = trees
-            .into_iter()
-            .next()
-            .ok_or_else(|| anyhow::anyhow!("no trees found in {}", infile))?;
+        let tree = crate::libs::io::read_first_tree(infile)?;
 
         let height = super::common::display_height(&tree, is_bl);
         let mut s = to_forest(&tree, height)

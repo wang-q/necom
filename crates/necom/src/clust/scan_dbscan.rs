@@ -1,10 +1,10 @@
 //! DBSCAN epsilon scanning with internal clustering metrics.
 
 use crate::clust::Dbscan;
-use crate::cut::scan::MAX_SCAN_STEPS;
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::eval::{davies_bouldin_distance_score, silhouette_score, LabelMap};
 use crate::pairmat::NamedMatrix;
+use crate::scan::ScanRange;
 
 /// Internal metrics for one epsilon value.
 #[derive(Debug, Clone, PartialEq)]
@@ -23,7 +23,7 @@ pub struct ScanRow {
 }
 
 /// Criterion for selecting the best epsilon.
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum EpsCriterion {
     /// Highest silhouette score.
@@ -35,6 +35,23 @@ pub enum EpsCriterion {
 }
 
 impl EpsCriterion {
+    /// Every criterion, in the order the command line lists them.
+    pub const ALL: [EpsCriterion; 3] = [
+        EpsCriterion::Silhouette,
+        EpsCriterion::MaxClusters,
+        EpsCriterion::MinNoise,
+    ];
+
+    /// Canonical name, as accepted on the command line (`max-clusters`, not
+    /// `maxclusters`).
+    pub fn name(self) -> &'static str {
+        match self {
+            EpsCriterion::Silhouette => "silhouette",
+            EpsCriterion::MaxClusters => "max-clusters",
+            EpsCriterion::MinNoise => "min-noise",
+        }
+    }
+
     /// Ranking key for [`best_eps`]. A row whose metric is missing ranks lowest
     /// without being described by a fabricated score.
     fn score(&self, row: &ScanRow) -> f64 {
@@ -46,33 +63,46 @@ impl EpsCriterion {
     }
 }
 
+impl std::str::FromStr for EpsCriterion {
+    type Err = crate::Error;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        match s.to_lowercase().as_str() {
+            "silhouette" => Ok(EpsCriterion::Silhouette),
+            "max-clusters" | "max_clusters" | "maxclusters" => {
+                Ok(EpsCriterion::MaxClusters)
+            }
+            "min-noise" | "min_noise" | "minnoise" => Ok(EpsCriterion::MinNoise),
+            _ => Err(crate::Error::UnknownVariant {
+                kind: "eps criterion",
+                value: s.to_string(),
+            }),
+        }
+    }
+}
+
+impl std::fmt::Display for EpsCriterion {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
 /// Expand a scan range into epsilon values, including the explicit endpoint.
+///
+/// This is a thin `f64` -> `f32` wrapper over [`ScanRange`]: the range rules
+/// live in [`crate::scan`], and the only thing specific to DBSCAN is the
+/// precision at which the thresholds are used.
 ///
 /// # Errors
 ///
-/// Returns an error if the step count is not a finite non-negative number below
-/// the scan limit, which covers a non-positive `step`, `NaN` bounds, and ranges
-/// wider than the configured maximum.
+/// Returns an error if [`ScanRange::new`] rejects the range (non-finite
+/// bounds, `start > end`, non-positive step, or too many steps).
 pub fn eps_values(start: f64, end: f64, step: f64) -> Result<Vec<f32>> {
-    let n_steps_f = ((end - start) / step).floor();
-    if !n_steps_f.is_finite() || n_steps_f < 0.0 || n_steps_f >= MAX_SCAN_STEPS as f64 {
-        return Err(Error::InvalidParameter(format!(
-            "scan range too large: start={start}, end={end}, step={step} (maximum {MAX_SCAN_STEPS} steps)"
-        )));
-    }
-    let n_steps = n_steps_f as usize;
-
-    let mut values: Vec<f32> = Vec::with_capacity(n_steps + 2);
-    for i in 0..=n_steps {
-        values.push((start + (i as f64) * step) as f32);
-    }
-    // Include the endpoint when the step does not divide the interval evenly.
-    if let Some(&last) = values.last() {
-        if end > (last as f64) + 1e-9 {
-            values.push(end as f32);
-        }
-    }
-    Ok(values)
+    Ok(ScanRange::new(start, end, step)?
+        .values()
+        .into_iter()
+        .map(|value| value as f32)
+        .collect())
 }
 
 /// Run DBSCAN over `eps_values` and compute internal metrics for each value.
@@ -156,4 +186,40 @@ fn clusters_to_partition(clusters: &[Vec<usize>], names: &[&str]) -> LabelMap {
         }
     }
     partition
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn eps_criterion_names_round_trip() {
+        for criterion in EpsCriterion::ALL {
+            assert_eq!(criterion.to_string(), criterion.name());
+            assert_eq!(criterion.name().parse::<EpsCriterion>().unwrap(), criterion);
+        }
+    }
+
+    #[test]
+    fn eps_criterion_accepts_underscored_spellings() {
+        // The CLI used to list only the dashed forms, but the flag values are
+        // typed by hand and both spellings are unambiguous.
+        assert_eq!(
+            "max_clusters".parse::<EpsCriterion>().unwrap(),
+            EpsCriterion::MaxClusters
+        );
+        assert_eq!(
+            "Min-Noise".parse::<EpsCriterion>().unwrap(),
+            EpsCriterion::MinNoise
+        );
+    }
+
+    #[test]
+    fn eps_criterion_rejects_unknown_names() {
+        let err = "bogus".parse::<EpsCriterion>().unwrap_err();
+        assert!(
+            err.to_string().contains("eps criterion"),
+            "unexpected message: {err}"
+        );
+    }
 }

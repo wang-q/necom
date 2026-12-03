@@ -6,20 +6,6 @@
 
 use std::path::{Component, Path, PathBuf};
 
-/// Return the current executable path as a UTF-8 string.
-pub fn current_exe_string() -> anyhow::Result<String> {
-    let exe = std::env::current_exe()?;
-    exe.to_str()
-        .map(|s| s.to_string())
-        .ok_or_else(|| anyhow::anyhow!("current executable path is not UTF-8"))
-}
-
-/// Convert a path to a UTF-8 string slice.
-pub fn path_to_str(path: &Path) -> anyhow::Result<&str> {
-    path.to_str()
-        .ok_or_else(|| anyhow::anyhow!("path is not UTF-8: {}", path.display()))
-}
-
 /// Resolve a path to an absolute, normalized path.
 ///
 /// If the path is relative, it is resolved against the current working directory.

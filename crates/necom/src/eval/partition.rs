@@ -18,6 +18,13 @@ pub enum PartitionFormat {
 }
 
 impl PartitionFormat {
+    /// Every format, in the order the command line lists them.
+    pub const ALL: [PartitionFormat; 3] = [
+        PartitionFormat::Cluster,
+        PartitionFormat::Pair,
+        PartitionFormat::Long,
+    ];
+
     /// Returns the canonical name of the partition format.
     pub fn name(&self) -> &'static str {
         match self {
@@ -122,8 +129,12 @@ pub fn load_partition<P: AsRef<Path>>(
     path: P,
     format: PartitionFormat,
 ) -> Result<LabelMap> {
-    let reader = BufReader::new(File::open(path)?);
-    load_partition_from_reader(reader, format)
+    let path = path.as_ref();
+    let file = File::open(path).map_err(|source| Error::Io {
+        path: Some(path.to_path_buf()),
+        source,
+    })?;
+    load_partition_from_reader(BufReader::new(file), format)
 }
 
 fn parse_pair_format(lines: &[String]) -> Result<LabelMap> {
@@ -486,5 +497,22 @@ mod tests {
             err
         );
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod path_loader_tests {
+    use super::*;
+
+    #[test]
+    fn load_partition_reports_the_path_on_open_failure() {
+        let missing = std::env::temp_dir().join("necom-missing-partition-8a1d.tsv");
+        let err = load_partition(&missing, PartitionFormat::Cluster).unwrap_err();
+        match err {
+            Error::Io { path, .. } => {
+                assert_eq!(path.as_deref(), Some(missing.as_path()));
+            }
+            other => panic!("expected Error::Io, got {other:?}"),
+        }
     }
 }

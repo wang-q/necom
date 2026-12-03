@@ -12,10 +12,11 @@ use super::pair_distance as distance;
 ///
 /// # Errors
 ///
-/// Never in practice for a [`NamedMatrix`]: its names, size, and cells are
-/// consistent by construction, so the internal node and distance lookups cannot
-/// fail. The `Result` lets those lookups report an inconsistency instead of
-/// panicking.
+/// Returns [`Error::TreeInvariant`] when the matrix holds a non-finite distance
+/// (for example `NaN`): the minimum search then keeps the initial pair, and the
+/// same node would be attached to itself twice. Otherwise the internal node and
+/// distance lookups cannot fail, so the `Result` only reports such an
+/// inconsistency instead of panicking.
 pub fn upgma(matrix: &NamedMatrix) -> Result<Tree> {
     let names = matrix.names();
     let n = names.len();

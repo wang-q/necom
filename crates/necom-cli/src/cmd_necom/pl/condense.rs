@@ -1,12 +1,10 @@
-use anyhow::Context;
 use clap::{value_parser, Arg, ArgAction, ArgMatches, Command};
-use cmd_lib::{run_cmd, run_fun};
 use necom::phylo::tree::Tree;
-use std::collections::{BTreeSet, HashMap};
-use std::fs;
-use std::io::{Read, Write};
+use necom::phylo::{condense_by_taxonomy, read_taxonomy};
+use std::collections::BTreeSet;
+use std::io::Write;
 
-use crate::libs::{absolute_path, path_to_str, PipelineCtx};
+use crate::libs::absolute_path;
 
 /// Build the clap subcommand for condense.
 pub fn make_subcommand() -> Command {
@@ -43,6 +41,11 @@ pub fn make_subcommand() -> Command {
 }
 
 /// Execute the condense command.
+///
+/// The grouping rules live in [`necom::phylo::condense_by_taxonomy`]; this
+/// function only parses arguments, applies them to every input tree, and
+/// serializes the result. Every tree is written back, so a multi-tree input
+/// never loses a tree just because one of them could not be condensed.
 pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let outfile = crate::libs::args::get_outfile(args);
     let map_requested = args.get_flag("map");
@@ -67,196 +70,63 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         anyhow::ensure!(*rank_col >= 1, "--rank must be >= 1, got {}", rank_col);
     }
 
-    let ctx = PipelineCtx::new("necom_condense_")?;
-    let exe = ctx.necom.clone();
-
-    // Operating
-    run_cmd!(info "==> Absolute paths")?;
     let infile = args.get_one::<String>("infile").unwrap();
-    // Resolve the input path before entering tempdir (CWD changes on enter).
-    // For stdin, defer handling until after entering tempdir so the content can
-    // be buffered to a file and read multiple times by subprocesses.
-    let abs_infile_opt = if infile == "stdin" {
-        None
-    } else {
-        Some(ctx.abs_path(infile)?)
-    };
-    let abs_taxon = ctx.abs_path(taxon_file)?;
-
-    let _cwd_guard = ctx.enter()?;
-
-    // For stdin: read once into tempdir/input.nwk so both Tree::from_reader and
-    // the `nwk indent` subprocess can read it. stdin cannot be rewound.
-    let abs_infile = match abs_infile_opt {
-        Some(p) => p,
-        None => {
-            let input_path = ctx.tempdir.path().join("input.nwk");
-            let mut reader = crate::libs::io::reader("stdin")?;
-            let mut content = String::new();
-            reader
-                .read_to_string(&mut content)
-                .with_context(|| "Failed to read from stdin")?;
-            fs::write(&input_path, &content)
-                .with_context(|| "Failed to write stdin content to input.nwk")?;
-            path_to_str(&input_path)?.to_string()
-        }
-    };
-
-    // Read tree leaf names for filtering
-    let trees = Tree::from_reader(crate::libs::io::reader(&abs_infile)?)?;
-    let leaf_names: BTreeSet<String> = if let Some(tree) = trees.first() {
-        tree.leaf_names()
-            .into_iter()
-            .flatten()
-            .map(str::to_string)
-            .collect()
-    } else {
-        BTreeSet::new()
-    };
-    let leaf_count = leaf_names.len();
-    run_cmd!(info "    Tree leaf count: ${leaf_count}")?;
-
-    // Read taxonomy TSV
-    run_cmd!(info "==> Read taxonomy TSV")?;
-
-    let taxon_reader = crate::libs::io::reader(&abs_taxon)?;
-    let taxon_table = necom::phylo::read_taxonomy(taxon_reader, &ranks, &leaf_names)?;
-    let taxon_map = taxon_table.taxon_map;
-    let all_groups = taxon_table.all_groups;
-
-    let taxon_count = taxon_map.len();
-    run_cmd!(info "    Loaded ${taxon_count} taxonomy entries")?;
-    for (i, rank) in ranks.iter().enumerate() {
-        let rank_groups = all_groups[i].len();
-        run_cmd!(info "    Rank ${rank}: ${rank_groups} groups")?;
+    let mut trees = Tree::from_reader(crate::libs::io::reader(infile)?)?;
+    if trees.is_empty() {
+        return Ok(());
     }
 
-    // Start - copy input tree
-    run_cmd!(info "==> Start")?;
-    run_cmd!(
-        ${exe} nwk indent ${abs_infile} -o start.nwk
-    )?;
+    // The taxonomy table is scoped to the leaves of the first tree, matching
+    // the pre-refactor behaviour. Leaves that only appear in later trees are
+    // left untouched rather than silently treated as unclassified.
+    let leaf_names: BTreeSet<String> = trees
+        .first()
+        .map(|tree| {
+            tree.leaf_names()
+                .into_iter()
+                .flatten()
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
 
-    // Condensing - process each rank
-    run_cmd!(info "==> Condensing")?;
-    let mut cur_tree = "start.nwk".to_string();
-    let mut condensed: Vec<String> = vec![];
-    let mut toggle = false;
+    let table =
+        read_taxonomy(crate::libs::io::reader(taxon_file)?, &ranks, &leaf_names)?;
 
-    // Pre-build reverse index: (rank_idx, group) -> Vec<node_name>
-    // Avoids O(n^2) re-filtering of taxon_map for every (rank, group) pair.
-    let mut group_nodes: HashMap<(usize, String), Vec<String>> = HashMap::new();
-    for (name, terms) in taxon_map.iter() {
-        for (rank_idx, term) in terms.iter().enumerate() {
-            if let Some(t) = term.as_deref() {
-                group_nodes
-                    .entry((rank_idx, t.to_string()))
-                    .or_default()
-                    .push(name.clone());
+    let mut output = String::new();
+    let mut map_rows: Vec<(String, String)> = Vec::new();
+    let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
+
+    for tree in &mut trees {
+        for group in condense_by_taxonomy(tree, &table)? {
+            // `--map` is a (leaf, label) list, not a function: a leaf absorbed
+            // by an earlier rank and again by a later one appears once per
+            // group. Identical pairs from repeated trees are written once.
+            for member in &group.members {
+                let row = (member.clone(), group.label.clone());
+                if seen.insert(row.clone()) {
+                    map_rows.push(row);
+                }
             }
         }
+        output.push_str(&tree.to_newick());
+        output.push('\n');
     }
 
-    for (rank_idx, groups) in all_groups.iter().enumerate() {
-        let rank_num = ranks[rank_idx];
-        run_cmd!(info "    Processing rank ${rank_num}")?;
+    let mut writer = crate::libs::io::writer(outfile)?;
+    writer.write_all(output.as_bytes())?;
+    writer.flush()?;
 
-        for group in groups.iter() {
-            // Find all original nodes that belong to this group at this rank
-            let nodes_in_group: Vec<String> = group_nodes
-                .get(&(rank_idx, group.clone()))
-                .cloned()
-                .unwrap_or_default();
-
-            if nodes_in_group.len() < 2 {
-                continue;
-            }
-
-            // Write node list to a reusable file
-            let mut writer = crate::libs::io::writer("nodes.txt")?;
-            for node in &nodes_in_group {
-                writeln!(writer, "{}", node)?;
-            }
-            writer.flush()?;
-            drop(writer);
-
-            // Check if these nodes form a monophyletic group and get labels.
-            // nwk label -M exits 0 with empty output for non-monophyletic groups;
-            // a non-zero exit indicates a real error and is propagated via `?`.
-            let labels_output = run_fun!(
-                ${exe} nwk label ${cur_tree} -l nodes.txt -M
-            )?;
-
-            let labels: Vec<String> = labels_output
-                .split('\n')
-                .map(|s: &str| s.to_string())
-                .filter(|s: &String| !s.is_empty())
-                .collect();
-
-            if labels.is_empty() {
-                // Not monophyletic, skip
-                continue;
-            }
-
-            let new_label = format!("{}||{}", group, nodes_in_group.len());
-
-            // Record mapping: original node name -> condensed label
-            for node in &nodes_in_group {
-                condensed.push(format!("{}\t{}", node, new_label));
-            }
-
-            // Condense the subtree; use alternating output files to avoid clobbering
-            toggle = !toggle;
-            let new_tree = if toggle {
-                "temp_a.nwk".to_string()
-            } else {
-                "temp_b.nwk".to_string()
-            };
-            run_cmd!(
-                ${exe} nwk subtree ${cur_tree} -l nodes.txt -M --condense ${new_label} -o ${new_tree}
-            )?;
-
-            cur_tree = new_tree;
+    if map_requested {
+        let mut map = String::new();
+        for (member, label) in &map_rows {
+            map.push_str(member);
+            map.push('\t');
+            map.push_str(label);
+            map.push('\n');
         }
-    }
-
-    // Results
-    run_cmd!(info "==> Results")?;
-
-    // Only persist condensed.tsv to tempdir when --map is requested; otherwise
-    // the file is unused and writing it is pure I/O waste.
-    if args.get_flag("map") {
-        let mut writer = crate::libs::io::writer("condensed.tsv")?;
-        for line in condensed.iter() {
-            writeln!(writer, "{}", line)?;
-        }
-        writer.flush()?;
-    }
-
-    // Restore original CWD before writing outputs to relative paths (e.g.
-    // --map's condensed.tsv, or a relative -o outfile). Intermediate files
-    // (temp trees, condensed.tsv in tempdir) are accessed via absolute paths
-    // from here on.
-    drop(_cwd_guard);
-
-    // Done: copy directly from the final temp tree (cur_tree) to the outfile.
-    let final_tree_path = ctx.tempdir.path().join(&cur_tree);
-    if outfile == "stdout" {
-        let result_content = fs::read_to_string(&final_tree_path)
-            .with_context(|| "Failed to read from final tree")?;
-        let stdout = std::io::stdout();
-        let mut out = stdout.lock();
-        write!(out, "{}", result_content)?;
-        out.flush()?;
-    } else {
-        fs::copy(path_to_str(&final_tree_path)?, outfile)?;
-    }
-
-    if args.get_flag("map") {
-        fs::copy(
-            path_to_str(&ctx.tempdir.path().join("condensed.tsv"))?,
-            "condensed.tsv",
-        )?;
+        std::fs::write("condensed.tsv", map)
+            .map_err(|err| anyhow::anyhow!("cannot write condensed.tsv: {err}"))?;
     }
 
     Ok(())

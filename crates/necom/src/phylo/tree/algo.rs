@@ -730,8 +730,9 @@ where
 ///
 /// # Errors
 ///
-/// Returns an error if a node id in `to_remove` no longer resolves, or if a
-/// removal fails (for example removing the root of a non-empty tree).
+/// Returns an error if the cleanup pass fails: promoting a single-child root or
+/// collapsing a degree-2 node requires a consistent tree. Stale ids in
+/// `to_remove` are ignored, not reported.
 pub fn prune_nodes(tree: &mut Tree, to_remove: Vec<NodeId>) -> Result<()> {
     // 1. Snapshot internal nodes before pruning, so we can detect those that
     //    become leaves after removal.

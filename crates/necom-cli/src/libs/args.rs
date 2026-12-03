@@ -1,6 +1,8 @@
 //! Shared clap argument builders for subcommands.
 
 use clap::{builder, Arg, ArgAction, ArgMatches};
+use necom::eval::PartitionFormat;
+use necom::scan::{CountRange, ScanRange};
 
 /// Standard `-o/--outfile` argument defaulting to stdout.
 pub fn outfile_arg() -> Arg {
@@ -244,11 +246,12 @@ pub fn clust_method_arg() -> Arg {
 pub fn partition_input_format_arg() -> Arg {
     Arg::new("clust_input_format")
         .long("input-format")
-        .value_parser([
-            builder::PossibleValue::new("cluster"),
-            builder::PossibleValue::new("pair"),
-            builder::PossibleValue::new("long"),
-        ])
+        .value_parser(
+            PartitionFormat::ALL
+                .iter()
+                .map(|f| builder::PossibleValue::new(f.name()))
+                .collect::<Vec<_>>(),
+        )
         .default_value("pair")
         .help("Input format for partition files")
 }
@@ -261,10 +264,15 @@ pub fn partition_input_format_arg() -> Arg {
 pub fn other_format_arg() -> Arg {
     Arg::new("other_format")
         .long("other-format")
-        .value_parser([
-            builder::PossibleValue::new("cluster"),
-            builder::PossibleValue::new("pair"),
-        ])
+        .value_parser(
+            PartitionFormat::ALL
+                .iter()
+                // `--other` is a single truth partition, so `long` (a
+                // multi-partition table) is not a valid choice here.
+                .filter(|f| **f != PartitionFormat::Long)
+                .map(|f| builder::PossibleValue::new(f.name()))
+                .collect::<Vec<_>>(),
+        )
         .help("Format for the `--other` file (default: same as --input-format, or `cluster` in batch mode)")
 }
 
@@ -316,7 +324,11 @@ pub fn mcl_prune_arg() -> Arg {
         .num_args(1)
         .default_value("1e-5")
         .value_parser(clap::value_parser!(f64))
-        .help("Pruning threshold. Matrix entries smaller than or equal to this will be set to zero.")
+        .help(
+            "Pruning threshold applied to matrix entries between iterations. \
+             Similarities at or below 1e-5 are already dropped when the matrix is built, \
+             so --prune 0 does not restore them.",
+        )
 }
 
 /// `--runs` argument for randomized clustering (default: 10).
@@ -675,66 +687,56 @@ pub fn collect_infiles(args: &ArgMatches) -> Vec<&str> {
         .unwrap_or_default()
 }
 
-/// Parse a `--range` argument of the form `start,end,step` for floating-point methods.
-pub fn parse_scan_range(scan_str: &str) -> anyhow::Result<(f64, f64, f64)> {
-    parse_scan_range_named(scan_str, "--range")
-}
-
-/// Parse a `start,end,step` scan argument for the command-line flag `flag`.
-pub fn parse_scan_range_named(
-    scan_str: &str,
-    flag: &str,
-) -> anyhow::Result<(f64, f64, f64)> {
+/// Split a `start,end,step` argument for the command-line flag `flag`.
+///
+/// Only the string form is parsed here; the range rules (finite bounds,
+/// `start <= end`, positive step, step cap) live in [`ScanRange`] /
+/// [`CountRange`].
+fn split_scan_range<'a>(scan_str: &'a str, flag: &str) -> anyhow::Result<[&'a str; 3]> {
     let parts: Vec<&str> = scan_str.split(',').collect();
     if parts.len() != 3 {
         anyhow::bail!("{} format must be start,end,step", flag);
     }
-    let start: f64 = parts[0].parse()?;
-    let end: f64 = parts[1].parse()?;
-    let step: f64 = parts[2].parse()?;
+    Ok([parts[0], parts[1], parts[2]])
+}
 
-    if !start.is_finite() || !end.is_finite() || !step.is_finite() {
-        anyhow::bail!("{} values must be finite numbers", flag);
-    }
-    if start > end {
-        anyhow::bail!("{} start must not exceed end", flag);
-    }
-    if step <= 0.0 {
-        anyhow::bail!("{} step must be positive", flag);
-    }
-    Ok((start, end, step))
+/// Parse a `--range` argument of the form `start,end,step` for floating-point methods.
+pub fn parse_scan_range(scan_str: &str) -> anyhow::Result<ScanRange> {
+    parse_scan_range_named(scan_str, "--range")
+}
+
+/// Parse a `start,end,step` scan argument for the command-line flag `flag`.
+pub fn parse_scan_range_named(scan_str: &str, flag: &str) -> anyhow::Result<ScanRange> {
+    let [start, end, step] = split_scan_range(scan_str, flag)?;
+    let parse = |part: &str, name: &str| -> anyhow::Result<f64> {
+        part.parse::<f64>().map_err(|_| {
+            anyhow::anyhow!("{} {} must be a number, got {}", flag, name, part)
+        })
+    };
+    let start = parse(start, "start")?;
+    let end = parse(end, "end")?;
+    let step = parse(step, "step")?;
+
+    ScanRange::new(start, end, step).map_err(|err| anyhow::anyhow!("{}: {}", flag, err))
 }
 
 /// Parse a `--range` argument of the form `start,end,step` for integer methods.
-pub fn parse_scan_range_usize(scan_str: &str) -> anyhow::Result<(usize, usize, usize)> {
-    let parts: Vec<&str> = scan_str.split(',').collect();
-    if parts.len() != 3 {
-        anyhow::bail!("--range format must be start,end,step");
-    }
+pub fn parse_scan_range_usize(scan_str: &str) -> anyhow::Result<CountRange> {
+    let [start, end, step] = split_scan_range(scan_str, "--range")?;
+    let parse = |part: &str, name: &str| -> anyhow::Result<usize> {
+        part.parse::<usize>().map_err(|_| {
+            anyhow::anyhow!(
+                "--range {} must be a non-negative integer, got {}",
+                name,
+                part
+            )
+        })
+    };
+    let start = parse(start, "start")?;
+    let end = parse(end, "end")?;
+    let step = parse(step, "step")?;
 
-    let labels = ["start", "end", "step"];
-    let mut values = [0usize; 3];
-    for (i, part) in parts.iter().enumerate() {
-        match part.parse::<usize>() {
-            Ok(v) => values[i] = v,
-            Err(_) => {
-                anyhow::bail!(
-                    "--range {} must be a non-negative integer, got {}",
-                    labels[i],
-                    part
-                );
-            }
-        }
-    }
-
-    if values[0] > values[1] {
-        anyhow::bail!("--range start must not exceed end");
-    }
-    if values[2] == 0 {
-        anyhow::bail!("--range step must be positive");
-    }
-
-    Ok((values[0], values[1], values[2]))
+    CountRange::new(start, end, step).map_err(|err| anyhow::anyhow!("--range: {}", err))
 }
 
 #[cfg(test)]
@@ -743,10 +745,19 @@ mod tests {
 
     #[test]
     fn test_parse_scan_range_basic() {
-        let (start, end, step) = parse_scan_range("0,0.2,0.1").unwrap();
-        assert!((start - 0.0).abs() < 1e-9);
-        assert!((end - 0.2).abs() < 1e-9);
-        assert!((step - 0.1).abs() < 1e-9);
+        let range = parse_scan_range("0,0.2,0.1").unwrap();
+        assert!((range.start() - 0.0).abs() < 1e-9);
+        assert!((range.end() - 0.2).abs() < 1e-9);
+        assert!((range.step() - 0.1).abs() < 1e-9);
+        assert_eq!(range.values(), vec![0.0, 0.1, 0.2]);
+    }
+
+    #[test]
+    fn test_parse_scan_range_reports_the_library_rule_with_the_flag_name() {
+        // The range rules live in `ScanRange`; the CLI only prefixes the flag.
+        let err = parse_scan_range("0,1,0").unwrap_err().to_string();
+        assert!(err.starts_with("--range: "), "got: {err}");
+        assert!(err.contains("step must be positive"), "got: {err}");
     }
 
     #[test]

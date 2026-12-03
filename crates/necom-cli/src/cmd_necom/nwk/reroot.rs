@@ -1,5 +1,4 @@
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use necom::phylo::tree::Tree;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 
@@ -43,19 +42,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let infile = args
         .get_one::<String>("infile")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
-    let trees = Tree::from_reader(crate::libs::io::reader(infile)?)?;
-
-    if trees.len() > 1 {
-        log::warn!(
-            "file contains {} trees, only the first will be processed",
-            trees.len()
-        );
-    }
-
-    let mut tree = trees
-        .into_iter()
-        .next()
-        .ok_or_else(|| anyhow::anyhow!("no trees found in {}", infile))?;
+    let mut tree = crate::libs::io::read_first_tree(infile)?;
 
     let outfile = crate::libs::args::get_outfile(args);
 

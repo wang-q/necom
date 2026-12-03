@@ -29,7 +29,8 @@ necom = { git = "https://github.com/wang-q/necom" }
 Everything lives directly under `necom::`. `clust`, `cut`, `eval`, and `pairmat` re-export their
 public items at the module root and keep their submodules private, so `necom::clust::linkage` is the
 only path to that function. Two exceptions are documented: `cut::scan` keeps its deep path
-(`ScanParams`, `run_scan`, `MAX_SCAN_STEPS`), and `phylo::tree` keeps `algo`, `balance`, `distance`,
+(`ScanParams`, `run_scan`, `run_count_scan`, `MAX_SCAN_STEPS` — the constant itself is defined in
+`necom::scan` and re-exported there), and `phylo::tree` keeps `algo`, `balance`, `distance`,
 `ops`, `query`, `stat`, `support`, and `traversal` public while `io` is private. `phylo::Tree` is
 the canonical name for the tree type; `phylo::tree::Tree` is the same type.
 
@@ -40,7 +41,8 @@ the canonical name for the tree type; `phylo::tree::Tree` is the same type.
 | `clust` | `Dbscan`, `KMedoids`, `Mcl`, `linkage` / `linkage_inplace` / `to_tree`, `nj`, `upgma`, `scan`, `connected_components` |
 | `cut` | `Method`, `CutSpec`, `cut` / `dispatch_cut`, the `cut_*` strategies, `Partition` / `Cluster` / `ClusterId` |
 | `eval` | External metrics (`evaluate`, `evaluate_overlap`, `Metrics`), distance metrics, coordinate metrics |
-| `pairmat` | `CondensedMatrix`, `NamedMatrix`, `MatrixView`, `ScoringMatrix` |
+| `pairmat` | `CondensedMatrix`, `NamedMatrix`, `MatrixView`, `ScoringMatrix`, `write_phylip_matrix` / `write_subset` / `write_pair_scores`, `MatrixFormat`, `NonFiniteToken` |
+| `scan` | `ScanRange` / `CountRange`: validated `start,end,step` sweeps shared by `cut scan-*` and `clust scan-dbscan` |
 | `phylo` | `Tree`, `Node`, Newick I/O, comparisons, rendering |
 | `feature` | `FeatureVector` for `mat from-vector` and coordinate metrics |
 | `linalg` | Distance and similarity primitives |
@@ -67,6 +69,21 @@ fn parse_or_report(path: &str) {
 ```
 
 A downstream `match` on `TreeError` needs a `_` arm too: that enum is `#[non_exhaustive]` as well.
+
+Path loaders come in pairs: each `*_from_reader` has a path-based counterpart
+(`Tree::from_file`, `read_taxonomy_from_path`, `Coordinates::from_path`,
+`load_partition`). The path version opens the file and puts the path into
+`Error::Io { path: Some(..) }`, so an open failure names the input:
+
+```rust
+use necom::eval::Coordinates;
+use necom::Error;
+
+match Coordinates::from_path("coords.tsv") {
+    Err(Error::Io { path, .. }) => eprintln!("cannot open {}", path.unwrap().display()),
+    other => { /* ... */ }
+}
+```
 
 The variants group by what a caller can do about them:
 
@@ -131,6 +148,12 @@ for tree in &trees {
 `linkage()` accepts anything implementing `MatrixView<f32>`, including a
 `CondensedMatrix`. `linkage_inplace()` takes a `CondensedMatrix` by value and
 reuses its buffer instead of copying it, which matters for large matrices.
+
+The clustering constructors validate their parameters: `Dbscan::new`,
+`Mcl::new`, and `KMedoids::new` return `Result` and reject non-positive sizes.
+`Mcl::perform_clustering` returns an `MclOutcome` (`clusters`, `iterations`,
+`converged`), so a run that stopped at `max_iter` is distinguishable from one
+that converged.
 
 ```rust
 use necom::clust::{linkage, to_tree, Linkage};
@@ -282,6 +305,13 @@ fn main() -> necom::Result<()> {
 If the two partitions label partly different sample sets, `evaluate` is an `Err` rather than
 silently scoring the intersection. Use `evaluate_overlap` to score the shared samples on purpose;
 it is an `Err` when the two partitions share nothing at all.
+
+The same pre-flight checks the CLI uses are public, so a library caller can report all problems
+before rendering a single row: `ensure_aligned(a, b)` rejects partitions whose sample sets differ,
+`ensure_covered(partition, names, source)` reports samples that a distance matrix or coordinate set
+does not contain, and `retain_reference(reference, partition)` drops samples the reference does not
+have (the `--no-singletons` case). They return `necom::Error`; `evaluate` keeps its strict
+sample-set contract and never checks distance or coordinate coverage itself.
 
 `Metrics` derives `PartialEq`, and because every field is `Option`, two results computed from the
 same input compare equal — which `NaN` fields could never do.

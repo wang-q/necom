@@ -110,7 +110,11 @@ pub fn write_phylip_matrix<W: Write>(
     let names = m.names();
     let size = m.size();
 
-    writeln!(writer, "{}", size)?;
+    // Strict PHYLIP has no header: the first line is already the first row,
+    // and a leading `size` would be parsed as a data row by a strict reader.
+    if fmt != MatrixFormat::Strict {
+        writeln!(writer, "{}", size)?;
+    }
 
     for (i, name) in names.iter().enumerate().take(size) {
         match fmt {
@@ -261,4 +265,71 @@ pub fn extract_common_lower_triangle(
     }
 
     Ok((common_names, values1, values2))
+}
+
+/// How a non-finite score (`NaN`, `±inf`) or an absent cell is rendered by
+/// [`write_pair_scores`].
+///
+/// The pair *reader* ([`NamedMatrix::from_pair_scores_reader`]) only accepts
+/// numbers, so `NA` output cannot be read back: those cells come back as the
+/// `missing` default. Use [`NonFiniteToken::Error`] when the file has to
+/// round-trip, or when a silently-filling default would be worse than failing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum NonFiniteToken {
+    /// Write `NA`, the token `mat compare` also uses. Readable by spreadsheets
+    /// and statistics tools, **not** by the pair reader.
+    Na,
+    /// Refuse to write anything and return an error naming the first offending
+    /// pair, so a half-written file cannot be mistaken for a complete one.
+    Error,
+}
+
+/// Write a [`NamedMatrix`] as a 3-column pair TSV (lower triangle including the
+/// diagonal).
+///
+/// The output is the input format of [`NamedMatrix::from_pair_scores_reader`]
+/// and of `ScoringMatrix::from_pair_scores_reader`: one `name1\tname2\tscore`
+/// line per cell, in `(column, row)` order so the diagonal opens each block.
+///
+/// # Errors
+///
+/// Returns an error if `writer` fails, or — when `non_finite` is
+/// [`NonFiniteToken::Error`] — if any cell is not a finite number. In the latter
+/// case nothing is written at all: the check runs before the first line.
+pub fn write_pair_scores<W: Write>(
+    m: &NamedMatrix,
+    non_finite: NonFiniteToken,
+    writer: &mut W,
+) -> Result<()> {
+    let names = m.names();
+    let size = m.size();
+
+    if non_finite == NonFiniteToken::Error {
+        for i in 0..size {
+            for j in 0..=i {
+                if !m.get_or(i, j).is_finite() {
+                    return Err(Error::InvalidParameter(format!(
+                        "pair score for ({}, {}) is not a finite number: {}; \
+                         write it as NA instead if the file does not need to round-trip",
+                        names[j],
+                        names[i],
+                        m.get_or(i, j)
+                    )));
+                }
+            }
+        }
+    }
+
+    for i in 0..size {
+        for j in 0..=i {
+            write!(writer, "{}\t{}\t", names[j], names[i])?;
+            let value = m.get(i, j);
+            match value {
+                Some(v) if v.is_finite() => writeln!(writer, "{v}")?,
+                _ => writeln!(writer, "NA")?,
+            }
+        }
+    }
+    Ok(())
 }

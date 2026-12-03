@@ -57,7 +57,18 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let mut mcl = necom::clust::Mcl::new(inflation)?;
     mcl.set_prune_limit(prune)?;
     mcl.set_max_iter(max_iter)?;
-    let mut clusters = mcl.perform_clustering(&matrix);
+    let outcome = mcl.perform_clustering(&matrix);
+    let mut clusters = outcome.clusters;
+
+    // A truncated run still prints its last iterate; say so instead of letting
+    // the output pass for a converged result.
+    if !outcome.converged {
+        eprintln!(
+            "warning: mcl did not converge within {} iterations; clusters are the last \
+             iterate, raise --max-iter for a stable partition",
+            outcome.iterations
+        );
+    }
 
     // 4. Output
     let out = necom::clust::format_flat_clusters_with_rep(

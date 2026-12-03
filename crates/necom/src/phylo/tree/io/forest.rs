@@ -39,8 +39,10 @@ fn latex_escape(s: &str) -> String {
 ///
 /// # Errors
 ///
-/// Returns an error if a node id stops resolving while the tree is walked. An
-/// empty tree yields an empty string.
+/// Currently never fails: nodes that stop resolving while the tree is walked
+/// are skipped, and writing into a `String` cannot fail. The `Result` is kept
+/// so the signature matches the other serializers. An empty tree yields an
+/// empty string.
 pub fn to_forest(tree: &Tree, height: f64) -> Result<String> {
     if let Some(root) = tree.root() {
         let depths = compute_depths(tree);

@@ -2,9 +2,11 @@
 //!
 //! The public cut entry points, cluster types, and option structs are
 //! re-exported here and the submodules are private, so `necom::cut::foo` is
-//! the only public path. `cut::scan::ScanParams`, `cut::scan::run_scan`, and
-//! `cut::scan::MAX_SCAN_STEPS` are the documented exception: they remain
-//! reachable only through the `scan` module.
+//! the only public path. `cut::scan::ScanParams`, `cut::scan::run_scan`,
+//! `cut::scan::run_count_scan`, and `cut::scan::MAX_SCAN_STEPS` are the
+//! documented exception: they remain reachable only through the `scan` module.
+//! `MAX_SCAN_STEPS` is defined in [`crate::scan`] (a location neither `cut` nor
+//! `clust` owns) and re-exported here for callers written against the old path.
 //!
 //! # Example
 //!
@@ -328,8 +330,20 @@ pub(crate) fn assign_clusters(
 const SUPPORT_FILTER_SENTINEL: f64 = 1e20;
 
 /// Mask low-support internal nodes by setting branch length to a sentinel
-/// value that behaves as "effectively infinite" across all cut methods
-/// (TreeCluster semantics).
+/// value that pushes the masked edge above the cut threshold of the scalar
+/// methods (TreeCluster semantics).
+///
+/// This is **not** a uniform contract across every method:
+///
+/// * `dynamic` computes its default cut height as `0.99 × max_h`, and the
+///   sentinel scales `max_h` by the same factor, so the masked edge is not
+///   excluded and the output can be identical to the unfiltered one.
+/// * Under `root-dist`, the masked side collapses into one cluster while the
+///   other side still follows the absolute threshold, so the result is not
+///   "the same partition with one edge uncut".
+///
+/// Treat the sentinel as "large enough for absolute thresholds", not as a
+/// guarantee that filtering only removes one split.
 ///
 /// An internal node whose name does not parse as a support value counts as
 /// `100.0` and is never masked; the root is skipped because it has no parent

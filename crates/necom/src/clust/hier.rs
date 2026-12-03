@@ -138,8 +138,10 @@ pub enum Algorithm {
 /// ```
 ///
 /// [`Algorithm::Auto`] picks the implementation from the linkage method
-/// (NN-chain where the method is reducible, primitive otherwise); the result is
-/// the same either way. Pass an explicit variant only to force one.
+/// (NN-chain where the method is reducible, primitive otherwise); both produce
+/// the same tree and merge distances, but equally close pairs may be paired in
+/// a different order, so the merge order itself is not guaranteed. Pass an
+/// explicit variant only to force one.
 /// [`linkage_inplace`] consumes a [`CondensedMatrix`](crate::pairmat::CondensedMatrix)
 /// instead of borrowing it, which skips the internal copy and gives the
 /// algorithm a matrix it is allowed to overwrite.

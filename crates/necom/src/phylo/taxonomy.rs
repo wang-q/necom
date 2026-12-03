@@ -40,6 +40,10 @@ pub struct TaxonomyTable {
     pub taxon_map: BTreeMap<String, Vec<Option<String>>>,
     /// Unique, sorted, NA-filtered group names per rank.
     pub all_groups: Vec<Vec<String>>,
+    /// 1-based column indices, in the order the caller passed them. `all_groups[i]`
+    /// corresponds to `ranks[i]`, so the table describes itself instead of
+    /// relying on the caller to keep a parallel copy.
+    pub ranks: Vec<usize>,
 }
 
 /// Read taxonomy TSV from `reader` and filter to `leaf_names`.
@@ -116,6 +120,7 @@ pub fn read_taxonomy<R: BufRead>(
     Ok(TaxonomyTable {
         taxon_map,
         all_groups,
+        ranks: ranks.to_vec(),
     })
 }
 
@@ -248,5 +253,23 @@ mod tests {
         assert_eq!(terms.len(), 2);
         assert!(terms[0].is_none());
         assert_eq!(terms[1].as_deref(), Some("g1"));
+    }
+}
+
+#[cfg(test)]
+mod path_loader_tests {
+    use super::*;
+
+    #[test]
+    fn read_taxonomy_from_path_reports_the_path_on_open_failure() {
+        let missing = std::env::temp_dir().join("necom-missing-taxonomy-2b9e.tsv");
+        let leaves = BTreeSet::new();
+        let err = read_taxonomy_from_path(&missing, &[2], &leaves).unwrap_err();
+        match err {
+            Error::Io { path, .. } => {
+                assert_eq!(path.as_deref(), Some(missing.as_path()));
+            }
+            other => panic!("expected Error::Io, got {other:?}"),
+        }
     }
 }

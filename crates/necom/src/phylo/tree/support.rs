@@ -98,6 +98,81 @@ pub(crate) fn compute_all_bitsets(
     Ok(node_bitsets)
 }
 
+/// Build the shared leaf index and require every tree to cover it exactly.
+///
+/// `trees` carries `(label, tree)` so the error can name the offending input;
+/// labels are used verbatim (e.g. `"replicate tree 2"`). Leaves must be named:
+/// [`build_leaf_map`] skips unnamed leaves, which would make clade bitsets
+/// ignore their positions and silently lower support values.
+///
+/// # Errors
+///
+/// Returns an error when `trees` is empty, when a tree carries an unnamed leaf,
+/// when a tree repeats a leaf name, or when a tree's leaf set differs from the
+/// first tree's (the message lists both differences).
+pub fn prepare_replicates(trees: &[(&str, &Tree)]) -> Result<BTreeMap<String, usize>> {
+    let Some((first_label, first_tree)) = trees.first().copied() else {
+        return Err(Error::InvalidParameter(
+            "at least one replicate tree is required".to_string(),
+        ));
+    };
+
+    let leaf_map = build_named_leaf_map(first_label, first_tree)?;
+    for (label, tree) in &trees[1..] {
+        ensure_leaf_set(label, tree, "first replicate", &leaf_map)?;
+    }
+    Ok(leaf_map)
+}
+
+/// Require `tree` to cover exactly the leaves in `leaf_map`.
+///
+/// `label` names the tree and `reference` names the set it is compared
+/// against; both are used verbatim in the error message.
+///
+/// # Errors
+///
+/// Returns an error when the tree carries an unnamed leaf, repeats a name, or
+/// has a different leaf set. The message lists leaves that appear only on one
+/// side.
+pub fn ensure_leaf_set(
+    label: &str,
+    tree: &Tree,
+    reference: &str,
+    leaf_map: &BTreeMap<String, usize>,
+) -> Result<()> {
+    let tree_map = build_named_leaf_map(label, tree)?;
+    if tree_map.len() == leaf_map.len()
+        && tree_map.keys().all(|name| leaf_map.contains_key(name))
+    {
+        return Ok(());
+    }
+
+    let only_tree: Vec<&String> = tree_map
+        .keys()
+        .filter(|name| !leaf_map.contains_key(*name))
+        .collect();
+    let only_reference: Vec<&String> = leaf_map
+        .keys()
+        .filter(|name| !tree_map.contains_key(*name))
+        .collect();
+    Err(Error::InvalidParameter(format!(
+        "{label} leaf set differs from {reference}: only in {label} {only_tree:?}, \
+         only in {reference} {only_reference:?}"
+    )))
+}
+
+/// Build a leaf map after rejecting unnamed leaves, naming the input in errors.
+fn build_named_leaf_map(label: &str, tree: &Tree) -> Result<BTreeMap<String, usize>> {
+    for name in tree.leaf_names() {
+        if name.is_none() {
+            return Err(Error::InvalidParameter(format!(
+                "{label} contains an unnamed leaf; all leaves must be named for support value calculation"
+            )));
+        }
+    }
+    build_leaf_map(tree).map_err(|err| err.context(label))
+}
+
 /// Annotate internal nodes of `target` with support values from `counts`.
 /// If `as_percent` is true, values are written as integer percentages of
 /// `total_reps`, truncated toward zero.
@@ -170,18 +245,48 @@ pub fn annotate_support(
 /// split is counted at most once per tree: the two children of a root split
 /// describe the same bipartition.
 ///
+/// Every tree must cover `leaf_map` exactly; a tree missing some of the mapped
+/// leaves would otherwise count a smaller split and lower the support value
+/// without any error. Use [`count_clades_checked`] when the trees come from
+/// separate inputs and you want the offending file named in the error.
+///
 /// # Errors
 ///
-/// Returns an error if a replicate tree carries a leaf that `leaf_map` does
-/// not cover.
+/// Returns an error if a tree carries a leaf that `leaf_map` does not cover,
+/// or if a tree is missing leaves that `leaf_map` requires.
 pub fn count_clades(
     trees: &[Tree],
+    leaf_map: &BTreeMap<String, usize>,
+) -> Result<HashMap<Split, usize>> {
+    let refs: Vec<&Tree> = trees.iter().collect();
+    count_clades_borrowed(&refs, leaf_map)
+}
+
+/// [`count_clades`] for labelled trees, validating the leaf sets first.
+///
+/// The first tree establishes the leaf index; every other tree must cover it
+/// exactly. Labels are used verbatim in error messages.
+///
+/// # Errors
+///
+/// Returns any error from [`prepare_replicates`], or from [`count_clades`].
+pub fn count_clades_checked(trees: &[(&str, &Tree)]) -> Result<HashMap<Split, usize>> {
+    let leaf_map = prepare_replicates(trees)?;
+    let refs: Vec<&Tree> = trees.iter().map(|(_, tree)| *tree).collect();
+    count_clades_borrowed(&refs, &leaf_map)
+}
+
+fn count_clades_borrowed(
+    trees: &[&Tree],
     leaf_map: &BTreeMap<String, usize>,
 ) -> Result<HashMap<Split, usize>> {
     let mut counts = HashMap::new();
     let num_leaves = leaf_map.len();
 
-    for tree in trees {
+    for (index, tree) in trees.iter().enumerate() {
+        let label = format!("tree {}", index + 1);
+        ensure_leaf_set(&label, tree, "the leaf map", leaf_map)?;
+
         let bitsets = compute_all_bitsets(tree, leaf_map)?;
         let mut seen = HashSet::new();
 
@@ -330,6 +435,53 @@ mod tests {
         let leaf_map = build_leaf_map(&base).unwrap();
         let reps = vec![base, Tree::from_newick("((A,B),D);").unwrap()];
         assert!(count_clades(&reps, &leaf_map).is_err());
+    }
+
+    #[test]
+    fn count_clades_rejects_tree_missing_mapped_leaves() {
+        // A replicate with fewer leaves used to produce a smaller split and
+        // silently lower the support value. It must be an error now.
+        let base = Tree::from_newick("((A,B),(C,D));").unwrap();
+        let leaf_map = build_leaf_map(&base).unwrap();
+        let reps = vec![Tree::from_newick("((A,B),C);").unwrap()];
+        let err = count_clades(&reps, &leaf_map).unwrap_err();
+        assert!(
+            err.to_string().contains("leaf set differs"),
+            "unexpected error: {err}"
+        );
+    }
+
+    #[test]
+    fn prepare_replicates_names_the_offending_tree_and_both_differences() {
+        let first = Tree::from_newick("((A,B),(C,D));").unwrap();
+        let second = Tree::from_newick("((A,B),E);").unwrap();
+        let trees = [("replicate tree 1", &first), ("replicate tree 2", &second)];
+        let err = prepare_replicates(&trees).unwrap_err().to_string();
+        assert!(err.contains("replicate tree 2"), "{err}");
+        assert!(err.contains("first replicate"), "{err}");
+        assert!(err.contains('E'), "missing leaf E: {err}");
+    }
+
+    #[test]
+    fn prepare_replicates_rejects_unnamed_leaves() {
+        let first = Tree::from_newick("((A,B),C);").unwrap();
+        let unnamed = Tree::from_newick("((A,B),);").unwrap();
+        let trees = [("replicate tree 1", &first), ("replicate tree 2", &unnamed)];
+        let err = prepare_replicates(&trees).unwrap_err().to_string();
+        assert!(
+            err.contains("replicate tree 2 contains an unnamed leaf"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn count_clades_checked_accepts_matching_trees() {
+        let first = Tree::from_newick("((A,B),(C,D));").unwrap();
+        let second = Tree::from_newick("((A,B),(C,D));").unwrap();
+        let trees = [("rep 1", &first), ("rep 2", &second)];
+        let counts = count_clades_checked(&trees).unwrap();
+        // Two internal splits per tree, each counted once per tree.
+        assert_eq!(counts.values().sum::<usize>(), 4);
     }
 
     #[test]

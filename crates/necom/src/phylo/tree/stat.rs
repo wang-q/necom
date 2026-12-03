@@ -364,7 +364,8 @@ impl TreeType {
 /// Aggregate statistics for a single tree, as reported by `necom nwk stat`.
 #[derive(Debug, Clone)]
 pub struct TreeSummary {
-    /// Total number of nodes (excluding soft-deleted nodes).
+    /// Number of nodes reachable from the root (excluding soft-deleted nodes);
+    /// unlike [`Tree::len`](crate::phylo::Tree::len), detached nodes are not counted.
     pub nodes: usize,
     /// Number of leaf nodes.
     pub leaves: usize,

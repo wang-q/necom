@@ -13,9 +13,10 @@
 //! partitions that label different sample sets ([`evaluate`]) and partitions
 //! with no shared sample ([`evaluate_overlap`]).
 //! A partition sample missing from the supplied distance matrix or coordinates
-//! is `None` instead; the CLI rejects that case up front by checking coverage
-//! before it calls a metric. That keeps "the number is unavailable" separable
-//! from "the question was malformed".
+//! is `None` instead; callers that want to reject that case up front check
+//! coverage with [`ensure_covered`] (and [`ensure_aligned`] for two
+//! partitions) before calling a metric. The CLI does exactly that. That keeps
+//! "the number is unavailable" separable from "the question was malformed".
 //!
 //! # Core metrics vs. orchestration
 //!
@@ -81,6 +82,88 @@ use std::io::Write;
 
 /// Item name -> cluster label.
 pub type LabelMap = HashMap<String, u32>;
+
+/// Require both partitions to cover exactly the same sample set.
+///
+/// External metrics compare two labelings of the same samples. Intersecting
+/// their keys silently would hide a mismatched input and produce a score that
+/// looks computed; this helper makes the mismatch explicit.
+///
+/// # Errors
+///
+/// Returns [`Error::InvalidParameter`] naming up to five samples unique to
+/// either side.
+pub fn ensure_aligned(a: &LabelMap, b: &LabelMap) -> Result<()> {
+    let only_a: Vec<&str> = a
+        .keys()
+        .filter(|sample| !b.contains_key(*sample))
+        .map(String::as_str)
+        .collect();
+    let only_b: Vec<&str> = b
+        .keys()
+        .filter(|sample| !a.contains_key(*sample))
+        .map(String::as_str)
+        .collect();
+
+    if only_a.is_empty() && only_b.is_empty() {
+        return Ok(());
+    }
+
+    Err(Error::InvalidParameter(format!(
+        "partition sample sets do not match: {} only in the first partition {:?}, \
+         {} only in the second {:?}",
+        only_a.len(),
+        only_a.iter().take(5).copied().collect::<Vec<_>>(),
+        only_b.len(),
+        only_b.iter().take(5).copied().collect::<Vec<_>>()
+    )))
+}
+
+/// Require every partition sample to exist in `names`.
+///
+/// A sample missing from the distance source leaves every distance metric
+/// undefined; failing here keeps "no value" (`NA`) from standing in for a
+/// malformed question. `source` names the input in the message (for example
+/// `"--matrix"`).
+///
+/// # Errors
+///
+/// Returns [`Error::InvalidParameter`] naming up to five missing samples.
+pub fn ensure_covered<I, S>(partition: &LabelMap, names: I, source: &str) -> Result<()>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let names: std::collections::HashSet<String> = names
+        .into_iter()
+        .map(|name| name.as_ref().to_string())
+        .collect();
+    let missing: Vec<&str> = partition
+        .keys()
+        .filter(|sample| !names.contains(sample.as_str()))
+        .map(String::as_str)
+        .collect();
+
+    if missing.is_empty() {
+        return Ok(());
+    }
+
+    Err(Error::InvalidParameter(format!(
+        "{} sample(s) from the partition are missing in {} (showing up to 5): {:?}",
+        missing.len(),
+        source,
+        missing.iter().take(5).copied().collect::<Vec<_>>()
+    )))
+}
+
+/// Drop samples absent from `reference`.
+///
+/// Use after [`remove_singletons`] on the reference partition: samples the
+/// reference no longer contains are excluded from evaluation rather than
+/// reported as a mismatch.
+pub fn retain_reference(reference: &LabelMap, partition: &mut LabelMap) {
+    partition.retain(|sample, _| reference.contains_key(sample));
+}
 
 /// Evaluation target (clap-free). The caller loads resources and constructs
 /// this enum; `run_single`/`run_batch` consume it.
@@ -178,8 +261,10 @@ pub fn run_batch<W: Write>(
             EvalTarget::Coords(_) => header.extend_from_slice(COORD_METRIC_NAMES),
         }
     }
-    writeln!(writer, "{}", header.join("\t"))?;
 
+    // Evaluate every group before writing anything: a failure part-way through
+    // must not leave a header (or earlier rows) in the output.
+    let mut rows: Vec<(String, Vec<String>)> = Vec::with_capacity(batches.len());
     for (group, p1) in batches {
         let mut cells: Vec<String> = Vec::with_capacity(targets.len());
         for t in targets {
@@ -201,6 +286,11 @@ pub fn run_batch<W: Write>(
                 }
             }
         }
+        rows.push((group, cells));
+    }
+
+    writeln!(writer, "{}", header.join("\t"))?;
+    for (group, cells) in rows {
         let mut row = Vec::with_capacity(cells.len() + 1);
         row.push(group);
         row.extend(cells);

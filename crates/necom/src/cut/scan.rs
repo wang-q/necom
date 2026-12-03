@@ -1,8 +1,9 @@
 //! Parameter-scan support for tree cutting.
 
 use crate::cut::CutSpec;
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::phylo::tree::Tree;
+use crate::scan::{CountRange, ScanRange};
 use std::io::Write;
 
 /// Parameters controlling a scan threshold sweep.
@@ -40,8 +41,8 @@ impl ScanParams {
 /// # Errors
 ///
 /// Returns an error if the scan range is invalid (non-positive step, `NaN`
-/// bounds, or more than [`MAX_SCAN_STEPS`] steps), if `make_dispatch` rejects a
-/// threshold, if a cut fails, or if a writer fails.
+/// bounds, or more than [`MAX_SCAN_STEPS`] thresholds), if `make_dispatch`
+/// rejects a threshold, if a cut fails, or if a writer fails.
 pub fn run_scan<F>(
     tree: &Tree,
     writer: &mut dyn Write,
@@ -53,29 +54,74 @@ where
     F: Fn(f64) -> Result<CutSpec>,
 {
     // Validate the scan range before writing any output headers.
-    let n_steps = compute_n_steps(params.start, params.end, params.step)?;
+    let values = ScanRange::new(params.start, params.end, params.step)?.values();
+    run_scan_values(
+        tree,
+        writer,
+        stats_writer,
+        params.label,
+        &values,
+        format_scan_value,
+        make_dispatch,
+    )
+}
 
-    let mut values: Vec<f64> = Vec::with_capacity((n_steps + 2) as usize);
-    for i in 0..=n_steps {
-        values.push(params.start + (i as f64) * params.step);
-    }
-    // Ensure the explicit end value is included even when step does not
-    // evenly divide the interval (e.g. 0,10,3 should emit 10).
-    if let Some(&last) = values.last() {
-        if params.end > last + 1e-9 {
-            values.push(params.end);
-        }
-    }
+/// Run a parameter sweep over an integer threshold range.
+///
+/// Integer sweeps (`dynamic-tree` min module size, `-k`) must not round-trip
+/// through `f64`: values above 2^53 would collapse onto a neighbour, and the
+/// conversion is where "min size 3" used to silently become "min size 3.0".
+/// The label is the plain integer.
+///
+/// # Errors
+///
+/// Same as [`run_scan`], with `make_dispatch` taking a `usize`.
+pub fn run_count_scan<F>(
+    tree: &Tree,
+    writer: &mut dyn Write,
+    stats_writer: &mut Option<Box<dyn Write>>,
+    label: &str,
+    range: &CountRange,
+    make_dispatch: F,
+) -> Result<()>
+where
+    F: Fn(usize) -> Result<CutSpec>,
+{
+    // `CountRange` validates on construction; expanding here keeps the
+    // "nothing written before the range is known" contract of `run_scan`.
+    let values = range.values();
+    run_scan_values(
+        tree,
+        writer,
+        stats_writer,
+        label,
+        &values,
+        |value| value.to_string(),
+        make_dispatch,
+    )
+}
 
+/// Shared body of [`run_scan`] and [`run_count_scan`].
+fn run_scan_values<T, F, G>(
+    tree: &Tree,
+    writer: &mut dyn Write,
+    stats_writer: &mut Option<Box<dyn Write>>,
+    label: &str,
+    values: &[T],
+    format_value: G,
+    make_dispatch: F,
+) -> Result<()>
+where
+    T: Copy,
+    F: Fn(T) -> Result<CutSpec>,
+    G: Fn(T) -> String,
+{
     let mut header_written = false;
 
-    for val in values {
+    for &val in values {
         let spec = make_dispatch(val)?;
         let partition = crate::cut::dispatch_cut(tree, spec)?;
-        // Format `val` with fixed precision then strip trailing zeros so that
-        // floating-point drift (e.g. 0.1+0.1+0.1 = 0.30000000000000004) does
-        // not leak into the Group label.
-        let group_label = format!("{}={}", params.label, format_scan_value(val));
+        let group_label = format!("{}={}", label, format_value(val));
 
         if !header_written {
             writer.write_all(b"Group\tClusterID\tSampleID\n")?;
@@ -103,22 +149,11 @@ where
     Ok(())
 }
 
-/// Maximum number of thresholds a single scan range may expand to, plus the
-/// optional trailing `end` value that `run_scan` appends when the range does
-/// not land exactly on it.
-pub const MAX_SCAN_STEPS: usize = 1_000_000;
-
-/// Compute the number of scan steps using integer arithmetic to avoid
-/// floating-point drift.
-fn compute_n_steps(start: f64, end: f64, step: f64) -> Result<usize> {
-    let n_steps_f = ((end - start) / step).floor();
-    if !n_steps_f.is_finite() || n_steps_f < 0.0 || n_steps_f >= MAX_SCAN_STEPS as f64 {
-        return Err(Error::InvalidParameter(format!(
-            "scan range too large: start={start}, end={end}, step={step} (maximum {MAX_SCAN_STEPS} steps)"
-        )));
-    }
-    Ok(n_steps_f as usize)
-}
+/// Maximum number of thresholds a single scan range may expand to.
+///
+/// Defined in [`crate::scan`]; re-exported here because `cut::scan` was its
+/// original home and callers (and the module docs) still name this path.
+pub use crate::scan::MAX_SCAN_STEPS;
 
 /// Format a scan threshold value for display, stripping trailing zeros and
 /// the decimal point so that floating-point drift (e.g. `0.1 + 0.1 + 0.1`
@@ -132,6 +167,7 @@ fn format_scan_value(val: f64) -> String {
 mod tests {
     use super::*;
     use crate::cut::Method;
+    use crate::error::Error;
 
     fn tiny_tree() -> Tree {
         Tree::from_newick("((A:0.1,B:0.1):0.1,C:0.2);").expect("valid newick")
@@ -275,6 +311,33 @@ mod tests {
             output.is_empty(),
             "no header should be written on validation failure, got: {:?}",
             String::from_utf8_lossy(&output)
+        );
+    }
+
+    #[test]
+    fn test_run_count_scan_labels_are_plain_integers() {
+        // Integer sweeps must produce `dynamic-tree=2`, not `dynamic-tree=2.0`:
+        // the value never goes through `f64`.
+        let tree = tiny_tree();
+        let mut output = Vec::new();
+        let mut stats: Option<Box<dyn std::io::Write>> = None;
+        let range = CountRange::new(2, 3, 1).unwrap();
+        run_count_scan(
+            &tree,
+            &mut output,
+            &mut stats,
+            "dynamic-tree",
+            &range,
+            |min_size| Ok(CutSpec::Standard(Method::K(min_size))),
+        )
+        .expect("scan should succeed");
+
+        let out = String::from_utf8(output).expect("valid utf-8");
+        assert!(out.contains("dynamic-tree=2\t"), "got: {out}");
+        assert!(out.contains("dynamic-tree=3\t"), "got: {out}");
+        assert!(
+            !out.contains('.'),
+            "labels must not carry a decimal point: {out}"
         );
     }
 

@@ -17,6 +17,7 @@
 //! | [`eval`] | External, distance-based, and coordinate-based cluster metrics |
 //! | [`pairmat`] | [`CondensedMatrix`](pairmat::CondensedMatrix), [`NamedMatrix`](pairmat::NamedMatrix), [`MatrixView`](pairmat::MatrixView) |
 //! | [`phylo`] | Newick parsing, tree manipulation, comparison, and rendering |
+//! | [`scan`] | Validated `start,end,step` sweep ranges ([`ScanRange`](scan::ScanRange), [`CountRange`](scan::CountRange)) |
 //! | [`feature`] | [`FeatureVector`](feature::FeatureVector) for coordinate-based work |
 //! | [`linalg`] | Distance and similarity primitives |
 //!
@@ -71,5 +72,6 @@ pub mod feature;
 pub mod linalg;
 pub mod pairmat;
 pub mod phylo;
+pub mod scan;
 
 pub use error::{Error, Result};

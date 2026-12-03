@@ -17,7 +17,7 @@ Notes:
 * Use `-I` to exclude internal nodes and `-L` to exclude leaf nodes.
 * Use `-n` / `-l` / `-x` to restrict reported nodes to a name, name-list file, or regex.
 * When no name-based filter is given, all selected nodes (respecting `-I`/`-L`) are reported.
-* `--mode phylip` requires all selected nodes to be named; node names cannot contain whitespace characters. Use `-I` to omit unnamed internal nodes.
+* `--mode phylip` labels unnamed nodes `#<id>` (`_1`, `_2`, … appended on collision). Selected nodes that have a name must not contain whitespace; use `-I` to omit unnamed internal nodes instead of relying on the synthetic label.
 
 Examples:
 
@@ -27,7 +27,7 @@ Examples:
 2. Pairwise distances
    `necom nwk distance tree.nwk --mode pairwise`
 
-3. Generate a PHYLIP matrix from the named leaves
+3. Generate a PHYLIP matrix from the leaves
    `necom nwk distance tree.nwk --mode phylip -I > matrix.phy`
 
 4. Distances to parent for leaves only

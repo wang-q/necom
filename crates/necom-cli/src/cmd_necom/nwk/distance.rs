@@ -1,6 +1,5 @@
-use anyhow::anyhow;
 use clap::{ArgMatches, Command};
-use necom::phylo::tree::{distance, Tree};
+use necom::phylo::tree::distance;
 use necom::phylo::NodeId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
@@ -32,19 +31,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let infile = args
         .get_one::<String>("infile")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
-    let trees = Tree::from_reader(crate::libs::io::reader(infile)?)?;
-
-    if trees.len() > 1 {
-        log::warn!(
-            "file contains {} trees, only the first will be processed",
-            trees.len()
-        );
-    }
-
-    let tree = trees
-        .into_iter()
-        .next()
-        .ok_or_else(|| anyhow!("no trees found in {}", infile))?;
+    let tree = crate::libs::io::read_first_tree(infile)?;
 
     let mode = args
         .get_one::<String>("mode")
@@ -56,9 +43,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     // are unnamed.
     let ids_pos = super::common::match_positions(&tree, args)?;
     let ids_name = super::common::match_names(&tree, args, true)?;
-    let has_name_filter = args.try_contains_id("node").unwrap_or(false)
-        || args.try_contains_id("name_list").unwrap_or(false)
-        || args.try_contains_id("regex").unwrap_or(false);
+    let has_name_filter = super::common::has_name_selector(args);
 
     let ids: BTreeSet<NodeId> = if has_name_filter {
         ids_pos.intersection(&ids_name).cloned().collect()
@@ -67,19 +52,15 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     };
 
     if mode == "phylip" {
-        for &id in &ids {
-            if tree.node(id).map(|n| n.name().is_none()).unwrap_or(false) {
-                anyhow::bail!("Phylip matrix requires all selected nodes to be named");
-            }
-            if let Some(name) = tree.node(id).and_then(|n| n.name()) {
-                if name.contains(|c: char| c.is_ascii_whitespace()) {
-                    anyhow::bail!(
-                        "Phylip matrix requires node names without whitespace: '{}'",
-                        name
-                    );
-                }
-            }
-        }
+        // Naming rules (no whitespace, unique synthetic labels for unnamed
+        // nodes) live in the library so direct callers of `dist_phylip` get
+        // the same guarantees.
+        let id_of = distance::phylip_id_map(&tree, &ids)?;
+        let outfile = crate::libs::args::get_outfile(args);
+        let mut writer = crate::libs::io::writer(outfile)?;
+        distance::dist_phylip(&tree, &id_of, &mut writer)?;
+        writer.flush()?;
+        return Ok(());
     }
 
     let mut id_of = BTreeMap::new();
@@ -113,7 +94,6 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         "parent" => distance::dist_parent(&tree, &id_of, &mut writer)?,
         "pairwise" => distance::dist_pairwise(&tree, &id_of, &mut writer)?,
         "lca" => distance::dist_lca(&tree, &id_of, &mut writer)?,
-        "phylip" => distance::dist_phylip(&tree, &id_of, &mut writer)?,
         _ => anyhow::bail!("unknown distance mode: {}", mode),
     }
 

@@ -3,7 +3,7 @@ use super::{Tree, Weighting};
 use crate::error::{Error, Result};
 use crate::phylo::cmp::format_float;
 use crate::phylo::node::NodeId;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::Write;
 
 /// Format a distance value for Phylip output.
@@ -124,17 +124,76 @@ pub fn dist_lca<W: Write>(
     Ok(())
 }
 
+/// Map every selected node to a Phylip-safe name.
+///
+/// Named nodes keep their name; an empty name or a name containing whitespace
+/// is rejected because Phylip separates fields by whitespace. Unnamed nodes get
+/// a synthetic `#<id>` label, suffixed `_1`, `_2`, ... when that label is
+/// already a node name in `tree`, so the matrix stays readable and unique.
+///
+/// # Errors
+///
+/// Returns [`Error::InvalidParameter`] when a selected node is named with an
+/// empty string or with whitespace, or [`Error::NodeNotFound`] when an id no
+/// longer resolves.
+pub fn phylip_id_map(
+    tree: &Tree,
+    ids: &BTreeSet<NodeId>,
+) -> Result<BTreeMap<String, NodeId>> {
+    let existing: HashSet<&str> = tree
+        .nodes
+        .iter()
+        .filter(|node| !node.deleted)
+        .filter_map(|node| node.name.as_deref())
+        .collect();
+
+    let mut map = BTreeMap::new();
+    for &id in ids {
+        let node = tree.node(id).ok_or(Error::NodeNotFound { id })?;
+        let label = match node.name() {
+            Some(name) => {
+                if name.is_empty() || name.contains(char::is_whitespace) {
+                    return Err(Error::InvalidParameter(format!(
+                        "Phylip matrix requires node names without whitespace: '{name}'"
+                    )));
+                }
+                name.to_string()
+            }
+            None => {
+                let mut label = format!("#{id}");
+                let mut suffix = 1usize;
+                while existing.contains(label.as_str()) || map.contains_key(&label) {
+                    label = format!("#{id}_{suffix}");
+                    suffix += 1;
+                }
+                label
+            }
+        };
+        map.insert(label, id);
+    }
+    Ok(map)
+}
+
 /// Write a Phylip-formatted distance matrix.
 ///
 /// # Errors
 ///
-/// Returns an error if a name in `id_of` has no entry, if a pair distance
-/// cannot be computed, or if `writer` fails.
+/// Returns an error if a name in `id_of` is empty or contains whitespace, if a
+/// name has no entry, if a pair distance cannot be computed, or if `writer`
+/// fails.
 pub fn dist_phylip<W: Write>(
     tree: &Tree,
     id_of: &BTreeMap<String, NodeId>,
     writer: &mut W,
 ) -> Result<()> {
+    for name in id_of.keys() {
+        if name.is_empty() || name.contains(char::is_whitespace) {
+            return Err(Error::InvalidParameter(format!(
+                "Phylip matrix requires node names without whitespace: '{name}'"
+            )));
+        }
+    }
+
     let names: Vec<&String> = id_of.keys().collect();
     let n = names.len();
 
@@ -228,5 +287,69 @@ mod tests {
             .expect("row B");
         let fields: Vec<&str> = b_row.split_whitespace().collect();
         assert_eq!(fields[3], "0.000000", "phylip row: {}", b_row);
+    }
+}
+
+#[cfg(test)]
+mod phylip_id_map_tests {
+    use super::*;
+
+    #[test]
+    fn named_nodes_keep_their_names() {
+        let tree = Tree::from_newick("((A,B)AB,C)Root;").unwrap();
+        let ids: BTreeSet<NodeId> = ["A", "B", "C"]
+            .iter()
+            .map(|name| tree.node_by_name(name).unwrap())
+            .collect();
+
+        let map = phylip_id_map(&tree, &ids).unwrap();
+        assert_eq!(map.len(), 3);
+        assert!(map.contains_key("A"));
+        assert!(map.contains_key("B"));
+        assert!(map.contains_key("C"));
+    }
+
+    #[test]
+    fn unnamed_nodes_get_unique_synthetic_labels() {
+        let tree = Tree::from_newick("((A,B),C);").unwrap();
+        let ids: BTreeSet<NodeId> = tree.nodes.iter().map(|node| node.id()).collect();
+
+        let map = phylip_id_map(&tree, &ids).unwrap();
+        assert_eq!(map.len(), ids.len(), "every selected node gets a label");
+        assert!(
+            map.keys().any(|name| name.starts_with('#')),
+            "unnamed nodes should get #id labels: {:?}",
+            map.keys().collect::<Vec<_>>()
+        );
+        // Labels are unique across the map.
+        assert_eq!(
+            map.len(),
+            map.keys().collect::<std::collections::BTreeSet<_>>().len()
+        );
+    }
+
+    #[test]
+    fn whitespace_names_are_rejected() {
+        let tree = Tree::from_newick("('A B',C);").unwrap();
+        let ids: BTreeSet<NodeId> =
+            [tree.node_by_name("A B").unwrap()].into_iter().collect();
+        let err = phylip_id_map(&tree, &ids).unwrap_err();
+        assert!(
+            err.to_string().contains("without whitespace"),
+            "unexpected error: {err}"
+        );
+    }
+
+    #[test]
+    fn dist_phylip_rejects_whitespace_in_caller_supplied_map() {
+        let tree = Tree::from_newick("(A,B);").unwrap();
+        let a = tree.node_by_name("A").unwrap();
+        let b = tree.node_by_name("B").unwrap();
+        let mut map = BTreeMap::new();
+        map.insert("A B".to_string(), a);
+        map.insert("B".to_string(), b);
+
+        let mut out = Vec::new();
+        assert!(dist_phylip(&tree, &map, &mut out).is_err());
     }
 }

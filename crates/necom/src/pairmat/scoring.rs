@@ -218,14 +218,16 @@ impl ScoringMatrix<f32> {
     ///
     /// # Errors
     ///
-    /// Returns an error if the reader fails. Malformed rows, duplicate pairs,
-    /// and conflicting scores are skipped or resolved last-value-wins with a
-    /// warning rather than rejected.
+    /// Returns an error if the reader fails, or if `same` / `missing` is not a
+    /// finite number (both are fill values for unset cells). Malformed rows,
+    /// duplicate pairs, and conflicting scores are skipped or resolved
+    /// last-value-wins with a warning rather than rejected.
     pub fn from_pair_scores_reader<R: BufRead>(
         reader: R,
         same: f32,
         missing: f32,
     ) -> Result<(Self, Vec<String>)> {
+        super::ensure_finite_fill(same, missing)?;
         let (names, entries) = super::parse_pair_scores(reader)?;
 
         let size = names.len();

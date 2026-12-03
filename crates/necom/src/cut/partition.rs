@@ -428,8 +428,9 @@ pub fn partition_to_labels(
 /// Semantics mirror [`format_flat_clusters`](crate::clust::format_flat_clusters):
 /// in [`ClusterFormat::Cluster`] the representative (if any) is moved to the
 /// first column via remove+insert so the alphabetical order of the remaining
-/// members is preserved; clusters are always written even when no
-/// representative is selected.
+/// members is preserved. In [`ClusterFormat::Pair`] a cluster without a
+/// selected representative is skipped, since the pair format needs a name in
+/// the first column.
 ///
 /// Returns the formatted text.
 pub fn format_clusters(clusters: &[Cluster], format: ClusterFormat) -> String {

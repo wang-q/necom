@@ -39,6 +39,28 @@ impl DynamicTreeOptions {
             ..Self::default()
         }
     }
+
+    /// Validate the option domain.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidParameter`] when `min_module_size` is zero, or
+    /// when `max_tree_height` is negative or non-finite.
+    pub fn validate(&self) -> Result<()> {
+        if self.min_module_size == 0 {
+            return Err(Error::InvalidParameter(
+                "min cluster size must be greater than 0".to_string(),
+            ));
+        }
+        if let Some(height) = self.max_tree_height {
+            if !height.is_finite() || height < 0.0 {
+                return Err(Error::InvalidParameter(format!(
+                    "max_tree_height must be a non-negative finite number, got {height}"
+                )));
+            }
+        }
+        Ok(())
+    }
 }
 
 /// Main entry point for dynamic tree cut
@@ -47,9 +69,12 @@ impl DynamicTreeOptions {
 ///
 /// # Errors
 ///
-/// Returns an error if the tree has no root to start from, or if a node id
-/// stops resolving during the traversal.
+/// Returns [`Error::InvalidParameter`] if [`DynamicTreeOptions::validate`]
+/// rejects the options, or if the tree has no root to start from, or if a node
+/// id stops resolving during the traversal.
 pub fn cut_dynamic_tree(tree: &Tree, options: DynamicTreeOptions) -> Result<Partition> {
+    options.validate()?;
+
     if tree.is_empty() {
         return Ok(Partition::new());
     }
@@ -403,4 +428,44 @@ fn recursive_process(
     }
 
     segments
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validate_rejects_zero_min_module_size() {
+        let err = DynamicTreeOptions::new(0).validate().unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("min cluster size must be greater than 0"),
+            "unexpected message: {err}"
+        );
+    }
+
+    #[test]
+    fn validate_rejects_non_finite_or_negative_height() {
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0] {
+            let mut options = DynamicTreeOptions::new(2);
+            options.max_tree_height = Some(bad);
+            let err = options.validate().unwrap_err();
+            assert!(
+                err.to_string().contains("non-negative finite"),
+                "unexpected message for {bad}: {err}"
+            );
+        }
+    }
+
+    #[test]
+    fn validate_accepts_defaults() {
+        DynamicTreeOptions::new(1).validate().unwrap();
+        DynamicTreeOptions::default().validate().unwrap();
+    }
+
+    #[test]
+    fn entry_point_validates_options() {
+        let tree = Tree::from_newick("((A:1,B:1):0.5,C:2);").unwrap();
+        assert!(cut_dynamic_tree(&tree, DynamicTreeOptions::new(0)).is_err());
+    }
 }

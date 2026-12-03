@@ -15,6 +15,7 @@ Output:
 Notes:
 
 * Useful as an edge list for graph clustering (e.g., `necom clust mcl`) or network visualization (e.g., Cytoscape).
+* Non-finite values (`NaN`, `inf`) and empty cells are written as `NA`, which downstream tools accept but `necom`'s own pair reader does not: reading the file back turns those cells into the `--missing` default.
 
 Examples:
 

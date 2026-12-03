@@ -75,7 +75,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     }
 
     // 3. Clustering
-    let mut kmedoids = necom::clust::KMedoids::new(opt_k, max_iter, runs);
+    let mut kmedoids = necom::clust::KMedoids::new(opt_k, max_iter, runs)?;
     if let Some(&seed) = args.get_one::<u64>("seed") {
         kmedoids = kmedoids.with_seed(seed);
     }

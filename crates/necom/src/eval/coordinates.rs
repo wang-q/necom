@@ -151,8 +151,12 @@ impl Coordinates {
     /// Returns an error if the file cannot be opened or read, or for any reason
     /// listed on [`Coordinates::from_reader`].
     pub fn from_path<P: AsRef<Path>>(path: P) -> Result<Self> {
-        let reader = BufReader::new(File::open(path)?);
-        Self::from_reader(reader)
+        let path = path.as_ref();
+        let file = File::open(path).map_err(|source| Error::Io {
+            path: Some(path.to_path_buf()),
+            source,
+        })?;
+        Self::from_reader(BufReader::new(file))
     }
 }
 
@@ -701,4 +705,21 @@ pub fn wemmert_gancarski_score(
     }
 
     Some(weighted_j_sum)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn from_path_reports_the_path_on_open_failure() {
+        let missing = std::env::temp_dir().join("necom-missing-coords-4f7c.tsv");
+        let err = Coordinates::from_path(&missing).unwrap_err();
+        match err {
+            Error::Io { path, .. } => {
+                assert_eq!(path.as_deref(), Some(missing.as_path()));
+            }
+            other => panic!("expected Error::Io, got {other:?}"),
+        }
+    }
 }

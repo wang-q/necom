@@ -31,10 +31,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     for mut tree in trees {
         let target_ids = super::common::match_names(&tree, args, false)?;
 
-        if !args.try_contains_id("node").unwrap_or(false)
-            && !args.try_contains_id("name_list").unwrap_or(false)
-            && !args.try_contains_id("regex").unwrap_or(false)
-        {
+        if !super::common::has_name_selector(args) {
             // No selector given: pruning is destructive, so keep the tree
             // unchanged rather than defaulting to all named nodes.
             log::warn!("no --node/--name-list/--regex provided; leaving tree unchanged");

@@ -63,9 +63,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // Whether any name-based selector was supplied. Distinguishes "no selector
     // at all" from "selector matched nothing" in the warnings below.
-    let has_selector = args.get_one::<String>("name_list").is_some()
-        || args.get_one::<String>("regex").is_some()
-        || args.get_many::<String>("node").is_some();
+    let has_selector = super::common::has_name_selector(args);
 
     for tree in &mut trees {
         // IDs matching names

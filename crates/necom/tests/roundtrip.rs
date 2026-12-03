@@ -325,11 +325,13 @@ fn pair_score_loader_fills_the_matrix_its_lines_describe() {
             }
         }
 
-        let loaded =
-            NamedMatrix::from_pair_scores_reader(text.as_bytes(), 0.0, f32::NAN)
-                .unwrap_or_else(|err| {
-                    panic!("seed {seed}: generated table does not load\n{err}")
-                });
+        // The fill defaults must be finite (the loader rejects NaN/inf), so a
+        // negative sentinel stands in for "unset" here; every off-diagonal cell
+        // is asserted against its own line anyway.
+        let loaded = NamedMatrix::from_pair_scores_reader(text.as_bytes(), 0.0, -1.0)
+            .unwrap_or_else(|err| {
+                panic!("seed {seed}: generated table does not load\n{err}")
+            });
 
         assert_eq!(loaded.size(), size, "seed {seed}: size");
         assert_eq!(

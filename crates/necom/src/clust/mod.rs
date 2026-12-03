@@ -40,7 +40,7 @@ pub use hier::{
     linkage, linkage_inplace, linkage_with_algo, to_tree, Algorithm, Linkage, Step,
 };
 pub use k_medoids::KMedoids;
-pub use mcl::Mcl;
+pub use mcl::{Mcl, MclOutcome};
 pub use medoid::find_medoid;
 pub use nj::nj;
 pub use scan_dbscan::{best_eps, cluster_at, eps_values, scan, EpsCriterion, ScanRow};

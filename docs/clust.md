@@ -55,7 +55,12 @@ Tree-building commands always output a Newick tree.
 - **Input**: Pairwise similarities `.tsv` (higher is better).
 - **Output**: `cluster` (default) or `pair` format, controlled by `--format`.
 - **Defaults**: `--inflation 2.0`, `--prune 1e-5`, `--max-iter 100`.
-- **Note**: `--max-iter` must be greater than 0.
+- **Note**: `--max-iter` must be greater than 0. If the matrix is still changing when the limit is
+  reached, a warning goes to stderr and the clusters are the last iterate, not a fixed point.
+- **Note on `--prune`**: it only governs pruning *between* iterations. Similarities at or below
+  `1e-5` (and all negative values) are already dropped when the sparse matrix is built, so
+  `--prune 0` does not bring such edges back. The convergence test has its own default tolerance
+  of `1e-5` and is not affected by `--prune` either.
 
 ### Connected Components (CC)
 
@@ -146,7 +151,8 @@ Tree-building commands always output a Newick tree.
 - **Performance**: Scanning costs `steps × O(N²)`; reduce the range or step count for large
   matrices.
 - **Note**: The explicit `end` value of `--scan` is always included, even if the step size does not
-  divide the interval evenly.
+  divide the interval evenly, and a range is rejected before any clustering runs when it would exceed
+  the scan cap.
 
 ### UPGMA
 

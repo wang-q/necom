@@ -10,6 +10,39 @@ use std::io::{self, BufRead, BufReader, Write};
 use std::path::Path;
 
 use anyhow::Context;
+use necom::phylo::tree::Tree;
+
+/// Read every tree from a file or stdin; empty input yields an empty vector.
+///
+/// Wraps [`Tree::from_reader_allow_empty`] with a message naming the input, so
+/// a batch command that legitimately receives zero trees does not have to
+/// re-read the text and trim it.
+pub fn read_trees(infile: &str) -> anyhow::Result<Vec<Tree>> {
+    Tree::from_reader_allow_empty(reader(infile)?)
+        .with_context(|| format!("failed to parse '{}'", infile))
+}
+
+/// Read the first tree, warning when the input holds more than one.
+///
+/// This is the `nwk` convention: a multi-tree file is accepted, the first tree
+/// is processed, and the user is told the rest were ignored. An empty input is
+/// an error naming the file.
+pub fn read_first_tree(infile: &str) -> anyhow::Result<Tree> {
+    let trees = Tree::from_reader(reader(infile)?)
+        .with_context(|| format!("failed to parse '{}'", infile))?;
+
+    if trees.len() > 1 {
+        log::warn!(
+            "file contains {} trees, only the first will be processed",
+            trees.len()
+        );
+    }
+
+    trees
+        .into_iter()
+        .next()
+        .ok_or_else(|| anyhow::anyhow!("no trees found in {}", infile))
+}
 
 /// Open a buffered reader for a file, or stdin when `infile` is `"stdin"`.
 ///
@@ -42,19 +75,6 @@ pub fn writer<P: AsRef<Path>>(outfile: P) -> anyhow::Result<Box<dyn Write>> {
     }
 }
 
-/// Read lines from a file or stdin, propagating IO errors (e.g. invalid UTF-8)
-/// instead of silently truncating the stream.
-pub fn read_lines<P: AsRef<Path>>(
-    path: P,
-) -> anyhow::Result<impl Iterator<Item = anyhow::Result<String>>> {
-    let path = path.as_ref();
-    let label = path.display().to_string();
-    let reader = reader(path)?;
-    Ok(reader.lines().map(move |line| {
-        line.map_err(|e| anyhow::anyhow!("failed to read a line from {label}: {e}"))
-    }))
-}
-
 /// Read whitespace-delimited names from a file or stdin.
 ///
 /// Empty lines and lines whose first non-whitespace character is `#` are ignored.
@@ -84,33 +104,12 @@ pub fn read_names<C: FromIterator<String>>(file: &str) -> anyhow::Result<C> {
 /// Read a replacement TSV file where the first column is the key and remaining
 /// columns are replacement values.
 ///
-/// Duplicate keys keep the first occurrence and warn. Lines with fewer than
-/// two columns are skipped with a warning.
+/// Thin wrapper over [`necom::phylo::read_replacement_table`]: the parsing and
+/// duplicate/malformed-row rules live in the library, next to
+/// `replace_annotations` which consumes the result.
 pub fn read_replace_tsv(file: &str) -> anyhow::Result<BTreeMap<String, Vec<String>>> {
-    let mut map = BTreeMap::new();
-    for line in read_lines(file)? {
-        let line = line?;
-        let parts: Vec<&str> = line.split('\t').collect();
-        if parts.len() < 2 {
-            log::warn!("skipping malformed line in replace file: {}", line);
-            continue;
-        }
-        let name = parts[0].to_string();
-        let replaces: Vec<String> =
-            parts.iter().skip(1).map(|s| s.to_string()).collect();
-        match map.entry(name) {
-            std::collections::btree_map::Entry::Occupied(entry) => {
-                log::warn!(
-                    "duplicate replacement key '{}' in replace file, keeping first occurrence",
-                    entry.key()
-                );
-            }
-            std::collections::btree_map::Entry::Vacant(entry) => {
-                entry.insert(replaces);
-            }
-        }
-    }
-    Ok(map)
+    let reader = reader(file)?;
+    Ok(necom::phylo::read_replacement_table(reader)?)
 }
 
 #[cfg(test)]

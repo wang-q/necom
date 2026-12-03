@@ -53,6 +53,35 @@ impl HybridOptions {
             respect_small_clusters: true,
         }
     }
+
+    /// Validate the option domain.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InvalidParameter`] when `min_cluster_size` is zero, or
+    /// when `cut_height` / `max_pam_dist` is negative or non-finite.
+    pub fn validate(&self) -> Result<()> {
+        if self.min_cluster_size == 0 {
+            return Err(Error::InvalidParameter(
+                "min cluster size must be greater than 0".to_string(),
+            ));
+        }
+        if let Some(height) = self.cut_height {
+            if !height.is_finite() || height < 0.0 {
+                return Err(Error::InvalidParameter(format!(
+                    "cut_height must be a non-negative finite number, got {height}"
+                )));
+            }
+        }
+        if let Some(dist) = self.max_pam_dist {
+            if !dist.is_finite() || dist < 0.0 {
+                return Err(Error::InvalidParameter(format!(
+                    "max-pam-dist must be a non-negative finite number, got {dist}"
+                )));
+            }
+        }
+        Ok(())
+    }
 }
 
 struct BranchInfo {
@@ -65,10 +94,14 @@ struct BranchInfo {
 ///
 /// # Errors
 ///
-/// Returns an error if the distance matrix is empty, if it lacks a leaf name
+/// Returns [`Error::InvalidParameter`] if [`HybridOptions::validate`] rejects
+/// the options, if the distance matrix is empty, if it lacks a leaf name
 /// present in the tree, or if a node id stops resolving during the traversal.
-/// An empty tree yields an empty partition.
+/// An empty tree yields an empty partition; so does a single-leaf tree, which
+/// has no internal node to cut.
 pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> Result<Partition> {
+    options.validate()?;
+
     let matrix = &options.dist_matrix;
     let min_size = options.min_cluster_size;
 
@@ -535,5 +568,48 @@ fn calculate_core_scatter(
         0.0
     } else {
         core_sum / count as f64
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tiny_matrix() -> NamedMatrix {
+        NamedMatrix::new_from_values(vec!["A".to_string(), "B".to_string()], vec![0.5])
+            .expect("valid matrix")
+    }
+
+    #[test]
+    fn validate_rejects_zero_min_cluster_size() {
+        let mut options = HybridOptions::new(tiny_matrix());
+        options.min_cluster_size = 0;
+        let err = options.validate().unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("min cluster size must be greater than 0"),
+            "unexpected message: {err}"
+        );
+    }
+
+    #[test]
+    fn validate_rejects_non_finite_thresholds() {
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0] {
+            let mut options = HybridOptions::new(tiny_matrix());
+            options.cut_height = Some(bad);
+            assert!(options.validate().is_err(), "cut_height {bad}");
+
+            let mut options = HybridOptions::new(tiny_matrix());
+            options.max_pam_dist = Some(bad);
+            assert!(options.validate().is_err(), "max_pam_dist {bad}");
+        }
+    }
+
+    #[test]
+    fn entry_point_validates_options() {
+        let tree = Tree::from_newick("((A:1,B:1):0.5,C:2);").unwrap();
+        let mut options = HybridOptions::new(tiny_matrix());
+        options.min_cluster_size = 0;
+        assert!(cut_hybrid(&tree, options).is_err());
     }
 }
