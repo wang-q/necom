@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e76432d4.js";
+            window.path_to_searchindex_js = "searchindex-6254f353.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-6f2534e5.js"></script>
@@ -228,7 +228,8 @@ clustering results from any source.</p>
 <li><strong>External evaluation</strong> (<code>--other</code> / <code>--truth</code>): The two partitions must contain exactly the same
 sample set. The command errors out rather than intersecting keys silently.</li>
 <li><strong>Internal evaluation</strong> (<code>--matrix</code>, <code>--tree</code>, <code>--coords</code>): Every sample in the partition must be
-present in the distance source. Missing samples produce a clear error instead of <code>NaN</code> metrics.</li>
+present in the distance source. A missing sample is a clear error instead of a row of <code>NA</code> distance
+metrics that looks computed.</li>
 <li><strong><code>--no-singletons</code></strong>: Singleton clusters are removed from the reference partition first; samples
 that become unreferenced are excluded from evaluation, and the remaining sample sets are still
 required to match.</li>
@@ -244,9 +245,18 @@ required to match.</li>
 <code>ball_hall</code>, <code>xie_beni</code>, <code>wemmert_gancarski</code>.</li>
 <li><strong>Batch mode</strong> (<code>--input-format long</code>): one row per <code>Group</code>, with the <code>Group</code> column preserved as
 the first column.</li>
-<li>Non-finite metric values (<code>NaN</code>, <code>+Infinity</code>, or <code>-Infinity</code>) are emitted as <code>NA</code> to keep the TSV
-parseable. This occurs in degenerate cases such as Calinski-Harabasz when clusters are perfectly
-compact and well-separated, or Xie-Beni when two centroids coincide.</li>
+<li>A metric that cannot be computed is emitted as <code>NA</code>, never as an invented number. This covers
+degenerate cases such as a partition with fewer than two clusters (<code>silhouette</code>, <code>dunn</code>,
+<code>davies_bouldin</code>, <code>calinski_harabasz</code>, <code>pbm</code>, <code>xie_beni</code>, <code>wemmert_gancarski</code> all need a second
+cluster to compare against), fewer than two samples or zero variance in the distances (which
+leaves <code>c_index</code>, <code>gamma</code>, and <code>tau</code> undefined), zero within-cluster scatter, or two coincident
+centroids/medoids.
+The library reports these as “no value”; non-finite values arriving from other paths (e.g.
+<code>necom mat compare</code>) are rendered as <code>NA</code> for the same reason, keeping the TSV parseable.</li>
+<li>External metrics are the exception: they follow scikit-learn and always return a number. Two
+degenerate but identical partitions — every sample in one cluster, or every sample its own
+cluster — score <code>1.0</code> on every normalized metric; <code>mi</code> is the exception within the row, being
+the partition’s entropy (<code>0</code> for a single cluster, <code>ln n</code> for all singletons).</li>
 </ul>
 <h2 id="core-metrics"><a class="header" href="#core-metrics">Core Metrics</a></h2>
 <p>Clustering evaluation metrics usually fall into two categories: <strong>external validity</strong> (requires
@@ -406,8 +416,8 @@ cluster $a(i)$ and its average distance to the nearest other cluster $b(i)$. $s(
 </li>
 <li><strong>Implementation note</strong>: Following scikit-learn’s convention, samples in singleton
 clusters contribute $s(i) = 0$ to the average (but are still counted in the divisor $N$).
-The score is <code>0.0</code> when there are fewer than 2 clusters or when every sample is its own
-cluster.</li>
+The score is <code>NA</code> when there are fewer than 2 clusters (there is no second cluster to
+compare against), and <code>0.0</code> when every sample is its own cluster.</li>
 <li><strong>Advantages</strong>: Intuitive; balances cohesion and separation.</li>
 <li><strong>Disadvantages</strong>: High computational complexity ($O(N^2)$); requires optimization for
 large-scale data.</li>
@@ -430,20 +440,22 @@ is reported as <code>NA</code>. If both are zero, the score is <code>0.0</code>.
 <li><strong>Principle</strong>: Compares the sum of within-cluster distances with the sum of the smallest
 $N_W$ distances in the entire dataset ($N_W$ is the number of within-cluster pairs).</li>
 <li><strong>Range</strong>: <code>[0, 1]</code>. <strong>Smaller is better</strong>.</li>
-<li><strong>Boundary cases</strong>: Returns <code>0.0</code> when there are fewer than 2 samples, when there are no
+<li><strong>Boundary cases</strong>: Returns <code>NA</code> when there are fewer than 2 samples, when there are no
 within-cluster pairs (all singletons), when all pairs are within-cluster (single cluster),
 or when all pairwise distances are equal (zero variance in the denominator).</li>
 <li><strong>Disadvantages</strong>: High computational complexity ($O(N^2 \log N)$), requiring sorting of all
 pairwise distances.</li>
 </ul>
 </li>
-<li><strong>Hubert’s Gamma</strong>
+<li><strong>Gamma (<code>gamma</code>, point-biserial correlation)</strong>
 <ul>
-<li><strong>Principle</strong>: Correlation between the distance matrix and a binary clustering matrix (0 =
-same cluster, 1 = different clusters).</li>
+<li><strong>Principle</strong>: Pearson correlation between the distance matrix and a binary clustering matrix
+(0 = same cluster, 1 = different clusters). Despite the historical column name, this is not
+Hubert’s Γ, which counts concordant and discordant pairs; the column name is kept for
+compatibility.</li>
 <li><strong>Range</strong>: <code>[-1, 1]</code>. <strong>Larger is better</strong> (Y=1 means different clusters; larger Gamma means
 between-cluster distances exceed within-cluster distances more strongly).</li>
-<li><strong>Boundary cases</strong>: Returns <code>0.0</code> when there are fewer than 2 samples, or when the distance
+<li><strong>Boundary cases</strong>: Returns <code>NA</code> when there are fewer than 2 samples, or when the distance
 matrix or the clustering matrix has zero variance (degenerate cases such as all-equal
 distances or a single-cluster partition).</li>
 </ul>
@@ -453,7 +465,7 @@ distances or a single-cluster partition).</li>
 <li><strong>Principle</strong>: Rank correlation coefficient between the distance matrix and the clustering
 matrix.</li>
 <li><strong>Range</strong>: <code>[-1, 1]</code>. <strong>Larger is better</strong>.</li>
-<li><strong>Boundary cases</strong>: Returns <code>0.0</code> when there are fewer than 2 samples, or when the
+<li><strong>Boundary cases</strong>: Returns <code>NA</code> when there are fewer than 2 samples, or when the
 denominator is zero (degenerate cases with no usable pair comparisons).</li>
 </ul>
 </li>
@@ -464,8 +476,9 @@ with the smallest average intra-cluster distance) as cluster representatives bec
 coordinates are not available. <code>scatter_i</code> is the average distance from cluster members to
 the medoid, and inter-cluster distance is the distance between medoids.</li>
 <li><strong>Range</strong>: <code>[0, +∞)</code>. <strong>Smaller is better</strong>.</li>
-<li><strong>Boundary cases</strong>: If two medoids coincide and at least one cluster has non-zero scatter,
-the similarity is undefined; a large finite proxy (<code>1e10</code>) is used so the TSV remains parseable.</li>
+<li><strong>Boundary cases</strong>: Fewer than two clusters (there is nothing to separate), a distance missing
+from the matrix, or two coincident medoids with non-zero scatter (the ratio diverges) all make
+the index undefined, and the cell is emitted as <code>NA</code>.</li>
 </ul>
 </li>
 </ul>
@@ -478,8 +491,8 @@ the similarity is undefined; a large finite proxy (<code>1e10</code>) is used so
 / centroid distance), then takes the mean of each cluster’s worst (largest) similarity.</li>
 <li><strong>Range</strong>: <code>[0, +∞)</code>. <strong>Smaller is better</strong>.</li>
 <li><strong>Boundary cases</strong>: If two cluster centroids coincide and at least one has non-zero scatter,
-the similarity is undefined (infinite). The implementation substitutes a large finite
-proxy (<code>1e10</code>) so the TSV remains parseable.</li>
+the similarity is undefined (infinite) and the index is reported as <code>NA</code>. Coincident
+centroids with zero scatter in both clusters keep the ratio at a well-defined <code>0</code>.</li>
 <li><strong>Advantages</strong>: Faster than Silhouette.</li>
 <li><strong>Applicable</strong>: Evaluating centroid-based clustering algorithms.</li>
 </ul>
@@ -489,14 +502,10 @@ proxy (<code>1e10</code>) so the TSV remains parseable.</li>
 <li><strong>Principle</strong>: Ratio of between-cluster dispersion (BGSS) to within-cluster dispersion (WGSS).</li>
 <li><strong>Range</strong>: <code>[0, +∞)</code>. <strong>Larger is better</strong>.</li>
 <li><strong>Advantages</strong>: Fast to compute.</li>
-<li><strong>Boundary cases</strong>:
-<ul>
-<li>If every point is identical (WGSS == 0 and BGSS == 0), the input is degenerate and the
-score is <code>0.0</code>.</li>
-<li>If clusters are perfectly compact and well-separated (WGSS == 0 but BGSS &gt; 0), the score
-is infinite and is reported as <code>NA</code> to keep the TSV parseable.</li>
-</ul>
-</li>
+<li><strong>Boundary cases</strong>: The score is <code>NA</code> whenever the within-cluster dispersion is zero
+(WGSS == 0). With BGSS &gt; 0 the clusters are perfectly compact and the ratio diverges; with
+BGSS == 0 as well every point is identical, so the input is degenerate. Neither case has a
+reportable value.</li>
 </ul>
 </li>
 <li><strong>PBM Index</strong>
@@ -504,15 +513,9 @@ is infinite and is reported as <code>NA</code> to keep the TSV parseable.</li>
 <li><strong>Principle</strong>: Composite index based on total dispersion, within-cluster dispersion, and
 maximum centroid distance.</li>
 <li><strong>Range</strong>: <code>[0, +∞)</code>. <strong>Larger is better</strong>.</li>
-<li><strong>Boundary cases</strong>:
-<ul>
-<li>If within-cluster dispersion is zero while total dispersion is positive (perfectly
-compact clusters), the score is infinite and is reported as <code>NA</code> to keep the TSV
-parseable.</li>
-<li>If both within-cluster and total dispersion are zero (all points coincide with the
-global centroid — degenerate input), the score is <code>0.0</code>.</li>
-</ul>
-</li>
+<li><strong>Boundary cases</strong>: The score is <code>NA</code> whenever the within-cluster dispersion is zero. With
+positive total dispersion the ratio diverges; with every point on the global centroid the
+input is degenerate. Neither case has a reportable value.</li>
 </ul>
 </li>
 <li><strong>Ball-Hall Index</strong>

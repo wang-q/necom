@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e76432d4.js";
+            window.path_to_searchindex_js = "searchindex-6254f353.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-6f2534e5.js"></script>
@@ -244,6 +244,8 @@ Edge weights are ignored; only connectivity matters.</li>
 <li><strong>Input</strong>: Pairwise relations in TSV format (<code>name1\tname2\t[weight]</code>); the weight column is
 ignored.</li>
 <li><strong>Output</strong>: <code>cluster</code> (default) or <code>pair</code> format, controlled by <code>--format</code>.</li>
+<li><strong>Representative selection</strong>: <code>cc</code> has no <code>--rep</code> option. The representative is always the
+alphabetically first member of each component.</li>
 </ul>
 <h3 id="k-medoids"><a class="header" href="#k-medoids">K-Medoids</a></h3>
 <ul>
@@ -324,7 +326,8 @@ partition.
 </li>
 <li><strong>Metrics</strong>: Silhouette and Davies-Bouldin use the distance-matrix definitions described in
 <a href="eval-partition.html"><code>docs/eval-partition.md</code></a>. Noise points are treated as singleton clusters
-when computing metrics.</li>
+when computing metrics; a metric that cannot be computed (e.g. a single cluster at that <code>eps</code>) is
+printed as <code>NA</code>.</li>
 <li><strong>Performance</strong>: Scanning costs <code>steps × O(N²)</code>; reduce the range or step count for large
 matrices.</li>
 <li><strong>Note</strong>: The explicit <code>end</code> value of <code>--scan</code> is always included, even if the step size does not

@@ -35,7 +35,7 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-e76432d4.js";
+            window.path_to_searchindex_js = "../../searchindex-6254f353.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../../toc-6f2534e5.js"></script>
@@ -218,7 +218,8 @@
 </ul>
 <p>Notes:</p>
 <ul>
-<li><code>strict</code> mode truncates names to 10 bytes and formats distances to 6 decimal places, which can cause name collisions and precision loss.</li>
+<li><code>strict</code> mode truncates names to 10 bytes and formats distances to 6 decimal places, which can cause precision loss.</li>
+<li>If truncation would make two names identical, <code>strict</code> mode fails with an error instead of writing ambiguous rows; use <code>full</code> or <code>lower</code> for such names.</li>
 <li><code>full</code> and <code>lower</code> preserve original names without truncation.</li>
 <li><code>full</code> and <code>lower</code> preserve distance values as-is; <code>strict</code> may round them to 6 decimal places.</li>
 </ul>

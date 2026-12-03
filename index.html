@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e76432d4.js";
+            window.path_to_searchindex_js = "searchindex-6254f353.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-6f2534e5.js"></script>
@@ -257,6 +257,12 @@ macOS, and Windows are attached to each <a href="https://github.com/wang-q/necom
 <pre><code class="language-toml">[dependencies]
 necom = "0.4"
 </code></pre>
+<h3 id="versioning"><a class="header" href="#versioning">Versioning</a></h3>
+<p>This is a pre-1.0 library: the public API is still settling. Breaking changes are collected into
+short release windows rather than sprinkled across patch releases, so an upgrade either compiles
+unchanged or breaks in a way that is listed in one place. Check the <em>Breaking Changes</em> section of
+<a href="https://github.com/wang-q/necom/blob/master/CHANGELOG.md"><code>CHANGELOG.md</code></a> before upgrading — it says
+which names moved and what replaced them.</p>
 <h2 id="quick-start"><a class="header" href="#quick-start">Quick start</a></h2>
 <p>After installation, the <code>necom</code> binary is available in your <code>PATH</code>:</p>
 <pre><code class="language-bash">necom --help
@@ -309,13 +315,13 @@ necom pl condense --taxon crates/necom-cli/tests/pipeline/strains.taxon.tsv \
     crates/necom-cli/tests/pipeline/minhash.reroot.newick
 </code></pre>
 <h2 id="using-it-as-a-library"><a class="header" href="#using-it-as-a-library">Using it as a library</a></h2>
-<pre class="playground"><code class="language-rust">use necom::clust::hier::{linkage_inplace, to_tree, Method};
+<pre class="playground"><code class="language-rust">use necom::clust::{linkage, to_tree, Linkage};
 use necom::pairmat::CondensedMatrix;
 
-fn main() -&gt; anyhow::Result&lt;()&gt; {
+fn main() -&gt; necom::Result&lt;()&gt; {
     // Condensed upper triangle: d(A,B) = 1, d(A,C) = 4, d(B,C) = 4.
     let matrix = CondensedMatrix::from_vec(3, vec![1.0, 4.0, 4.0])?;
-    let steps = linkage_inplace(matrix, Method::Average);
+    let steps = linkage(&amp;matrix, Linkage::Average)?;
 
     let names: Vec&lt;String&gt; = ["A", "B", "C"].iter().map(|s| s.to_string()).collect();
     let tree = to_tree(&amp;steps, &amp;names)?;
@@ -324,7 +330,8 @@ fn main() -&gt; anyhow::Result&lt;()&gt; {
     Ok(())
 }</code></pre>
 <p>All algorithms live directly under the crate root (<code>clust</code>, <code>cut</code>, <code>eval</code>, <code>pairmat</code>, <code>phylo</code>,
-<code>feature</code>, <code>linalg</code>, <code>io</code>), and every fallible function returns <code>anyhow::Result</code>. See
+<code>feature</code>, <code>linalg</code>), and every fallible function returns <code>necom::Result</code>; the error type is the
+<code>necom::Error</code> enum. Newick syntax errors keep their own <code>TreeError</code>, wrapped in <code>Error::Parse</code>. See
 <a href="library.html"><code>docs/library.md</code></a> for the module map, more examples, and the <code>NodeId</code>
 invalidation rules that apply after <code>Tree::compact()</code>.</p>
 <h2 id="documentation"><a class="header" href="#documentation">Documentation</a></h2>

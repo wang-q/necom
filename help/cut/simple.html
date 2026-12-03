@@ -35,7 +35,7 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-e76432d4.js";
+            window.path_to_searchindex_js = "../../searchindex-6254f353.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../../toc-6f2534e5.js"></script>
@@ -194,8 +194,8 @@
 <p>Notes:</p>
 <ul>
 <li>Exactly one method option must be provided: <code>--k</code>, <code>--height</code>, <code>--root-dist</code>, <code>--max-clade</code>, <code>--avg-clade</code>, <code>--med-clade</code>, <code>--sum-branch</code>, <code>--leaf-dist-max</code>, <code>--leaf-dist-min</code>, <code>--leaf-dist-avg</code>, <code>--max-edge</code> (<code>--single-linkage</code>), <code>--inconsistent</code>.</li>
-<li><code>--k</code> must be a positive integer.</li>
-<li><code>--deep</code> controls the depth used by the <code>inconsistent</code> method (default: <code>2</code>). It matches SciPy’s <code>d</code>, so the node itself counts as the first level.</li>
+<li><code>--k</code> must be a positive integer. If it exceeds the number of leaves, a warning is printed and every leaf becomes its own cluster.</li>
+<li><code>--deep</code> controls the depth used by the <code>inconsistent</code> method (default: <code>2</code>). It matches SciPy’s <code>d</code>, so the node itself counts as the first level; values below <code>2</code> are rejected (<code>1</code> would leave every inconsistency coefficient at zero).</li>
 <li><code>--rep</code> selects the cluster representative: <code>root</code> (default), <code>first</code>, or <code>medoid</code>.</li>
 <li><code>--support &lt;S&gt;</code> treats edges with support <code>&lt; S</code> as effectively infinite length, forcing a cut at low-support positions. Nodes without explicit support default to <code>100.0</code>.</li>
 <li>Distance/height thresholds must be non-negative finite numbers.</li>

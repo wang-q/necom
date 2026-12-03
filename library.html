@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e76432d4.js";
+            window.path_to_searchindex_js = "searchindex-6254f353.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-6f2534e5.js"></script>
@@ -183,7 +183,7 @@
                         <h1 id="using-necom-as-a-library"><a class="header" href="#using-necom-as-a-library">Using <code>necom</code> as a Library</a></h1>
 <p>The project is split into two crates:</p>
 <ul>
-<li><code>necom</code> — algorithms only. No <code>clap</code>, no command-line parsing, no <code>stdout</code> writes.</li>
+<li><code>necom</code> — algorithms only. No <code>clap</code>, no command-line parsing, no implicit <code>stdin</code>/<code>stdout</code>.</li>
 <li><code>necom-cli</code> — the <code>necom</code> binary, a thin shell over <code>necom</code>.</li>
 </ul>
 <p>Depend on <code>necom</code> when you want the algorithms inside another Rust program: a pipeline driver, a
@@ -192,16 +192,20 @@ web service, a notebook-style analysis tool, or a test harness.</p>
 <pre><code class="language-toml">[dependencies]
 necom = "0.4"
 </code></pre>
-<p>Until the first crates.io release lands, point <code>Cargo.toml</code> at the repository or a local checkout
-instead:</p>
+<p>The crate is not published on crates.io yet; point <code>Cargo.toml</code> at the repository or a local
+checkout instead:</p>
 <pre><code class="language-toml">[dependencies]
 necom = { git = "https://github.com/wang-q/necom" }
 
 # or, for a local checkout:
 # necom = { path = "../necom/crates/necom" }
 </code></pre>
-<p>Everything lives directly under <code>necom::</code>; the crate root additionally re-exports the I/O helpers
-(<code>necom::read_lines</code>, <code>necom::reader</code>, <code>necom::writer</code>).</p>
+<p>Everything lives directly under <code>necom::</code>. <code>clust</code>, <code>cut</code>, <code>eval</code>, and <code>pairmat</code> re-export their
+public items at the module root and keep their submodules private, so <code>necom::clust::linkage</code> is the
+only path to that function. Two exceptions are documented: <code>cut::scan</code> keeps its deep path
+(<code>ScanParams</code>, <code>run_scan</code>, <code>MAX_SCAN_STEPS</code>), and <code>phylo::tree</code> keeps <code>algo</code>, <code>balance</code>, <code>distance</code>,
+<code>ops</code>, <code>query</code>, <code>stat</code>, <code>support</code>, and <code>traversal</code> public while <code>io</code> is private. <code>phylo::Tree</code> is
+the canonical name for the tree type; <code>phylo::tree::Tree</code> is the same type.</p>
 <h2 id="module-map"><a class="header" href="#module-map">Module map</a></h2>
 <div class="table-wrapper">
 <table>
@@ -209,39 +213,78 @@ necom = { git = "https://github.com/wang-q/necom" }
 <tr><th>Module</th><th>Contents</th></tr>
 </thead>
 <tbody>
-<tr><td><code>clust</code></td><td><code>hier</code>, <code>dbscan</code>, <code>scan_dbscan</code>, <code>k_medoids</code>, <code>mcl</code>, <code>nj</code>, <code>upgma</code>, <code>connected_components</code></td></tr>
-<tr><td><code>cut</code></td><td>Tree-to-partition strategies (<code>k</code>, <code>height</code>, <code>root_dist</code>, clade metrics, <code>single_linkage</code>)</td></tr>
-<tr><td><code>eval</code></td><td>External metrics (<code>evaluate</code>, <code>Metrics</code>), distance metrics, coordinate metrics</td></tr>
+<tr><td><code>clust</code></td><td><code>Dbscan</code>, <code>KMedoids</code>, <code>Mcl</code>, <code>linkage</code> / <code>linkage_inplace</code> / <code>to_tree</code>, <code>nj</code>, <code>upgma</code>, <code>scan</code>, <code>connected_components</code></td></tr>
+<tr><td><code>cut</code></td><td><code>Method</code>, <code>CutSpec</code>, <code>cut</code> / <code>dispatch_cut</code>, the <code>cut_*</code> strategies, <code>Partition</code> / <code>Cluster</code> / <code>ClusterId</code></td></tr>
+<tr><td><code>eval</code></td><td>External metrics (<code>evaluate</code>, <code>evaluate_overlap</code>, <code>Metrics</code>), distance metrics, coordinate metrics</td></tr>
 <tr><td><code>pairmat</code></td><td><code>CondensedMatrix</code>, <code>NamedMatrix</code>, <code>MatrixView</code>, <code>ScoringMatrix</code></td></tr>
 <tr><td><code>phylo</code></td><td><code>Tree</code>, <code>Node</code>, Newick I/O, comparisons, rendering</td></tr>
 <tr><td><code>feature</code></td><td><code>FeatureVector</code> for <code>mat from-vector</code> and coordinate metrics</td></tr>
 <tr><td><code>linalg</code></td><td>Distance and similarity primitives</td></tr>
-<tr><td><code>io</code></td><td><code>read_lines</code>, <code>reader</code>, <code>writer</code></td></tr>
 </tbody>
 </table>
 </div>
-<p>All fallible functions return <code>anyhow::Result</code>, so a <code>main</code> returning <code>anyhow::Result&lt;()&gt;</code> can use
-<code>?</code> directly.</p>
+<p>Every fallible function returns <code>necom::Result&lt;T&gt;</code>, so a <code>main</code> returning <code>necom::Result&lt;()&gt;</code> can use
+<code>?</code> directly. The error type is the <code>necom::Error</code> enum, which is <code>#[non_exhaustive]</code>: match on the
+variants you handle and let a <code>_</code> arm cover the rest. The Newick parse entry points
+(<code>Tree::from_newick</code>, <code>Tree::from_newick_multi</code>) keep their own <code>TreeError</code>; <code>Tree::from_file</code>
+wraps it in <code>Error::Parse</code>, so a syntax error can be told apart from an I/O error:</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>use necom::phylo::Tree;
+use necom::Error;
+
+fn parse_or_report(path: &amp;str) {
+    if let Err(err) = Tree::from_file(path) {
+        match err {
+            Error::Parse(tree_err) =&gt; eprintln!("bad Newick: {tree_err}"),
+            // I/O failure: the file could not be opened or read.
+            other =&gt; eprintln!("cannot read {path}: {other}"),
+        }
+    }
+}
+<span class="boring">}</span></code></pre>
+<p>A downstream <code>match</code> on <code>TreeError</code> needs a <code>_</code> arm too: that enum is <code>#[non_exhaustive]</code> as well.</p>
+<p>The variants group by what a caller can do about them:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Variant</th><th>Means</th></tr>
+</thead>
+<tbody>
+<tr><td><code>NodeNotFound</code>, <code>NoRoot</code>, <code>TreeInvariant</code></td><td>the id or the tree was not usable</td></tr>
+<tr><td><code>DimensionMismatch</code>, <code>DuplicateName</code>, <code>Malformed</code>, <code>InputMismatch</code></td><td>the data did not fit</td></tr>
+<tr><td><code>InvalidParameter</code>, <code>UnknownVariant</code></td><td>an argument was rejected</td></tr>
+<tr><td><code>Parse</code>, <code>Io</code></td><td>the input could not be read</td></tr>
+<tr><td><code>Context</code></td><td>wrapper that names the operation that failed</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>Context</code> is built with <code>Error::context("group g1")</code>. <code>Display</code> is the whole report — the wrapped
+<code>TreeError</code> or <code>io::Error</code> is part of the text — so <code>std::error::Error::source</code> stays <code>None</code> and a
+report is printed once; match the variant when you need the structured cause.</p>
+<p>A CLI that speaks <code>anyhow</code> can still call the library: <code>Error</code> implements <code>std::error::Error</code>, so
+<code>?</code> converts it into <code>anyhow::Error</code> without a shim. The reverse — handing an <code>anyhow::Error</code> to a
+library callback — is the one direction that needs a conversion at the call site.</p>
 <h2 id="parse-a-tree-and-query-it"><a class="header" href="#parse-a-tree-and-query-it">Parse a tree and query it</a></h2>
 <pre class="playground"><code class="language-rust">use necom::phylo::tree::Tree;
 
-fn main() -&gt; anyhow::Result&lt;()&gt; {
+fn main() -&gt; necom::Result&lt;()&gt; {
     let tree = Tree::from_newick("((A:1,B:2)AB:3,C:4)Root;")?;
 
     println!("{} nodes", tree.len()); // 5
 
-    let root = tree.get_root().unwrap();
-    println!("{:?}", tree.get_leaf_names()); // [Some("C"), Some("B"), Some("A")]
+    let root = tree.root().unwrap();
+    println!("{:?}", tree.leaf_names()); // [Some("A"), Some("B"), Some("C")]
 
-    let a = tree.get_node_by_name("A").unwrap();
-    let c = tree.get_node_by_name("C").unwrap();
+    let a = tree.node_by_name("A").unwrap();
+    let c = tree.node_by_name("C").unwrap();
 
     // (weighted distance, number of edges)
-    println!("{:?}", tree.get_distance(a, c)?); // (8.0, 3)
+    println!("{:?}", tree.distance(a, c)?); // (8.0, 3)
 
     for id in tree.preorder(root) {
-        if let Some(node) = tree.get_node(id) {
-            println!("{} {}", id, node.name.as_deref().unwrap_or("-"));
+        if let Some(node) = tree.node(id) {
+            println!("{} {}", id, node.name().unwrap_or("-"));
         }
     }
 
@@ -254,20 +297,21 @@ fn main() -&gt; anyhow::Result&lt;()&gt; {
 
 let trees = Tree::from_file("trees.nwk")?;
 for tree in &amp;trees {
-    println!("{} leaves", tree.get_leaves().len());
+    println!("{} leaves", tree.leaves().len());
 }
 <span class="boring">}</span></code></pre>
 <h2 id="cluster-a-distance-matrix"><a class="header" href="#cluster-a-distance-matrix">Cluster a distance matrix</a></h2>
-<p><code>linkage()</code> and <code>linkage_inplace()</code> accept anything implementing <code>MatrixView&lt;f32&gt;</code>.
-<code>linkage_inplace()</code> consumes a <code>CondensedMatrix</code>, avoiding an extra allocation.</p>
-<pre class="playground"><code class="language-rust">use necom::clust::hier::{linkage_inplace, to_tree, Method};
+<p><code>linkage()</code> accepts anything implementing <code>MatrixView&lt;f32&gt;</code>, including a
+<code>CondensedMatrix</code>. <code>linkage_inplace()</code> takes a <code>CondensedMatrix</code> by value and
+reuses its buffer instead of copying it, which matters for large matrices.</p>
+<pre class="playground"><code class="language-rust">use necom::clust::{linkage, to_tree, Linkage};
 use necom::pairmat::CondensedMatrix;
 
-fn main() -&gt; anyhow::Result&lt;()&gt; {
+fn main() -&gt; necom::Result&lt;()&gt; {
     // Condensed upper triangle: d(A,B) = 1, d(A,C) = 4, d(B,C) = 4.
     let matrix = CondensedMatrix::from_vec(3, vec![1.0, 4.0, 4.0])?;
 
-    let steps = linkage_inplace(matrix, Method::Average);
+    let steps = linkage(&amp;matrix, Linkage::Average)?;
     println!("{} merge steps", steps.len()); // 2
 
     let names: Vec&lt;String&gt; = ["A", "B", "C"].iter().map(|s| s.to_string()).collect();
@@ -278,37 +322,54 @@ fn main() -&gt; anyhow::Result&lt;()&gt; {
 }</code></pre>
 <p>To start from a file instead of a vector, read a PHYLIP matrix with
 <code>NamedMatrix::from_relaxed_phylip()</code> and split it with <code>into_parts()</code>:</p>
-<pre class="playground"><code class="language-rust">use necom::clust::hier::{linkage_inplace, to_tree, Method};
+<pre class="playground"><code class="language-rust">use necom::clust::{linkage_inplace, to_tree, Linkage};
 use necom::pairmat::NamedMatrix;
 
-fn main() -&gt; anyhow::Result&lt;()&gt; {
+fn main() -&gt; necom::Result&lt;()&gt; {
     let matrix = NamedMatrix::from_relaxed_phylip("dist.phy")?;
-    let (names, condensed) = matrix.into_parts();
+    let (names, condensed, _) = matrix.into_parts();
 
-    let steps = linkage_inplace(condensed, Method::Ward);
+    let steps = linkage_inplace(condensed, Linkage::Ward);
     let tree = to_tree(&amp;steps, &amp;names)?;
 
     println!("{}", tree.to_newick());
     Ok(())
 }</code></pre>
+<h3 id="implementing-matrixview"><a class="header" href="#implementing-matrixview">Implementing <code>MatrixView</code></a></h3>
+<p><code>MatrixView</code> is open on purpose: a downstream crate can adapt its own storage and hand it to
+<code>linkage</code>, and <code>necom</code> does not seal the trait. Generic algorithms trust the implementation instead
+of re-checking every cell, so an implementation must hold these invariants:</p>
+<ul>
+<li><code>size()</code> is the side of a square matrix, and every index passed to <code>get</code> / <code>get_or</code> is <code>&lt; size()</code>;
+neither method may panic on such an index.</li>
+<li><code>get</code> answers only “is there a value here”: <code>Some</code> for a cell the matrix defines, <code>None</code> for an
+out-of-bounds index or a cell left undefined. A cell can be defined without being stored —
+<code>CondensedMatrix</code> reports its zero diagonal as <code>Some(0.0)</code>.</li>
+<li><code>get_or</code> never panics and falls back to the default the implementation declares (<code>ScoringMatrix</code>’s
+<code>same</code> / <code>missing</code>, <code>0.0</code> for the other two), never to fabricated data: a cell where <code>get</code>
+returns <code>None</code> may only yield that default.</li>
+<li>Symmetry is a property of the data, not of the trait. An algorithm that needs a symmetric matrix
+checks it itself.</li>
+</ul>
+<p><code>NamedMatrix</code>, <code>CondensedMatrix</code>, and <code>ScoringMatrix</code> are the three implementations that ship with
+the crate.</p>
 <h2 id="cut-a-tree-into-clusters"><a class="header" href="#cut-a-tree-into-clusters">Cut a tree into clusters</a></h2>
 <p><code>cut::cut()</code> dispatches to every strategy that <code>necom cut</code> exposes and returns a <code>Partition</code>.
 Cluster IDs are 1-based; unassigned leaves keep ID <code>0</code>.</p>
 <pre class="playground"><code class="language-rust">use necom::cut::{self, Method};
 use necom::phylo::tree::Tree;
 
-fn main() -&gt; anyhow::Result&lt;()&gt; {
+fn main() -&gt; necom::Result&lt;()&gt; {
     let tree = Tree::from_newick("((A:1,B:1):1,C:4);")?;
 
     let partition = cut::cut(&amp;tree, Method::K(2))?;
-    println!("{} clusters", partition.num_clusters); // 2
+    println!("{} clusters", partition.num_clusters()); // 2
 
-    let mut clusters: Vec&lt;_&gt; = partition.get_clusters().into_iter().collect();
-    clusters.sort_by_key(|(cluster_id, _)| *cluster_id);
-    for (cluster_id, members) in clusters {
+    // `clusters()` returns a `BTreeMap`: keys ascend, members follow node id.
+    for (cluster_id, members) in partition.clusters() {
         let names: Vec&lt;String&gt; = members
             .iter()
-            .filter_map(|&amp;id| tree.get_node(id).and_then(|n| n.name.clone()))
+            .filter_map(|&amp;id| tree.node(id).and_then(|n| n.name().map(str::to_string)))
             .collect();
         println!("{}: {}", cluster_id, names.join(", "));
     }
@@ -316,14 +377,30 @@ fn main() -&gt; anyhow::Result&lt;()&gt; {
     Ok(())
 }</code></pre>
 <p>Threshold-based variants take an <code>f64</code> instead of a count: <code>Method::Height(h)</code>,
-<code>Method::RootDist(d)</code>, <code>Method::MaxClade(t)</code>, <code>Method::AvgClade(t)</code>, <code>Method::MedClade(t)</code>,
-<code>Method::SumBranch(t)</code>, <code>Method::SingleLinkage(t)</code>, and <code>Method::Inconsistent(t, depth)</code>.</p>
+<code>Method::RootDist(d)</code>, <code>Method::LeafDistMax(t)</code>, <code>Method::LeafDistMin(t)</code>,
+<code>Method::LeafDistAvg(t)</code>, <code>Method::MaxClade(t)</code>, <code>Method::AvgClade(t)</code>,
+<code>Method::MedClade(t)</code>, <code>Method::SumBranch(t)</code>, <code>Method::SingleLinkage(t)</code>, and
+<code>Method::Inconsistent(t, depth)</code>.</p>
+<p><code>cut::validate_method(&amp;tree, &amp;method)</code> checks a method’s <code>K</code>, thresholds, and depth without cutting
+the tree; the scan commands use it to reject a bad range before opening an output file.</p>
+<p><code>cut::partition_to_labels(&amp;partition, &amp;tree)</code> converts a partition into <code>eval</code>’s <code>LabelMap</code>:
+unnamed leaves become <code>Leaf_{id}</code>, unassigned leaves (cluster <code>0</code>) are skipped, and duplicate
+leaf names are an error because a name-keyed map cannot represent them.</p>
+<h3 id="partitions-and-labels"><a class="header" href="#partitions-and-labels">Partitions and labels</a></h3>
+<p><code>Partition</code> maps <code>NodeId</code> to <code>ClusterId</code>, a newtype over <code>u32</code>. <code>ClusterId::UNASSIGNED</code> (<code>0</code>) marks
+leaves that no cluster claimed; every other value is a real label, and the constructors keep labels
+dense in <code>1..=num_clusters()</code>. <code>from_u32</code> wraps a number that is already a <code>u32</code>, <code>from_usize</code> is
+the checked <code>usize</code> → <code>u32</code> conversion, and <code>as_u32</code> returns the number the long-format output
+prints.</p>
+<p><code>eval</code> deliberately keeps its own <code>LabelMap</code> (<code>HashMap&lt;String, u32&gt;</code>): there <code>0</code> is an ordinary
+cluster label with no “unassigned” meaning, so the two concepts never share a type.
+<code>partition_to_labels</code> is the bridge between them.</p>
 <h2 id="compare-two-partitions"><a class="header" href="#compare-two-partitions">Compare two partitions</a></h2>
 <p><code>evaluate()</code> takes two <code>LabelMap</code>s (<code>HashMap&lt;String, u32&gt;</code>, one label per item) and returns all
 twelve external metrics at once.</p>
 <pre class="playground"><code class="language-rust">use necom::eval::{evaluate, LabelMap};
 
-fn main() {
+fn main() -&gt; necom::Result&lt;()&gt; {
     let mut truth = LabelMap::new();
     truth.insert("A".to_string(), 0);
     truth.insert("B".to_string(), 0);
@@ -334,32 +411,96 @@ fn main() {
     observed.insert("B".to_string(), 0);
     observed.insert("C".to_string(), 1);
 
-    let metrics = evaluate(&amp;observed, &amp;truth);
-    println!("ARI {:.3}  AMI {:.3}  V-measure {:.3}", metrics.ari, metrics.ami, metrics.v_measure);
+    let metrics = evaluate(&amp;observed, &amp;truth)?;
+
+    // Every metric is `Option&lt;f64&gt;`: `None` means "undefined for these inputs".
+    let show = |v: Option&lt;f64&gt;| match v {
+        Some(x) =&gt; format!("{x:.3}"),
+        None =&gt; "NA".to_string(),
+    };
+    println!(
+        "ARI {}  AMI {}  V-measure {}",
+        show(metrics.ari),
+        show(metrics.ami),
+        show(metrics.v_measure),
+    );
+    Ok(())
 }</code></pre>
+<p>If the two partitions label partly different sample sets, <code>evaluate</code> is an <code>Err</code> rather than
+silently scoring the intersection. Use <code>evaluate_overlap</code> to score the shared samples on purpose;
+it is an <code>Err</code> when the two partitions share nothing at all.</p>
+<p><code>Metrics</code> derives <code>PartialEq</code>, and because every field is <code>Option</code>, two results computed from the
+same input compare equal — which <code>NaN</code> fields could never do.</p>
 <p>Distance-based and coordinate-based metrics are separate entry points
-(<code>silhouette_score</code>, <code>davies_bouldin_score</code>, <code>calinski_harabasz_score</code>, …); see the <code>eval</code> module
+(<code>silhouette_score</code>, <code>davies_bouldin_distance_score</code>, <code>calinski_harabasz_score</code>, …); see the <code>eval</code> module
 docs for the exact input types.</p>
+<p><code>EvalTarget</code>, <code>run_single</code>, and <code>run_batch</code> sit one level above the metrics. They pick the metric
+family that fits an input kind and render a fixed table for the CLI; what they print is exactly what
+the metric functions return. A program that wants a different layout should call the metrics directly
+rather than post-process that text.</p>
 <h2 id="notes-and-pitfalls"><a class="header" href="#notes-and-pitfalls">Notes and pitfalls</a></h2>
 <ul>
+<li><strong><code>NodeId</code> is a newtype, not a <code>usize</code>.</strong> There is no <code>From&lt;usize&gt;</code>: ids come from the tree
+(<code>add_node</code>, <code>node_by_name</code>, <code>leaves</code>, …) and go back to a raw arena index through
+<code>NodeId::index()</code> (or <code>usize::from</code>). This keeps a node id from being silently swapped with a
+leaf index or a cluster id.</li>
 <li><strong><code>NodeId</code> is not stable across <code>compact()</code>.</strong> Nodes are removed lazily; <code>Tree::compact()</code>
-renumbers every surviving node, invalidating any <code>NodeId</code> you already hold. <code>algo::prune_nodes()</code>
-and friends compact internally, so re-query by name afterwards.</li>
-<li><strong>Leaf order is traversal order, not file order.</strong> <code>get_leaves()</code> and <code>get_leaf_names()</code> use an
-explicit-stack DFS, so leaves come back depth-first with sibling order reversed — for
-<code>((A,B),C)</code> you get <code>C, B, A</code>. Sort explicitly if you need a stable order.</li>
+renumbers every surviving node, invalidating any <code>NodeId</code> you already hold.
+<code>phylo::tree::algo::prune_nodes()</code> and friends compact internally, so re-query by name
+afterwards.</li>
+<li><strong>Leaf order is document order.</strong> <code>leaves()</code>, <code>leaf_names()</code>, <code>names()</code>, and
+<code>named_leaves()</code> all return nodes left to right as written in the Newick string, so
+<code>((A,B),C)</code> gives <code>A, B, C</code>.</li>
+<li><strong>Matrix reads can say “no value”.</strong> <code>get()</code> returns <code>Option</code>: <code>None</code> means the index is out of
+bounds or nothing was stored. <code>get_or()</code> applies the default the implementation declares
+(<code>ScoringMatrix</code>’s <code>same</code> / <code>missing</code>, <code>0.0</code> for the other two) rather than a fallback invented at
+the call site; <a href="#implementing-matrixview">Implementing <code>MatrixView</code></a> spells out the contract.
+Writes go through <code>set()</code>, which returns <code>Result</code> instead of dropping an out-of-bounds write.</li>
 <li><strong>Matrix distances are <code>f32</code>, tree branch lengths are <code>f64</code>.</strong> <code>CondensedMatrix</code> stores <code>f32</code>;
 <code>Node::length</code> and all tree distance queries use <code>f64</code>.</li>
-<li><strong><code>Node::set_length()</code> normalises bad input.</strong> Zero, negative, <code>NaN</code>, and infinite lengths are
-stored as <code>None</code>; <code>Node::finite_length()</code> reports them as <code>0.0</code>.</li>
+<li><strong>The diagonal is synthesized, never validated.</strong> <code>CondensedMatrix</code> answers <code>get(i, i)</code> with
+<code>Some(0.0)</code> and rejects <code>set(i, i, _)</code>; <code>NamedMatrix</code> stores a diagonal only after <code>set_diags</code> and
+then returns exactly what was stored. Neither <code>set</code> nor <code>set_diags</code> rejects non-finite values,
+because transforms such as <code>sqrt</code> and <code>log</code> legitimately write <code>NaN</code> / <code>Inf</code>; a value you stored
+reads back as itself rather than as <code>None</code>.</li>
+<li><strong>The <code>linalg</code> kernels trust their callers.</strong> The two-slice functions assume equal lengths: debug
+builds assert on a mismatch, release builds truncate to the shorter slice. <code>vector_score</code> is the
+length-checked entry point, and the one to call when the lengths come from user input.</li>
+<li><strong><code>Tree::set_node_length()</code> normalises bad input.</strong> Zero, negative, <code>NaN</code>, and infinite lengths
+are stored as <code>None</code>; <code>Node::finite_length()</code> reports them as <code>0.0</code>.</li>
+<li><strong>Tree mutators are fallible; tree getters can be empty.</strong> <code>set_node_name</code>, <code>set_node_property</code>,
+<code>set_node_length</code>, <code>remove_node</code>, and <code>detach_node</code> return <code>Result</code>: a missing or deleted id is an
+error, not a silent no-op. <code>remove_node</code> always deletes the whole subtree; <code>detach_node</code> is how you
+keep one, and the detached subtree stays in the arena, so <code>len()</code> still counts it. <code>height</code>,
+<code>diameter</code> / <code>diameter_weighted</code> / <code>diameter_unweighted</code>, and <code>colless</code> return <code>Option</code> — <code>None</code>
+means a missing node, an empty tree, or a non-binary tree, never <code>0.0</code>.</li>
+<li><strong>Distance units are an enum, not a <code>bool</code>.</strong> <code>tree.height(id, Weighting::Unweighted)</code> and
+<code>tree.node_distance_in(a, b, Weighting::Unweighted)</code> read at the call site;
+<code>Weighting::for_tree(&amp;tree)</code> picks the unit a tree can actually distinguish (branch lengths when
+any non-root length is set, edge count otherwise) and is worth computing once per loop.
+<code>algo::sort_by_name</code> and <code>algo::ladderize</code> take <code>SortOrder::Ascending</code> / <code>SortOrder::Descending</code>.</li>
+<li><strong><code>Partition::clusters()</code> and <code>Coordinates::data()</code> are ordered.</strong> Both return <code>BTreeMap</code>, so
+iteration is by cluster id / sample name rather than hash order, and two runs over the same input
+produce identical output. <code>Partition::from_assignment</code> and <code>Coordinates::new</code> still accept a
+<code>HashMap</code>.</li>
+<li><strong>Option structs are <code>#[non_exhaustive]</code>.</strong> <code>StripTopology</code>, <code>SvgOptions</code>, <code>TransformSpec</code>, and
+<code>VectorScoreSpec</code> cannot be built with a struct literal from outside the crate; start from
+<code>Default::default()</code> (or <code>new()</code> where it exists) and assign the fields you need.</li>
 <li><strong>Rendering has two layers.</strong> Convenience methods live on <code>Tree</code> (<code>to_newick</code>,
-<code>to_newick_with_format</code>, <code>to_newick_subtree</code>, <code>to_dot</code>, <code>to_svg</code>); the same functions are exposed
-as free functions under <code>phylo::tree::io</code>, plus <code>io::to_forest</code> for LaTeX.</li>
+<code>to_newick_with_format</code>, <code>to_newick_subtree</code>, <code>to_dot</code>, <code>to_svg</code>, <code>to_forest</code>); the same
+functions are exposed as free functions under <code>phylo::tree</code>. <code>to_forest</code> returns a
+<code>Result</code> because a negative <code>height</code> is rejected; <code>0.0</code> selects cladogram mode.</li>
 <li><strong>No feature flags, and no thread pool.</strong> Every algorithm runs on the calling thread, so the
 library has no <code>rayon</code> dependency. Parallelise across inputs in your own code if you need to; the
 CLI’s writer-thread + rayon helper stays in <code>necom-cli</code>.</li>
-<li><strong>Output formatting is not your concern.</strong> The <code>format</code> submodules in <code>clust</code>, <code>cut</code>, and <code>eval</code>
-produce the exact text that the CLI prints; reuse them if you want identical output.</li>
+<li><strong>The API is pre-1.0 and breaks in windows, not in patches.</strong> A breaking change is collected into
+a release window and listed under <em>Breaking Changes</em> in <code>CHANGELOG.md</code>, so an upgrade either
+compiles unchanged or breaks in one place you can read. CI compares the public API against the
+previous tag with <code>cargo-semver-checks</code>, so a break that never reached the changelog shows up as a
+failed check rather than at a caller’s site.</li>
+<li><strong>Output formatting is not your concern.</strong> <code>clust</code> re-exports <code>format_flat_clusters</code> /
+<code>format_flat_clusters_with_rep</code> and <code>cut</code> re-exports <code>format_clusters</code>; they produce the exact
+text that the CLI prints, so reuse them if you want identical output.</li>
 </ul>
 <h2 id="related-documentation"><a class="header" href="#related-documentation">Related documentation</a></h2>
 <ul>

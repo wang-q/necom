@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e76432d4.js";
+            window.path_to_searchindex_js = "searchindex-6254f353.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-6f2534e5.js"></script>
@@ -238,6 +238,9 @@ variants, and lower-triangular form.</p>
 <p>A sparse list representation of pairwise distances or similarities:</p>
 <ul>
 <li><strong>Format</strong>: tab-separated three columns: <code>name1\tname2\tdistance</code></li>
+<li><strong>Malformed rows</strong>: rows with the wrong number of fields, an invalid score, or an empty name are
+skipped with a warning; the matrix is built from the remaining rows and missing pairs take the
+<code>--missing</code> default. This differs from PHYLIP input, where malformed lines are errors.</li>
 <li><strong>Characteristics</strong>: Suitable for sparse graphs or as an exchange format with other tools (e.g.,
 BLAST/MMseqs2).</li>
 <li><strong>Conversion</strong>: Use <code>necom mat to-phylip</code> to assemble into a PHYLIP matrix,

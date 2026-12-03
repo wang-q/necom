@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e76432d4.js";
+            window.path_to_searchindex_js = "searchindex-6254f353.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-6f2534e5.js"></script>
@@ -238,7 +238,8 @@ on node height (distance to the farthest leaf), prioritizing nodes with the larg
 <li>At a multifurcating node, edges are cut one at a time (tallest child first) instead of
 splitting every child at once, so the requested cluster count is reached exactly and is not
 overshot.</li>
-<li>If $K$ exceeds the number of leaves, every leaf becomes its own cluster.</li>
+<li>If $K$ exceeds the number of leaves, every leaf becomes its own cluster and a warning is
+printed to stderr.</li>
 </ul>
 </li>
 <li><strong>Complexity</strong>: $O(N \log N)$, where $N$ is the number of leaves. Requires sorting all internal
@@ -370,6 +371,9 @@ cluster root to all leaves is $\le T$.
 <li>Equivalent to <code>root_dist(avg_depth - T)</code>.</li>
 </ul>
 </li>
+<li>A threshold larger than the corresponding leaf-depth statistic is rejected instead of
+producing a degenerate cut: <code>--leaf-dist-max 100</code> fails on a tree whose deepest leaf is
+only 3 away.</li>
 </ul>
 </li>
 <li><strong>Complexity</strong>: $O(N)$. Requires a prior traversal to compute depth statistics.</li>
@@ -383,7 +387,8 @@ needs to look back from sampling times (leaves).</li>
 <li>For any resulting cluster $C$, all edges $e$ in it satisfy $length(e) \le T$.</li>
 <li>This method is also known in graph theory as <strong>Single Linkage Clustering</strong>: as long as two
 points are connected by a path of “short edges” ($\le T$), they belong to the same cluster.
-<code>--single-linkage</code> is exposed as an alias of <code>--max-edge</code>.</li>
+<code>--single-linkage</code> is accepted as a hidden alias of <code>--max-edge</code> (it works, but
+<code>--help</code> lists only <code>--max-edge</code>).</li>
 </ul>
 </li>
 <li><strong>Complexity</strong>: $O(N)$. Only one traversal is needed.</li>
@@ -538,7 +543,9 @@ representative.</li>
 <li><code>--format {cluster|pair}</code>: Output format. Default: <code>cluster</code>. Used by <code>simple</code>, <code>dynamic</code>, and
 <code>hybrid</code>.</li>
 <li><code>--rep {root|medoid|first}</code>: Representative selection. Default: <code>root</code>.</li>
-<li><code>--deep &lt;N&gt;</code>: Depth used by the <code>inconsistent</code> method. Default: <code>2</code>.</li>
+<li><code>--deep &lt;N&gt;</code>: Depth used by the <code>inconsistent</code> method. Default: <code>2</code>. Must be at least <code>2</code>;
+the node itself counts as the first level, so <code>1</code> would leave every inconsistency
+coefficient at zero and is rejected rather than treated as “never split”.</li>
 <li><code>--support &lt;S&gt;</code>: Treat edges with support <code>&lt; S</code> as effectively infinite length, forcing a cut.
 Default behavior treats unlabeled internal nodes as support <code>100.0</code>.</li>
 </ul>
@@ -614,6 +621,8 @@ cluster count.</li>
 only targets the <strong>main threshold parameter</strong> of the method. For <code>inconsistent</code>, it scans the
 coefficient threshold <code>T</code>, while depth <code>--deep</code> remains fixed at the user-specified or default
 value.)</p>
+<p>A <code>--k</code> range whose values exceed the leaf count degrades to one cluster per leaf for those
+values; scanning does not warn per value. Only <code>necom cut simple</code> prints the warning.</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -637,8 +646,11 @@ value.)</p>
 Data).
 <ul>
 <li>Column definitions: <code>Group</code>, <code>ClusterID</code>, <code>SampleID</code>.</li>
-<li>The <code>Group</code> column is formatted as <code>Method=Value</code> (e.g., <code>height=0.5</code>, <code>max-clade=0.02</code>),
-making it easy to distinguish different cutting parameters.</li>
+<li>The <code>Group</code> column is formatted as <code>Method=Value</code> (e.g., <code>height=0.5</code>, <code>max_clade=0.02</code>),
+making it easy to distinguish different cutting parameters. Method names use the
+internal underscore form, so <code>--max-edge</code> and <code>--root-dist</code> appear as <code>max_edge=</code> and
+<code>root_dist=</code>; this differs from the flag spelling on purpose (the flag names come from
+clap, the labels from the method key).</li>
 <li>This format can be directly used as input for <code>necom eval partition --input-format long</code> for
 batch evaluation after removing rows whose <code>ClusterID</code> is <code>0</code> (unassigned samples), e.g.
 <code>awk '$2 != 0' partitions.tsv &gt; assigned.tsv</code>.</li>

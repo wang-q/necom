@@ -35,7 +35,7 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-e76432d4.js";
+            window.path_to_searchindex_js = "../../searchindex-6254f353.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../../toc-6f2534e5.js"></script>
@@ -187,8 +187,8 @@
 </ul>
 <p>Notes:</p>
 <ul>
-<li>Node selection: use <code>-n</code> for exact names, <code>-l</code> for a name-list file, or <code>-x</code> for a regular expression. If no selection is provided, no output is generated.</li>
-<li><code>-M</code>: ensure the selected nodes form a clade with at least two terminal nodes.</li>
+<li>Node selection: use <code>-n</code> for exact names, <code>-l</code> for a name-list file, or <code>-x</code> for a regular expression. If no selection is provided, no output is generated and a warning is printed to stderr.</li>
+<li><code>-M</code>: ensure the selected nodes form a clade with at least two terminal nodes. If they do not, no output is generated for that tree and a warning is printed.</li>
 <li><code>--condense</code> / <code>-C</code>: instead of extracting the subtree, replace it with a single node in the original tree. The new node inherits the edge length of the subtree root and receives annotations <code>member=&lt;count&gt;</code> and <code>tri=white</code>.</li>
 <li><code>--context</code> / <code>-c</code>: extend the subtree by N levels above the LCA.</li>
 </ul>

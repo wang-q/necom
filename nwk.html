@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e76432d4.js";
+            window.path_to_searchindex_js = "searchindex-6254f353.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-6f2534e5.js"></script>
@@ -218,11 +218,14 @@ covering information extraction, structural manipulation, and visualization.</p>
 <h2 id="information-commands"><a class="header" href="#information-commands">Information Commands</a></h2>
 <h3 id="distance"><a class="header" href="#distance">distance</a></h3>
 <p>Compute distances between nodes or generate a distance matrix. Use <code>--mode</code> to select root, parent,
-pairwise, lca, or phylip output.</p>
+pairwise, lca, or phylip output. All modes use one unit per tree: if the tree has any positive
+non-root branch length, distances are sums of branch lengths; otherwise they are edge counts. A
+length attached to the root is ignored, so <code>(A,B)Root:100;</code> is treated as a cladogram.</p>
 <h3 id="label"><a class="header" href="#label">label</a></h3>
 <p>Extract labels (names) from the tree.</p>
 <h3 id="stat"><a class="header" href="#stat">stat</a></h3>
-<p>Print tree statistics.</p>
+<p>Print tree statistics. The <code>rooted</code> field only reports whether the root has exactly two children;
+a multifurcating root is shown as unrooted even when the tree is directed.</p>
 <hr>
 <h2 id="manipulation-commands"><a class="header" href="#manipulation-commands">Manipulation Commands</a></h2>
 <h3 id="order"><a class="header" href="#order">order</a></h3>
@@ -239,7 +242,8 @@ species, or asis replacement.</p>
 edge leading to the LCA of the specified nodes.</p>
 <h3 id="subtree"><a class="header" href="#subtree">subtree</a></h3>
 <p>Extract the subtree rooted at the LCA of selected nodes, or condense it into a single node with
-<code>--condense</code>.</p>
+<code>--condense</code>. When no selector is given, or when <code>-M</code> rejects the selection, nothing is written for
+that tree and a warning is printed to stderr.</p>
 <h3 id="topo"><a class="header" href="#topo">topo</a></h3>
 <p>Modify tree topology and properties, such as removing branch lengths or labels.</p>
 <hr>
@@ -285,16 +289,15 @@ cladograms remain unannotated. This applies to:</p>
 <p>This normalization prevents invalid values from polluting sums, maxima, or distance computations.
 Note that input files themselves are not modified; normalization occurs only during internal
 computation. If strict branch-length validation is needed, clean the data in the input first.</p>
-<h3 id="length-detection-and-distance-threshold"><a class="header" href="#length-detection-and-distance-threshold">Length detection and distance threshold</a></h3>
+<h3 id="length-detection-and-distance-units"><a class="header" href="#length-detection-and-distance-units">Length detection and distance units</a></h3>
 <ul>
 <li><code>stat</code> counts an edge as “with length” only when its branch length is a positive finite value.
 Missing, zero, and non-finite lengths are reported as “without length”.</li>
-<li><code>distance</code> in <code>root</code>, <code>parent</code>, <code>pairwise</code>, and <code>lca</code> modes uses the sum of branch lengths only
-when its absolute value exceeds <code>1e-9</code>; otherwise it falls back to the topological edge count.
-This avoids treating near-zero floating-point values as meaningful distances.</li>
-<li><code>distance --mode phylip</code> uses a tree-wide decision: if any edge in the tree carries a positive
-finite length, the full matrix is computed from branch lengths; otherwise it falls back to
-topological edge counts for all pairs.</li>
+<li><code>distance</code> uses one unit per tree: sums of branch lengths when the tree has any positive
+non-root branch length, topological edge counts otherwise. This applies to <code>root</code>, <code>parent</code>,
+<code>pairwise</code>, <code>lca</code>, and <code>phylip</code> alike, so every pair in one run shares the same unit.</li>
+<li>A length on the root is ignored: the root has no parent edge, so <code>(A,B)Root:100;</code> is measured in
+topological units instead of producing an all-zero matrix.</li>
 </ul>
 <hr>
 <h2 id="planned-subcommands"><a class="header" href="#planned-subcommands">Planned Subcommands</a></h2>

@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e76432d4.js";
+            window.path_to_searchindex_js = "searchindex-6254f353.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-6f2534e5.js"></script>
@@ -191,7 +191,7 @@ to discover.</li>
 or convert formats.</li>
 <li><strong>Strict validation</strong>: External evaluation requires matching sample sets; internal evaluation
 requires every partition sample to be present in the supplied matrix, tree, or coordinate file.
-This prevents silent sample dropping and misleading <code>NaN</code> metrics.</li>
+This prevents silent sample dropping and metrics computed over the wrong sample set.</li>
 <li><strong>Shared implementation</strong>: Metrics are implemented once in <code>eval</code> and reused across
 commands (e.g., <code>silhouette_score</code> is used by both <code>eval partition --matrix/--tree</code> and the
 planned <code>eval tree</code>).</li>
@@ -229,8 +229,8 @@ coordinate matrix (Silhouette, Dunn, Davies-Bouldin, Calinski-Harabasz, etc.). B
 multiple partitions from parameter scans.</p>
 <p>Input validation is strict: empty partitions are rejected, external evaluation requires matching
 sample sets, and internal evaluation requires every partition sample to be present in the supplied
-matrix, tree, or coordinate file. These checks prevent silent sample dropping and misleading <code>NaN</code>
-metrics.</p>
+matrix, tree, or coordinate file. These checks prevent silent sample dropping and metrics computed
+over the wrong sample set.</p>
 <p>See <a href="eval-partition.html"><code>docs/eval-partition.md</code></a> for detailed metric definitions and the selection
 guide.</p>
 <hr>

@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e76432d4.js";
+            window.path_to_searchindex_js = "searchindex-6254f353.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-6f2534e5.js"></script>
@@ -255,6 +255,12 @@ macOS, and Windows are attached to each <a href="https://github.com/wang-q/necom
 <pre><code class="language-toml">[dependencies]
 necom = "0.4"
 </code></pre>
+<h3 id="versioning"><a class="header" href="#versioning">Versioning</a></h3>
+<p>This is a pre-1.0 library: the public API is still settling. Breaking changes are collected into
+short release windows rather than sprinkled across patch releases, so an upgrade either compiles
+unchanged or breaks in a way that is listed in one place. Check the <em>Breaking Changes</em> section of
+<a href="https://github.com/wang-q/necom/blob/master/CHANGELOG.md"><code>CHANGELOG.md</code></a> before upgrading — it says
+which names moved and what replaced them.</p>
 <h2 id="quick-start"><a class="header" href="#quick-start">Quick start</a></h2>
 <p>After installation, the <code>necom</code> binary is available in your <code>PATH</code>:</p>
 <pre><code class="language-bash">necom --help
@@ -307,13 +313,13 @@ necom pl condense --taxon crates/necom-cli/tests/pipeline/strains.taxon.tsv \
     crates/necom-cli/tests/pipeline/minhash.reroot.newick
 </code></pre>
 <h2 id="using-it-as-a-library"><a class="header" href="#using-it-as-a-library">Using it as a library</a></h2>
-<pre class="playground"><code class="language-rust">use necom::clust::hier::{linkage_inplace, to_tree, Method};
+<pre class="playground"><code class="language-rust">use necom::clust::{linkage, to_tree, Linkage};
 use necom::pairmat::CondensedMatrix;
 
-fn main() -&gt; anyhow::Result&lt;()&gt; {
+fn main() -&gt; necom::Result&lt;()&gt; {
     // Condensed upper triangle: d(A,B) = 1, d(A,C) = 4, d(B,C) = 4.
     let matrix = CondensedMatrix::from_vec(3, vec![1.0, 4.0, 4.0])?;
-    let steps = linkage_inplace(matrix, Method::Average);
+    let steps = linkage(&amp;matrix, Linkage::Average)?;
 
     let names: Vec&lt;String&gt; = ["A", "B", "C"].iter().map(|s| s.to_string()).collect();
     let tree = to_tree(&amp;steps, &amp;names)?;
@@ -322,7 +328,8 @@ fn main() -&gt; anyhow::Result&lt;()&gt; {
     Ok(())
 }</code></pre>
 <p>All algorithms live directly under the crate root (<code>clust</code>, <code>cut</code>, <code>eval</code>, <code>pairmat</code>, <code>phylo</code>,
-<code>feature</code>, <code>linalg</code>, <code>io</code>), and every fallible function returns <code>anyhow::Result</code>. See
+<code>feature</code>, <code>linalg</code>), and every fallible function returns <code>necom::Result</code>; the error type is the
+<code>necom::Error</code> enum. Newick syntax errors keep their own <code>TreeError</code>, wrapped in <code>Error::Parse</code>. See
 <a href="#using-necom-as-a-library"><code>docs/library.md</code></a> for the module map, more examples, and the <code>NodeId</code>
 invalidation rules that apply after <code>Tree::compact()</code>.</p>
 <h2 id="documentation"><a class="header" href="#documentation">Documentation</a></h2>
@@ -414,6 +421,8 @@ Edge weights are ignored; only connectivity matters.</li>
 <li><strong>Input</strong>: Pairwise relations in TSV format (<code>name1\tname2\t[weight]</code>); the weight column is
 ignored.</li>
 <li><strong>Output</strong>: <code>cluster</code> (default) or <code>pair</code> format, controlled by <code>--format</code>.</li>
+<li><strong>Representative selection</strong>: <code>cc</code> has no <code>--rep</code> option. The representative is always the
+alphabetically first member of each component.</li>
 </ul>
 <h3 id="k-medoids"><a class="header" href="#k-medoids">K-Medoids</a></h3>
 <ul>
@@ -494,7 +503,8 @@ partition.
 </li>
 <li><strong>Metrics</strong>: Silhouette and Davies-Bouldin use the distance-matrix definitions described in
 <a href="#necom-eval-partition"><code>docs/eval-partition.md</code></a>. Noise points are treated as singleton clusters
-when computing metrics.</li>
+when computing metrics; a metric that cannot be computed (e.g. a single cluster at that <code>eps</code>) is
+printed as <code>NA</code>.</li>
 <li><strong>Performance</strong>: Scanning costs <code>steps × O(N²)</code>; reduce the range or step count for large
 matrices.</li>
 <li><strong>Note</strong>: The explicit <code>end</code> value of <code>--scan</code> is always included, even if the step size does not
@@ -906,7 +916,8 @@ on node height (distance to the farthest leaf), prioritizing nodes with the larg
 <li>At a multifurcating node, edges are cut one at a time (tallest child first) instead of
 splitting every child at once, so the requested cluster count is reached exactly and is not
 overshot.</li>
-<li>If $K$ exceeds the number of leaves, every leaf becomes its own cluster.</li>
+<li>If $K$ exceeds the number of leaves, every leaf becomes its own cluster and a warning is
+printed to stderr.</li>
 </ul>
 </li>
 <li><strong>Complexity</strong>: $O(N \log N)$, where $N$ is the number of leaves. Requires sorting all internal
@@ -1038,6 +1049,9 @@ cluster root to all leaves is $\le T$.
 <li>Equivalent to <code>root_dist(avg_depth - T)</code>.</li>
 </ul>
 </li>
+<li>A threshold larger than the corresponding leaf-depth statistic is rejected instead of
+producing a degenerate cut: <code>--leaf-dist-max 100</code> fails on a tree whose deepest leaf is
+only 3 away.</li>
 </ul>
 </li>
 <li><strong>Complexity</strong>: $O(N)$. Requires a prior traversal to compute depth statistics.</li>
@@ -1051,7 +1065,8 @@ needs to look back from sampling times (leaves).</li>
 <li>For any resulting cluster $C$, all edges $e$ in it satisfy $length(e) \le T$.</li>
 <li>This method is also known in graph theory as <strong>Single Linkage Clustering</strong>: as long as two
 points are connected by a path of “short edges” ($\le T$), they belong to the same cluster.
-<code>--single-linkage</code> is exposed as an alias of <code>--max-edge</code>.</li>
+<code>--single-linkage</code> is accepted as a hidden alias of <code>--max-edge</code> (it works, but
+<code>--help</code> lists only <code>--max-edge</code>).</li>
 </ul>
 </li>
 <li><strong>Complexity</strong>: $O(N)$. Only one traversal is needed.</li>
@@ -1206,7 +1221,9 @@ representative.</li>
 <li><code>--format {cluster|pair}</code>: Output format. Default: <code>cluster</code>. Used by <code>simple</code>, <code>dynamic</code>, and
 <code>hybrid</code>.</li>
 <li><code>--rep {root|medoid|first}</code>: Representative selection. Default: <code>root</code>.</li>
-<li><code>--deep &lt;N&gt;</code>: Depth used by the <code>inconsistent</code> method. Default: <code>2</code>.</li>
+<li><code>--deep &lt;N&gt;</code>: Depth used by the <code>inconsistent</code> method. Default: <code>2</code>. Must be at least <code>2</code>;
+the node itself counts as the first level, so <code>1</code> would leave every inconsistency
+coefficient at zero and is rejected rather than treated as “never split”.</li>
 <li><code>--support &lt;S&gt;</code>: Treat edges with support <code>&lt; S</code> as effectively infinite length, forcing a cut.
 Default behavior treats unlabeled internal nodes as support <code>100.0</code>.</li>
 </ul>
@@ -1282,6 +1299,8 @@ cluster count.</li>
 only targets the <strong>main threshold parameter</strong> of the method. For <code>inconsistent</code>, it scans the
 coefficient threshold <code>T</code>, while depth <code>--deep</code> remains fixed at the user-specified or default
 value.)</p>
+<p>A <code>--k</code> range whose values exceed the leaf count degrades to one cluster per leaf for those
+values; scanning does not warn per value. Only <code>necom cut simple</code> prints the warning.</p>
 <div class="table-wrapper">
 <table>
 <thead>
@@ -1305,8 +1324,11 @@ value.)</p>
 Data).
 <ul>
 <li>Column definitions: <code>Group</code>, <code>ClusterID</code>, <code>SampleID</code>.</li>
-<li>The <code>Group</code> column is formatted as <code>Method=Value</code> (e.g., <code>height=0.5</code>, <code>max-clade=0.02</code>),
-making it easy to distinguish different cutting parameters.</li>
+<li>The <code>Group</code> column is formatted as <code>Method=Value</code> (e.g., <code>height=0.5</code>, <code>max_clade=0.02</code>),
+making it easy to distinguish different cutting parameters. Method names use the
+internal underscore form, so <code>--max-edge</code> and <code>--root-dist</code> appear as <code>max_edge=</code> and
+<code>root_dist=</code>; this differs from the flag spelling on purpose (the flag names come from
+clap, the labels from the method key).</li>
 <li>This format can be directly used as input for <code>necom eval partition --input-format long</code> for
 batch evaluation after removing rows whose <code>ClusterID</code> is <code>0</code> (unassigned samples), e.g.
 <code>awk '$2 != 0' partitions.tsv &gt; assigned.tsv</code>.</li>
@@ -1472,7 +1494,9 @@ explicit count header.</li>
 <p><strong>Strict PHYLIP (<code>strict</code> mode output)</strong>:</p>
 <ul>
 <li>Follows the original <code>PHYLIP</code> standard.</li>
-<li>Sequence names: strictly truncated to 10 bytes, left-aligned and space-padded.</li>
+<li>Sequence names: strictly truncated to 10 bytes, left-aligned and space-padded. If two names
+become identical after truncation, the conversion fails with an error rather than writing
+indistinguishable rows.</li>
 <li>Numeric format: space-separated, usually kept to 6 decimal places.</li>
 </ul>
 <p>Variants:</p>
@@ -1715,11 +1739,14 @@ covering information extraction, structural manipulation, and visualization.</p>
 <h2 id="information-commands"><a class="header" href="#information-commands">Information Commands</a></h2>
 <h3 id="distance"><a class="header" href="#distance">distance</a></h3>
 <p>Compute distances between nodes or generate a distance matrix. Use <code>--mode</code> to select root, parent,
-pairwise, lca, or phylip output.</p>
+pairwise, lca, or phylip output. All modes use one unit per tree: if the tree has any positive
+non-root branch length, distances are sums of branch lengths; otherwise they are edge counts. A
+length attached to the root is ignored, so <code>(A,B)Root:100;</code> is treated as a cladogram.</p>
 <h3 id="label"><a class="header" href="#label">label</a></h3>
 <p>Extract labels (names) from the tree.</p>
 <h3 id="stat"><a class="header" href="#stat">stat</a></h3>
-<p>Print tree statistics.</p>
+<p>Print tree statistics. The <code>rooted</code> field only reports whether the root has exactly two children;
+a multifurcating root is shown as unrooted even when the tree is directed.</p>
 <hr>
 <h2 id="manipulation-commands"><a class="header" href="#manipulation-commands">Manipulation Commands</a></h2>
 <h3 id="order"><a class="header" href="#order">order</a></h3>
@@ -1736,7 +1763,8 @@ species, or asis replacement.</p>
 edge leading to the LCA of the specified nodes.</p>
 <h3 id="subtree"><a class="header" href="#subtree">subtree</a></h3>
 <p>Extract the subtree rooted at the LCA of selected nodes, or condense it into a single node with
-<code>--condense</code>.</p>
+<code>--condense</code>. When no selector is given, or when <code>-M</code> rejects the selection, nothing is written for
+that tree and a warning is printed to stderr.</p>
 <h3 id="topo"><a class="header" href="#topo">topo</a></h3>
 <p>Modify tree topology and properties, such as removing branch lengths or labels.</p>
 <hr>
@@ -1782,16 +1810,15 @@ cladograms remain unannotated. This applies to:</p>
 <p>This normalization prevents invalid values from polluting sums, maxima, or distance computations.
 Note that input files themselves are not modified; normalization occurs only during internal
 computation. If strict branch-length validation is needed, clean the data in the input first.</p>
-<h3 id="length-detection-and-distance-threshold"><a class="header" href="#length-detection-and-distance-threshold">Length detection and distance threshold</a></h3>
+<h3 id="length-detection-and-distance-units"><a class="header" href="#length-detection-and-distance-units">Length detection and distance units</a></h3>
 <ul>
 <li><code>stat</code> counts an edge as “with length” only when its branch length is a positive finite value.
 Missing, zero, and non-finite lengths are reported as “without length”.</li>
-<li><code>distance</code> in <code>root</code>, <code>parent</code>, <code>pairwise</code>, and <code>lca</code> modes uses the sum of branch lengths only
-when its absolute value exceeds <code>1e-9</code>; otherwise it falls back to the topological edge count.
-This avoids treating near-zero floating-point values as meaningful distances.</li>
-<li><code>distance --mode phylip</code> uses a tree-wide decision: if any edge in the tree carries a positive
-finite length, the full matrix is computed from branch lengths; otherwise it falls back to
-topological edge counts for all pairs.</li>
+<li><code>distance</code> uses one unit per tree: sums of branch lengths when the tree has any positive
+non-root branch length, topological edge counts otherwise. This applies to <code>root</code>, <code>parent</code>,
+<code>pairwise</code>, <code>lca</code>, and <code>phylip</code> alike, so every pair in one run shares the same unit.</li>
+<li>A length on the root is ignored: the root has no parent edge, so <code>(A,B)Root:100;</code> is measured in
+topological units instead of producing an all-zero matrix.</li>
 </ul>
 <hr>
 <h2 id="planned-subcommands"><a class="header" href="#planned-subcommands">Planned Subcommands</a></h2>
@@ -1967,7 +1994,7 @@ to discover.</li>
 or convert formats.</li>
 <li><strong>Strict validation</strong>: External evaluation requires matching sample sets; internal evaluation
 requires every partition sample to be present in the supplied matrix, tree, or coordinate file.
-This prevents silent sample dropping and misleading <code>NaN</code> metrics.</li>
+This prevents silent sample dropping and metrics computed over the wrong sample set.</li>
 <li><strong>Shared implementation</strong>: Metrics are implemented once in <code>eval</code> and reused across
 commands (e.g., <code>silhouette_score</code> is used by both <code>eval partition --matrix/--tree</code> and the
 planned <code>eval tree</code>).</li>
@@ -2005,8 +2032,8 @@ coordinate matrix (Silhouette, Dunn, Davies-Bouldin, Calinski-Harabasz, etc.). B
 multiple partitions from parameter scans.</p>
 <p>Input validation is strict: empty partitions are rejected, external evaluation requires matching
 sample sets, and internal evaluation requires every partition sample to be present in the supplied
-matrix, tree, or coordinate file. These checks prevent silent sample dropping and misleading <code>NaN</code>
-metrics.</p>
+matrix, tree, or coordinate file. These checks prevent silent sample dropping and metrics computed
+over the wrong sample set.</p>
 <p>See <a href="#necom-eval-partition"><code>docs/eval-partition.md</code></a> for detailed metric definitions and the selection
 guide.</p>
 <hr>
@@ -2209,7 +2236,8 @@ clustering results from any source.</p>
 <li><strong>External evaluation</strong> (<code>--other</code> / <code>--truth</code>): The two partitions must contain exactly the same
 sample set. The command errors out rather than intersecting keys silently.</li>
 <li><strong>Internal evaluation</strong> (<code>--matrix</code>, <code>--tree</code>, <code>--coords</code>): Every sample in the partition must be
-present in the distance source. Missing samples produce a clear error instead of <code>NaN</code> metrics.</li>
+present in the distance source. A missing sample is a clear error instead of a row of <code>NA</code> distance
+metrics that looks computed.</li>
 <li><strong><code>--no-singletons</code></strong>: Singleton clusters are removed from the reference partition first; samples
 that become unreferenced are excluded from evaluation, and the remaining sample sets are still
 required to match.</li>
@@ -2225,9 +2253,18 @@ required to match.</li>
 <code>ball_hall</code>, <code>xie_beni</code>, <code>wemmert_gancarski</code>.</li>
 <li><strong>Batch mode</strong> (<code>--input-format long</code>): one row per <code>Group</code>, with the <code>Group</code> column preserved as
 the first column.</li>
-<li>Non-finite metric values (<code>NaN</code>, <code>+Infinity</code>, or <code>-Infinity</code>) are emitted as <code>NA</code> to keep the TSV
-parseable. This occurs in degenerate cases such as Calinski-Harabasz when clusters are perfectly
-compact and well-separated, or Xie-Beni when two centroids coincide.</li>
+<li>A metric that cannot be computed is emitted as <code>NA</code>, never as an invented number. This covers
+degenerate cases such as a partition with fewer than two clusters (<code>silhouette</code>, <code>dunn</code>,
+<code>davies_bouldin</code>, <code>calinski_harabasz</code>, <code>pbm</code>, <code>xie_beni</code>, <code>wemmert_gancarski</code> all need a second
+cluster to compare against), fewer than two samples or zero variance in the distances (which
+leaves <code>c_index</code>, <code>gamma</code>, and <code>tau</code> undefined), zero within-cluster scatter, or two coincident
+centroids/medoids.
+The library reports these as “no value”; non-finite values arriving from other paths (e.g.
+<code>necom mat compare</code>) are rendered as <code>NA</code> for the same reason, keeping the TSV parseable.</li>
+<li>External metrics are the exception: they follow scikit-learn and always return a number. Two
+degenerate but identical partitions — every sample in one cluster, or every sample its own
+cluster — score <code>1.0</code> on every normalized metric; <code>mi</code> is the exception within the row, being
+the partition’s entropy (<code>0</code> for a single cluster, <code>ln n</code> for all singletons).</li>
 </ul>
 <h2 id="core-metrics"><a class="header" href="#core-metrics">Core Metrics</a></h2>
 <p>Clustering evaluation metrics usually fall into two categories: <strong>external validity</strong> (requires
@@ -2387,8 +2424,8 @@ cluster $a(i)$ and its average distance to the nearest other cluster $b(i)$. $s(
 </li>
 <li><strong>Implementation note</strong>: Following scikit-learn’s convention, samples in singleton
 clusters contribute $s(i) = 0$ to the average (but are still counted in the divisor $N$).
-The score is <code>0.0</code> when there are fewer than 2 clusters or when every sample is its own
-cluster.</li>
+The score is <code>NA</code> when there are fewer than 2 clusters (there is no second cluster to
+compare against), and <code>0.0</code> when every sample is its own cluster.</li>
 <li><strong>Advantages</strong>: Intuitive; balances cohesion and separation.</li>
 <li><strong>Disadvantages</strong>: High computational complexity ($O(N^2)$); requires optimization for
 large-scale data.</li>
@@ -2411,20 +2448,22 @@ is reported as <code>NA</code>. If both are zero, the score is <code>0.0</code>.
 <li><strong>Principle</strong>: Compares the sum of within-cluster distances with the sum of the smallest
 $N_W$ distances in the entire dataset ($N_W$ is the number of within-cluster pairs).</li>
 <li><strong>Range</strong>: <code>[0, 1]</code>. <strong>Smaller is better</strong>.</li>
-<li><strong>Boundary cases</strong>: Returns <code>0.0</code> when there are fewer than 2 samples, when there are no
+<li><strong>Boundary cases</strong>: Returns <code>NA</code> when there are fewer than 2 samples, when there are no
 within-cluster pairs (all singletons), when all pairs are within-cluster (single cluster),
 or when all pairwise distances are equal (zero variance in the denominator).</li>
 <li><strong>Disadvantages</strong>: High computational complexity ($O(N^2 \log N)$), requiring sorting of all
 pairwise distances.</li>
 </ul>
 </li>
-<li><strong>Hubert’s Gamma</strong>
+<li><strong>Gamma (<code>gamma</code>, point-biserial correlation)</strong>
 <ul>
-<li><strong>Principle</strong>: Correlation between the distance matrix and a binary clustering matrix (0 =
-same cluster, 1 = different clusters).</li>
+<li><strong>Principle</strong>: Pearson correlation between the distance matrix and a binary clustering matrix
+(0 = same cluster, 1 = different clusters). Despite the historical column name, this is not
+Hubert’s Γ, which counts concordant and discordant pairs; the column name is kept for
+compatibility.</li>
 <li><strong>Range</strong>: <code>[-1, 1]</code>. <strong>Larger is better</strong> (Y=1 means different clusters; larger Gamma means
 between-cluster distances exceed within-cluster distances more strongly).</li>
-<li><strong>Boundary cases</strong>: Returns <code>0.0</code> when there are fewer than 2 samples, or when the distance
+<li><strong>Boundary cases</strong>: Returns <code>NA</code> when there are fewer than 2 samples, or when the distance
 matrix or the clustering matrix has zero variance (degenerate cases such as all-equal
 distances or a single-cluster partition).</li>
 </ul>
@@ -2434,7 +2473,7 @@ distances or a single-cluster partition).</li>
 <li><strong>Principle</strong>: Rank correlation coefficient between the distance matrix and the clustering
 matrix.</li>
 <li><strong>Range</strong>: <code>[-1, 1]</code>. <strong>Larger is better</strong>.</li>
-<li><strong>Boundary cases</strong>: Returns <code>0.0</code> when there are fewer than 2 samples, or when the
+<li><strong>Boundary cases</strong>: Returns <code>NA</code> when there are fewer than 2 samples, or when the
 denominator is zero (degenerate cases with no usable pair comparisons).</li>
 </ul>
 </li>
@@ -2445,8 +2484,9 @@ with the smallest average intra-cluster distance) as cluster representatives bec
 coordinates are not available. <code>scatter_i</code> is the average distance from cluster members to
 the medoid, and inter-cluster distance is the distance between medoids.</li>
 <li><strong>Range</strong>: <code>[0, +∞)</code>. <strong>Smaller is better</strong>.</li>
-<li><strong>Boundary cases</strong>: If two medoids coincide and at least one cluster has non-zero scatter,
-the similarity is undefined; a large finite proxy (<code>1e10</code>) is used so the TSV remains parseable.</li>
+<li><strong>Boundary cases</strong>: Fewer than two clusters (there is nothing to separate), a distance missing
+from the matrix, or two coincident medoids with non-zero scatter (the ratio diverges) all make
+the index undefined, and the cell is emitted as <code>NA</code>.</li>
 </ul>
 </li>
 </ul>
@@ -2459,8 +2499,8 @@ the similarity is undefined; a large finite proxy (<code>1e10</code>) is used so
 / centroid distance), then takes the mean of each cluster’s worst (largest) similarity.</li>
 <li><strong>Range</strong>: <code>[0, +∞)</code>. <strong>Smaller is better</strong>.</li>
 <li><strong>Boundary cases</strong>: If two cluster centroids coincide and at least one has non-zero scatter,
-the similarity is undefined (infinite). The implementation substitutes a large finite
-proxy (<code>1e10</code>) so the TSV remains parseable.</li>
+the similarity is undefined (infinite) and the index is reported as <code>NA</code>. Coincident
+centroids with zero scatter in both clusters keep the ratio at a well-defined <code>0</code>.</li>
 <li><strong>Advantages</strong>: Faster than Silhouette.</li>
 <li><strong>Applicable</strong>: Evaluating centroid-based clustering algorithms.</li>
 </ul>
@@ -2470,14 +2510,10 @@ proxy (<code>1e10</code>) so the TSV remains parseable.</li>
 <li><strong>Principle</strong>: Ratio of between-cluster dispersion (BGSS) to within-cluster dispersion (WGSS).</li>
 <li><strong>Range</strong>: <code>[0, +∞)</code>. <strong>Larger is better</strong>.</li>
 <li><strong>Advantages</strong>: Fast to compute.</li>
-<li><strong>Boundary cases</strong>:
-<ul>
-<li>If every point is identical (WGSS == 0 and BGSS == 0), the input is degenerate and the
-score is <code>0.0</code>.</li>
-<li>If clusters are perfectly compact and well-separated (WGSS == 0 but BGSS &gt; 0), the score
-is infinite and is reported as <code>NA</code> to keep the TSV parseable.</li>
-</ul>
-</li>
+<li><strong>Boundary cases</strong>: The score is <code>NA</code> whenever the within-cluster dispersion is zero
+(WGSS == 0). With BGSS &gt; 0 the clusters are perfectly compact and the ratio diverges; with
+BGSS == 0 as well every point is identical, so the input is degenerate. Neither case has a
+reportable value.</li>
 </ul>
 </li>
 <li><strong>PBM Index</strong>
@@ -2485,15 +2521,9 @@ is infinite and is reported as <code>NA</code> to keep the TSV parseable.</li>
 <li><strong>Principle</strong>: Composite index based on total dispersion, within-cluster dispersion, and
 maximum centroid distance.</li>
 <li><strong>Range</strong>: <code>[0, +∞)</code>. <strong>Larger is better</strong>.</li>
-<li><strong>Boundary cases</strong>:
-<ul>
-<li>If within-cluster dispersion is zero while total dispersion is positive (perfectly
-compact clusters), the score is infinite and is reported as <code>NA</code> to keep the TSV
-parseable.</li>
-<li>If both within-cluster and total dispersion are zero (all points coincide with the
-global centroid — degenerate input), the score is <code>0.0</code>.</li>
-</ul>
-</li>
+<li><strong>Boundary cases</strong>: The score is <code>NA</code> whenever the within-cluster dispersion is zero. With
+positive total dispersion the ratio diverges; with every point on the global centroid the
+input is degenerate. Neither case has a reportable value.</li>
 </ul>
 </li>
 <li><strong>Ball-Hall Index</strong>
@@ -2619,6 +2649,9 @@ variants, and lower-triangular form.</p>
 <p>A sparse list representation of pairwise distances or similarities:</p>
 <ul>
 <li><strong>Format</strong>: tab-separated three columns: <code>name1\tname2\tdistance</code></li>
+<li><strong>Malformed rows</strong>: rows with the wrong number of fields, an invalid score, or an empty name are
+skipped with a warning; the matrix is built from the remaining rows and missing pairs take the
+<code>--missing</code> default. This differs from PHYLIP input, where malformed lines are errors.</li>
 <li><strong>Characteristics</strong>: Suitable for sparse graphs or as an exchange format with other tools (e.g.,
 BLAST/MMseqs2).</li>
 <li><strong>Conversion</strong>: Use <code>necom mat to-phylip</code> to assemble into a PHYLIP matrix,
@@ -2646,7 +2679,7 @@ lengths. See <a href="#necom-nwk"><code>docs/nwk.md</code></a> for the full spec
 <h1 id="using-necom-as-a-library"><a class="header" href="#using-necom-as-a-library">Using <code>necom</code> as a Library</a></h1>
 <p>The project is split into two crates:</p>
 <ul>
-<li><code>necom</code> — algorithms only. No <code>clap</code>, no command-line parsing, no <code>stdout</code> writes.</li>
+<li><code>necom</code> — algorithms only. No <code>clap</code>, no command-line parsing, no implicit <code>stdin</code>/<code>stdout</code>.</li>
 <li><code>necom-cli</code> — the <code>necom</code> binary, a thin shell over <code>necom</code>.</li>
 </ul>
 <p>Depend on <code>necom</code> when you want the algorithms inside another Rust program: a pipeline driver, a
@@ -2655,16 +2688,20 @@ web service, a notebook-style analysis tool, or a test harness.</p>
 <pre><code class="language-toml">[dependencies]
 necom = "0.4"
 </code></pre>
-<p>Until the first crates.io release lands, point <code>Cargo.toml</code> at the repository or a local checkout
-instead:</p>
+<p>The crate is not published on crates.io yet; point <code>Cargo.toml</code> at the repository or a local
+checkout instead:</p>
 <pre><code class="language-toml">[dependencies]
 necom = { git = "https://github.com/wang-q/necom" }
 
 # or, for a local checkout:
 # necom = { path = "../necom/crates/necom" }
 </code></pre>
-<p>Everything lives directly under <code>necom::</code>; the crate root additionally re-exports the I/O helpers
-(<code>necom::read_lines</code>, <code>necom::reader</code>, <code>necom::writer</code>).</p>
+<p>Everything lives directly under <code>necom::</code>. <code>clust</code>, <code>cut</code>, <code>eval</code>, and <code>pairmat</code> re-export their
+public items at the module root and keep their submodules private, so <code>necom::clust::linkage</code> is the
+only path to that function. Two exceptions are documented: <code>cut::scan</code> keeps its deep path
+(<code>ScanParams</code>, <code>run_scan</code>, <code>MAX_SCAN_STEPS</code>), and <code>phylo::tree</code> keeps <code>algo</code>, <code>balance</code>, <code>distance</code>,
+<code>ops</code>, <code>query</code>, <code>stat</code>, <code>support</code>, and <code>traversal</code> public while <code>io</code> is private. <code>phylo::Tree</code> is
+the canonical name for the tree type; <code>phylo::tree::Tree</code> is the same type.</p>
 <h2 id="module-map"><a class="header" href="#module-map">Module map</a></h2>
 <div class="table-wrapper">
 <table>
@@ -2672,39 +2709,78 @@ necom = { git = "https://github.com/wang-q/necom" }
 <tr><th>Module</th><th>Contents</th></tr>
 </thead>
 <tbody>
-<tr><td><code>clust</code></td><td><code>hier</code>, <code>dbscan</code>, <code>scan_dbscan</code>, <code>k_medoids</code>, <code>mcl</code>, <code>nj</code>, <code>upgma</code>, <code>connected_components</code></td></tr>
-<tr><td><code>cut</code></td><td>Tree-to-partition strategies (<code>k</code>, <code>height</code>, <code>root_dist</code>, clade metrics, <code>single_linkage</code>)</td></tr>
-<tr><td><code>eval</code></td><td>External metrics (<code>evaluate</code>, <code>Metrics</code>), distance metrics, coordinate metrics</td></tr>
+<tr><td><code>clust</code></td><td><code>Dbscan</code>, <code>KMedoids</code>, <code>Mcl</code>, <code>linkage</code> / <code>linkage_inplace</code> / <code>to_tree</code>, <code>nj</code>, <code>upgma</code>, <code>scan</code>, <code>connected_components</code></td></tr>
+<tr><td><code>cut</code></td><td><code>Method</code>, <code>CutSpec</code>, <code>cut</code> / <code>dispatch_cut</code>, the <code>cut_*</code> strategies, <code>Partition</code> / <code>Cluster</code> / <code>ClusterId</code></td></tr>
+<tr><td><code>eval</code></td><td>External metrics (<code>evaluate</code>, <code>evaluate_overlap</code>, <code>Metrics</code>), distance metrics, coordinate metrics</td></tr>
 <tr><td><code>pairmat</code></td><td><code>CondensedMatrix</code>, <code>NamedMatrix</code>, <code>MatrixView</code>, <code>ScoringMatrix</code></td></tr>
 <tr><td><code>phylo</code></td><td><code>Tree</code>, <code>Node</code>, Newick I/O, comparisons, rendering</td></tr>
 <tr><td><code>feature</code></td><td><code>FeatureVector</code> for <code>mat from-vector</code> and coordinate metrics</td></tr>
 <tr><td><code>linalg</code></td><td>Distance and similarity primitives</td></tr>
-<tr><td><code>io</code></td><td><code>read_lines</code>, <code>reader</code>, <code>writer</code></td></tr>
 </tbody>
 </table>
 </div>
-<p>All fallible functions return <code>anyhow::Result</code>, so a <code>main</code> returning <code>anyhow::Result&lt;()&gt;</code> can use
-<code>?</code> directly.</p>
+<p>Every fallible function returns <code>necom::Result&lt;T&gt;</code>, so a <code>main</code> returning <code>necom::Result&lt;()&gt;</code> can use
+<code>?</code> directly. The error type is the <code>necom::Error</code> enum, which is <code>#[non_exhaustive]</code>: match on the
+variants you handle and let a <code>_</code> arm cover the rest. The Newick parse entry points
+(<code>Tree::from_newick</code>, <code>Tree::from_newick_multi</code>) keep their own <code>TreeError</code>; <code>Tree::from_file</code>
+wraps it in <code>Error::Parse</code>, so a syntax error can be told apart from an I/O error:</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>use necom::phylo::Tree;
+use necom::Error;
+
+fn parse_or_report(path: &amp;str) {
+    if let Err(err) = Tree::from_file(path) {
+        match err {
+            Error::Parse(tree_err) =&gt; eprintln!("bad Newick: {tree_err}"),
+            // I/O failure: the file could not be opened or read.
+            other =&gt; eprintln!("cannot read {path}: {other}"),
+        }
+    }
+}
+<span class="boring">}</span></code></pre>
+<p>A downstream <code>match</code> on <code>TreeError</code> needs a <code>_</code> arm too: that enum is <code>#[non_exhaustive]</code> as well.</p>
+<p>The variants group by what a caller can do about them:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Variant</th><th>Means</th></tr>
+</thead>
+<tbody>
+<tr><td><code>NodeNotFound</code>, <code>NoRoot</code>, <code>TreeInvariant</code></td><td>the id or the tree was not usable</td></tr>
+<tr><td><code>DimensionMismatch</code>, <code>DuplicateName</code>, <code>Malformed</code>, <code>InputMismatch</code></td><td>the data did not fit</td></tr>
+<tr><td><code>InvalidParameter</code>, <code>UnknownVariant</code></td><td>an argument was rejected</td></tr>
+<tr><td><code>Parse</code>, <code>Io</code></td><td>the input could not be read</td></tr>
+<tr><td><code>Context</code></td><td>wrapper that names the operation that failed</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>Context</code> is built with <code>Error::context("group g1")</code>. <code>Display</code> is the whole report — the wrapped
+<code>TreeError</code> or <code>io::Error</code> is part of the text — so <code>std::error::Error::source</code> stays <code>None</code> and a
+report is printed once; match the variant when you need the structured cause.</p>
+<p>A CLI that speaks <code>anyhow</code> can still call the library: <code>Error</code> implements <code>std::error::Error</code>, so
+<code>?</code> converts it into <code>anyhow::Error</code> without a shim. The reverse — handing an <code>anyhow::Error</code> to a
+library callback — is the one direction that needs a conversion at the call site.</p>
 <h2 id="parse-a-tree-and-query-it"><a class="header" href="#parse-a-tree-and-query-it">Parse a tree and query it</a></h2>
 <pre class="playground"><code class="language-rust">use necom::phylo::tree::Tree;
 
-fn main() -&gt; anyhow::Result&lt;()&gt; {
+fn main() -&gt; necom::Result&lt;()&gt; {
     let tree = Tree::from_newick("((A:1,B:2)AB:3,C:4)Root;")?;
 
     println!("{} nodes", tree.len()); // 5
 
-    let root = tree.get_root().unwrap();
-    println!("{:?}", tree.get_leaf_names()); // [Some("C"), Some("B"), Some("A")]
+    let root = tree.root().unwrap();
+    println!("{:?}", tree.leaf_names()); // [Some("A"), Some("B"), Some("C")]
 
-    let a = tree.get_node_by_name("A").unwrap();
-    let c = tree.get_node_by_name("C").unwrap();
+    let a = tree.node_by_name("A").unwrap();
+    let c = tree.node_by_name("C").unwrap();
 
     // (weighted distance, number of edges)
-    println!("{:?}", tree.get_distance(a, c)?); // (8.0, 3)
+    println!("{:?}", tree.distance(a, c)?); // (8.0, 3)
 
     for id in tree.preorder(root) {
-        if let Some(node) = tree.get_node(id) {
-            println!("{} {}", id, node.name.as_deref().unwrap_or("-"));
+        if let Some(node) = tree.node(id) {
+            println!("{} {}", id, node.name().unwrap_or("-"));
         }
     }
 
@@ -2717,20 +2793,21 @@ fn main() -&gt; anyhow::Result&lt;()&gt; {
 
 let trees = Tree::from_file("trees.nwk")?;
 for tree in &amp;trees {
-    println!("{} leaves", tree.get_leaves().len());
+    println!("{} leaves", tree.leaves().len());
 }
 <span class="boring">}</span></code></pre>
 <h2 id="cluster-a-distance-matrix"><a class="header" href="#cluster-a-distance-matrix">Cluster a distance matrix</a></h2>
-<p><code>linkage()</code> and <code>linkage_inplace()</code> accept anything implementing <code>MatrixView&lt;f32&gt;</code>.
-<code>linkage_inplace()</code> consumes a <code>CondensedMatrix</code>, avoiding an extra allocation.</p>
-<pre class="playground"><code class="language-rust">use necom::clust::hier::{linkage_inplace, to_tree, Method};
+<p><code>linkage()</code> accepts anything implementing <code>MatrixView&lt;f32&gt;</code>, including a
+<code>CondensedMatrix</code>. <code>linkage_inplace()</code> takes a <code>CondensedMatrix</code> by value and
+reuses its buffer instead of copying it, which matters for large matrices.</p>
+<pre class="playground"><code class="language-rust">use necom::clust::{linkage, to_tree, Linkage};
 use necom::pairmat::CondensedMatrix;
 
-fn main() -&gt; anyhow::Result&lt;()&gt; {
+fn main() -&gt; necom::Result&lt;()&gt; {
     // Condensed upper triangle: d(A,B) = 1, d(A,C) = 4, d(B,C) = 4.
     let matrix = CondensedMatrix::from_vec(3, vec![1.0, 4.0, 4.0])?;
 
-    let steps = linkage_inplace(matrix, Method::Average);
+    let steps = linkage(&amp;matrix, Linkage::Average)?;
     println!("{} merge steps", steps.len()); // 2
 
     let names: Vec&lt;String&gt; = ["A", "B", "C"].iter().map(|s| s.to_string()).collect();
@@ -2741,37 +2818,54 @@ fn main() -&gt; anyhow::Result&lt;()&gt; {
 }</code></pre>
 <p>To start from a file instead of a vector, read a PHYLIP matrix with
 <code>NamedMatrix::from_relaxed_phylip()</code> and split it with <code>into_parts()</code>:</p>
-<pre class="playground"><code class="language-rust">use necom::clust::hier::{linkage_inplace, to_tree, Method};
+<pre class="playground"><code class="language-rust">use necom::clust::{linkage_inplace, to_tree, Linkage};
 use necom::pairmat::NamedMatrix;
 
-fn main() -&gt; anyhow::Result&lt;()&gt; {
+fn main() -&gt; necom::Result&lt;()&gt; {
     let matrix = NamedMatrix::from_relaxed_phylip("dist.phy")?;
-    let (names, condensed) = matrix.into_parts();
+    let (names, condensed, _) = matrix.into_parts();
 
-    let steps = linkage_inplace(condensed, Method::Ward);
+    let steps = linkage_inplace(condensed, Linkage::Ward);
     let tree = to_tree(&amp;steps, &amp;names)?;
 
     println!("{}", tree.to_newick());
     Ok(())
 }</code></pre>
+<h3 id="implementing-matrixview"><a class="header" href="#implementing-matrixview">Implementing <code>MatrixView</code></a></h3>
+<p><code>MatrixView</code> is open on purpose: a downstream crate can adapt its own storage and hand it to
+<code>linkage</code>, and <code>necom</code> does not seal the trait. Generic algorithms trust the implementation instead
+of re-checking every cell, so an implementation must hold these invariants:</p>
+<ul>
+<li><code>size()</code> is the side of a square matrix, and every index passed to <code>get</code> / <code>get_or</code> is <code>&lt; size()</code>;
+neither method may panic on such an index.</li>
+<li><code>get</code> answers only “is there a value here”: <code>Some</code> for a cell the matrix defines, <code>None</code> for an
+out-of-bounds index or a cell left undefined. A cell can be defined without being stored —
+<code>CondensedMatrix</code> reports its zero diagonal as <code>Some(0.0)</code>.</li>
+<li><code>get_or</code> never panics and falls back to the default the implementation declares (<code>ScoringMatrix</code>’s
+<code>same</code> / <code>missing</code>, <code>0.0</code> for the other two), never to fabricated data: a cell where <code>get</code>
+returns <code>None</code> may only yield that default.</li>
+<li>Symmetry is a property of the data, not of the trait. An algorithm that needs a symmetric matrix
+checks it itself.</li>
+</ul>
+<p><code>NamedMatrix</code>, <code>CondensedMatrix</code>, and <code>ScoringMatrix</code> are the three implementations that ship with
+the crate.</p>
 <h2 id="cut-a-tree-into-clusters"><a class="header" href="#cut-a-tree-into-clusters">Cut a tree into clusters</a></h2>
 <p><code>cut::cut()</code> dispatches to every strategy that <code>necom cut</code> exposes and returns a <code>Partition</code>.
 Cluster IDs are 1-based; unassigned leaves keep ID <code>0</code>.</p>
 <pre class="playground"><code class="language-rust">use necom::cut::{self, Method};
 use necom::phylo::tree::Tree;
 
-fn main() -&gt; anyhow::Result&lt;()&gt; {
+fn main() -&gt; necom::Result&lt;()&gt; {
     let tree = Tree::from_newick("((A:1,B:1):1,C:4);")?;
 
     let partition = cut::cut(&amp;tree, Method::K(2))?;
-    println!("{} clusters", partition.num_clusters); // 2
+    println!("{} clusters", partition.num_clusters()); // 2
 
-    let mut clusters: Vec&lt;_&gt; = partition.get_clusters().into_iter().collect();
-    clusters.sort_by_key(|(cluster_id, _)| *cluster_id);
-    for (cluster_id, members) in clusters {
+    // `clusters()` returns a `BTreeMap`: keys ascend, members follow node id.
+    for (cluster_id, members) in partition.clusters() {
         let names: Vec&lt;String&gt; = members
             .iter()
-            .filter_map(|&amp;id| tree.get_node(id).and_then(|n| n.name.clone()))
+            .filter_map(|&amp;id| tree.node(id).and_then(|n| n.name().map(str::to_string)))
             .collect();
         println!("{}: {}", cluster_id, names.join(", "));
     }
@@ -2779,14 +2873,30 @@ fn main() -&gt; anyhow::Result&lt;()&gt; {
     Ok(())
 }</code></pre>
 <p>Threshold-based variants take an <code>f64</code> instead of a count: <code>Method::Height(h)</code>,
-<code>Method::RootDist(d)</code>, <code>Method::MaxClade(t)</code>, <code>Method::AvgClade(t)</code>, <code>Method::MedClade(t)</code>,
-<code>Method::SumBranch(t)</code>, <code>Method::SingleLinkage(t)</code>, and <code>Method::Inconsistent(t, depth)</code>.</p>
+<code>Method::RootDist(d)</code>, <code>Method::LeafDistMax(t)</code>, <code>Method::LeafDistMin(t)</code>,
+<code>Method::LeafDistAvg(t)</code>, <code>Method::MaxClade(t)</code>, <code>Method::AvgClade(t)</code>,
+<code>Method::MedClade(t)</code>, <code>Method::SumBranch(t)</code>, <code>Method::SingleLinkage(t)</code>, and
+<code>Method::Inconsistent(t, depth)</code>.</p>
+<p><code>cut::validate_method(&amp;tree, &amp;method)</code> checks a method’s <code>K</code>, thresholds, and depth without cutting
+the tree; the scan commands use it to reject a bad range before opening an output file.</p>
+<p><code>cut::partition_to_labels(&amp;partition, &amp;tree)</code> converts a partition into <code>eval</code>’s <code>LabelMap</code>:
+unnamed leaves become <code>Leaf_{id}</code>, unassigned leaves (cluster <code>0</code>) are skipped, and duplicate
+leaf names are an error because a name-keyed map cannot represent them.</p>
+<h3 id="partitions-and-labels"><a class="header" href="#partitions-and-labels">Partitions and labels</a></h3>
+<p><code>Partition</code> maps <code>NodeId</code> to <code>ClusterId</code>, a newtype over <code>u32</code>. <code>ClusterId::UNASSIGNED</code> (<code>0</code>) marks
+leaves that no cluster claimed; every other value is a real label, and the constructors keep labels
+dense in <code>1..=num_clusters()</code>. <code>from_u32</code> wraps a number that is already a <code>u32</code>, <code>from_usize</code> is
+the checked <code>usize</code> → <code>u32</code> conversion, and <code>as_u32</code> returns the number the long-format output
+prints.</p>
+<p><code>eval</code> deliberately keeps its own <code>LabelMap</code> (<code>HashMap&lt;String, u32&gt;</code>): there <code>0</code> is an ordinary
+cluster label with no “unassigned” meaning, so the two concepts never share a type.
+<code>partition_to_labels</code> is the bridge between them.</p>
 <h2 id="compare-two-partitions"><a class="header" href="#compare-two-partitions">Compare two partitions</a></h2>
 <p><code>evaluate()</code> takes two <code>LabelMap</code>s (<code>HashMap&lt;String, u32&gt;</code>, one label per item) and returns all
 twelve external metrics at once.</p>
 <pre class="playground"><code class="language-rust">use necom::eval::{evaluate, LabelMap};
 
-fn main() {
+fn main() -&gt; necom::Result&lt;()&gt; {
     let mut truth = LabelMap::new();
     truth.insert("A".to_string(), 0);
     truth.insert("B".to_string(), 0);
@@ -2797,32 +2907,96 @@ fn main() {
     observed.insert("B".to_string(), 0);
     observed.insert("C".to_string(), 1);
 
-    let metrics = evaluate(&amp;observed, &amp;truth);
-    println!("ARI {:.3}  AMI {:.3}  V-measure {:.3}", metrics.ari, metrics.ami, metrics.v_measure);
+    let metrics = evaluate(&amp;observed, &amp;truth)?;
+
+    // Every metric is `Option&lt;f64&gt;`: `None` means "undefined for these inputs".
+    let show = |v: Option&lt;f64&gt;| match v {
+        Some(x) =&gt; format!("{x:.3}"),
+        None =&gt; "NA".to_string(),
+    };
+    println!(
+        "ARI {}  AMI {}  V-measure {}",
+        show(metrics.ari),
+        show(metrics.ami),
+        show(metrics.v_measure),
+    );
+    Ok(())
 }</code></pre>
+<p>If the two partitions label partly different sample sets, <code>evaluate</code> is an <code>Err</code> rather than
+silently scoring the intersection. Use <code>evaluate_overlap</code> to score the shared samples on purpose;
+it is an <code>Err</code> when the two partitions share nothing at all.</p>
+<p><code>Metrics</code> derives <code>PartialEq</code>, and because every field is <code>Option</code>, two results computed from the
+same input compare equal — which <code>NaN</code> fields could never do.</p>
 <p>Distance-based and coordinate-based metrics are separate entry points
-(<code>silhouette_score</code>, <code>davies_bouldin_score</code>, <code>calinski_harabasz_score</code>, …); see the <code>eval</code> module
+(<code>silhouette_score</code>, <code>davies_bouldin_distance_score</code>, <code>calinski_harabasz_score</code>, …); see the <code>eval</code> module
 docs for the exact input types.</p>
+<p><code>EvalTarget</code>, <code>run_single</code>, and <code>run_batch</code> sit one level above the metrics. They pick the metric
+family that fits an input kind and render a fixed table for the CLI; what they print is exactly what
+the metric functions return. A program that wants a different layout should call the metrics directly
+rather than post-process that text.</p>
 <h2 id="notes-and-pitfalls"><a class="header" href="#notes-and-pitfalls">Notes and pitfalls</a></h2>
 <ul>
+<li><strong><code>NodeId</code> is a newtype, not a <code>usize</code>.</strong> There is no <code>From&lt;usize&gt;</code>: ids come from the tree
+(<code>add_node</code>, <code>node_by_name</code>, <code>leaves</code>, …) and go back to a raw arena index through
+<code>NodeId::index()</code> (or <code>usize::from</code>). This keeps a node id from being silently swapped with a
+leaf index or a cluster id.</li>
 <li><strong><code>NodeId</code> is not stable across <code>compact()</code>.</strong> Nodes are removed lazily; <code>Tree::compact()</code>
-renumbers every surviving node, invalidating any <code>NodeId</code> you already hold. <code>algo::prune_nodes()</code>
-and friends compact internally, so re-query by name afterwards.</li>
-<li><strong>Leaf order is traversal order, not file order.</strong> <code>get_leaves()</code> and <code>get_leaf_names()</code> use an
-explicit-stack DFS, so leaves come back depth-first with sibling order reversed — for
-<code>((A,B),C)</code> you get <code>C, B, A</code>. Sort explicitly if you need a stable order.</li>
+renumbers every surviving node, invalidating any <code>NodeId</code> you already hold.
+<code>phylo::tree::algo::prune_nodes()</code> and friends compact internally, so re-query by name
+afterwards.</li>
+<li><strong>Leaf order is document order.</strong> <code>leaves()</code>, <code>leaf_names()</code>, <code>names()</code>, and
+<code>named_leaves()</code> all return nodes left to right as written in the Newick string, so
+<code>((A,B),C)</code> gives <code>A, B, C</code>.</li>
+<li><strong>Matrix reads can say “no value”.</strong> <code>get()</code> returns <code>Option</code>: <code>None</code> means the index is out of
+bounds or nothing was stored. <code>get_or()</code> applies the default the implementation declares
+(<code>ScoringMatrix</code>’s <code>same</code> / <code>missing</code>, <code>0.0</code> for the other two) rather than a fallback invented at
+the call site; <a href="#implementing-matrixview">Implementing <code>MatrixView</code></a> spells out the contract.
+Writes go through <code>set()</code>, which returns <code>Result</code> instead of dropping an out-of-bounds write.</li>
 <li><strong>Matrix distances are <code>f32</code>, tree branch lengths are <code>f64</code>.</strong> <code>CondensedMatrix</code> stores <code>f32</code>;
 <code>Node::length</code> and all tree distance queries use <code>f64</code>.</li>
-<li><strong><code>Node::set_length()</code> normalises bad input.</strong> Zero, negative, <code>NaN</code>, and infinite lengths are
-stored as <code>None</code>; <code>Node::finite_length()</code> reports them as <code>0.0</code>.</li>
+<li><strong>The diagonal is synthesized, never validated.</strong> <code>CondensedMatrix</code> answers <code>get(i, i)</code> with
+<code>Some(0.0)</code> and rejects <code>set(i, i, _)</code>; <code>NamedMatrix</code> stores a diagonal only after <code>set_diags</code> and
+then returns exactly what was stored. Neither <code>set</code> nor <code>set_diags</code> rejects non-finite values,
+because transforms such as <code>sqrt</code> and <code>log</code> legitimately write <code>NaN</code> / <code>Inf</code>; a value you stored
+reads back as itself rather than as <code>None</code>.</li>
+<li><strong>The <code>linalg</code> kernels trust their callers.</strong> The two-slice functions assume equal lengths: debug
+builds assert on a mismatch, release builds truncate to the shorter slice. <code>vector_score</code> is the
+length-checked entry point, and the one to call when the lengths come from user input.</li>
+<li><strong><code>Tree::set_node_length()</code> normalises bad input.</strong> Zero, negative, <code>NaN</code>, and infinite lengths
+are stored as <code>None</code>; <code>Node::finite_length()</code> reports them as <code>0.0</code>.</li>
+<li><strong>Tree mutators are fallible; tree getters can be empty.</strong> <code>set_node_name</code>, <code>set_node_property</code>,
+<code>set_node_length</code>, <code>remove_node</code>, and <code>detach_node</code> return <code>Result</code>: a missing or deleted id is an
+error, not a silent no-op. <code>remove_node</code> always deletes the whole subtree; <code>detach_node</code> is how you
+keep one, and the detached subtree stays in the arena, so <code>len()</code> still counts it. <code>height</code>,
+<code>diameter</code> / <code>diameter_weighted</code> / <code>diameter_unweighted</code>, and <code>colless</code> return <code>Option</code> — <code>None</code>
+means a missing node, an empty tree, or a non-binary tree, never <code>0.0</code>.</li>
+<li><strong>Distance units are an enum, not a <code>bool</code>.</strong> <code>tree.height(id, Weighting::Unweighted)</code> and
+<code>tree.node_distance_in(a, b, Weighting::Unweighted)</code> read at the call site;
+<code>Weighting::for_tree(&amp;tree)</code> picks the unit a tree can actually distinguish (branch lengths when
+any non-root length is set, edge count otherwise) and is worth computing once per loop.
+<code>algo::sort_by_name</code> and <code>algo::ladderize</code> take <code>SortOrder::Ascending</code> / <code>SortOrder::Descending</code>.</li>
+<li><strong><code>Partition::clusters()</code> and <code>Coordinates::data()</code> are ordered.</strong> Both return <code>BTreeMap</code>, so
+iteration is by cluster id / sample name rather than hash order, and two runs over the same input
+produce identical output. <code>Partition::from_assignment</code> and <code>Coordinates::new</code> still accept a
+<code>HashMap</code>.</li>
+<li><strong>Option structs are <code>#[non_exhaustive]</code>.</strong> <code>StripTopology</code>, <code>SvgOptions</code>, <code>TransformSpec</code>, and
+<code>VectorScoreSpec</code> cannot be built with a struct literal from outside the crate; start from
+<code>Default::default()</code> (or <code>new()</code> where it exists) and assign the fields you need.</li>
 <li><strong>Rendering has two layers.</strong> Convenience methods live on <code>Tree</code> (<code>to_newick</code>,
-<code>to_newick_with_format</code>, <code>to_newick_subtree</code>, <code>to_dot</code>, <code>to_svg</code>); the same functions are exposed
-as free functions under <code>phylo::tree::io</code>, plus <code>io::to_forest</code> for LaTeX.</li>
+<code>to_newick_with_format</code>, <code>to_newick_subtree</code>, <code>to_dot</code>, <code>to_svg</code>, <code>to_forest</code>); the same
+functions are exposed as free functions under <code>phylo::tree</code>. <code>to_forest</code> returns a
+<code>Result</code> because a negative <code>height</code> is rejected; <code>0.0</code> selects cladogram mode.</li>
 <li><strong>No feature flags, and no thread pool.</strong> Every algorithm runs on the calling thread, so the
 library has no <code>rayon</code> dependency. Parallelise across inputs in your own code if you need to; the
 CLI’s writer-thread + rayon helper stays in <code>necom-cli</code>.</li>
-<li><strong>Output formatting is not your concern.</strong> The <code>format</code> submodules in <code>clust</code>, <code>cut</code>, and <code>eval</code>
-produce the exact text that the CLI prints; reuse them if you want identical output.</li>
+<li><strong>The API is pre-1.0 and breaks in windows, not in patches.</strong> A breaking change is collected into
+a release window and listed under <em>Breaking Changes</em> in <code>CHANGELOG.md</code>, so an upgrade either
+compiles unchanged or breaks in one place you can read. CI compares the public API against the
+previous tag with <code>cargo-semver-checks</code>, so a break that never reached the changelog shows up as a
+failed check rather than at a caller’s site.</li>
+<li><strong>Output formatting is not your concern.</strong> <code>clust</code> re-exports <code>format_flat_clusters</code> /
+<code>format_flat_clusters_with_rep</code> and <code>cut</code> re-exports <code>format_clusters</code>; they produce the exact
+text that the CLI prints, so reuse them if you want identical output.</li>
 </ul>
 <h2 id="related-documentation"><a class="header" href="#related-documentation">Related documentation</a></h2>
 <ul>
@@ -2885,8 +3059,8 @@ produce the exact text that the CLI prints; reuse them if you want identical out
 <p>Notes:</p>
 <ul>
 <li>Exactly one method option must be provided: <code>--k</code>, <code>--height</code>, <code>--root-dist</code>, <code>--max-clade</code>, <code>--avg-clade</code>, <code>--med-clade</code>, <code>--sum-branch</code>, <code>--leaf-dist-max</code>, <code>--leaf-dist-min</code>, <code>--leaf-dist-avg</code>, <code>--max-edge</code> (<code>--single-linkage</code>), <code>--inconsistent</code>.</li>
-<li><code>--k</code> must be a positive integer.</li>
-<li><code>--deep</code> controls the depth used by the <code>inconsistent</code> method (default: <code>2</code>). It matches SciPy’s <code>d</code>, so the node itself counts as the first level.</li>
+<li><code>--k</code> must be a positive integer. If it exceeds the number of leaves, a warning is printed and every leaf becomes its own cluster.</li>
+<li><code>--deep</code> controls the depth used by the <code>inconsistent</code> method (default: <code>2</code>). It matches SciPy’s <code>d</code>, so the node itself counts as the first level; values below <code>2</code> are rejected (<code>1</code> would leave every inconsistency coefficient at zero).</li>
 <li><code>--rep</code> selects the cluster representative: <code>root</code> (default), <code>first</code>, or <code>medoid</code>.</li>
 <li><code>--support &lt;S&gt;</code> treats edges with support <code>&lt; S</code> as effectively infinite length, forcing a cut at low-support positions. Nodes without explicit support default to <code>100.0</code>.</li>
 <li>Distance/height thresholds must be non-negative finite numbers.</li>
@@ -3002,7 +3176,7 @@ produce the exact text that the CLI prints; reuse them if you want identical out
 <li>Exactly one method flag must be provided: <code>--k</code>, <code>--height</code>, <code>--root-dist</code>, <code>--max-clade</code>, <code>--avg-clade</code>, <code>--med-clade</code>, <code>--sum-branch</code>, <code>--leaf-dist-max</code>, <code>--leaf-dist-min</code>, <code>--leaf-dist-avg</code>, <code>--max-edge</code> (<code>--single-linkage</code>), <code>--inconsistent</code>.</li>
 <li><code>--range</code> is required and must be <code>start,end,step</code> with comma separators and no spaces.</li>
 <li><code>--k --range</code> requires integer values and the start must be at least <code>1</code>.</li>
-<li><code>--deep</code> controls the depth for the <code>inconsistent</code> method (default: <code>2</code>). It matches SciPy’s <code>d</code>, so the node itself counts as the first level.</li>
+<li><code>--deep</code> controls the depth for the <code>inconsistent</code> method (default: <code>2</code>). It matches SciPy’s <code>d</code>, so the node itself counts as the first level; values below <code>2</code> are rejected.</li>
 <li>Distance/height thresholds must be non-negative finite numbers.</li>
 <li><code>--support &lt;S&gt;</code> treats edges with support <code>&lt; S</code> as effectively infinite length.</li>
 <li>The <code>--format</code> and <code>--rep</code> options are not available in scan mode.</li>
@@ -3344,7 +3518,7 @@ produce the exact text that the CLI prints; reuse them if you want identical out
 </li>
 <li>In <code>cluster</code> format, the representative is placed first; in <code>pair</code> format, it is the first column.</li>
 <li>Noise points (points not assigned to any density cluster) are emitted as single-member clusters.</li>
-<li>Metrics are computed on the emitted partition, where each noise point forms its own singleton cluster. Non-finite metric values are emitted as <code>NA</code>.</li>
+<li>Metrics are computed on the emitted partition, where each noise point forms its own singleton cluster. A metric that cannot be computed (e.g. silhouette or Davies-Bouldin when <code>eps</code> leaves a single cluster) is emitted as <code>NA</code>. Under <code>--opt-eps silhouette</code> such a row ranks last, so a real score always wins.</li>
 <li>Silhouette and Davies-Bouldin are computed using the distance-matrix definitions from <code>necom eval partition --matrix</code>. See <code>docs/eval-partition.md</code> for detailed metric definitions.</li>
 <li>Performance: scanning costs <code>steps × O(N²)</code>. Reduce the range or step count for large matrices.</li>
 </ul>
@@ -3505,7 +3679,8 @@ produce the exact text that the CLI prints; reuse them if you want identical out
 </ul>
 <p>Notes:</p>
 <ul>
-<li><code>strict</code> mode truncates names to 10 bytes and formats distances to 6 decimal places, which can cause name collisions and precision loss.</li>
+<li><code>strict</code> mode truncates names to 10 bytes and formats distances to 6 decimal places, which can cause precision loss.</li>
+<li>If truncation would make two names identical, <code>strict</code> mode fails with an error instead of writing ambiguous rows; use <code>full</code> or <code>lower</code> for such names.</li>
 <li><code>full</code> and <code>lower</code> preserve original names without truncation.</li>
 <li><code>full</code> and <code>lower</code> preserve distance values as-is; <code>strict</code> may round them to 6 decimal places.</li>
 </ul>
@@ -3810,6 +3985,7 @@ produce the exact text that the CLI prints; reuse them if you want identical out
 <li><code>phylip</code>: a PHYLIP-formatted distance matrix for the selected nodes.</li>
 </ul>
 </li>
+<li>All modes use one unit per tree: sums of branch lengths when the tree has any positive non-root branch length, otherwise edge counts. A length on the root is ignored.</li>
 <li>Use <code>-I</code> to exclude internal nodes and <code>-L</code> to exclude leaf nodes.</li>
 <li>Use <code>-n</code> / <code>-l</code> / <code>-x</code> to restrict reported nodes to a name, name-list file, or regex.</li>
 <li>When no name-based filter is given, all selected nodes (respecting <code>-I</code>/<code>-L</code>) are reported.</li>
@@ -4148,6 +4324,7 @@ Each step fully reorders the children of every internal node, so later steps ove
 <p>Notes:</p>
 <ul>
 <li>Reported fields include type (cladogram/phylogram/neither), node count, leaf count, rooted status, dichotomies, leaf labels, internal labels, edges with/without length, cherries, Sackin index, and Colless index.</li>
+<li><code>rooted</code> means the root has exactly two children; a multifurcating root is reported as unrooted.</li>
 </ul>
 <p>Examples:</p>
 <ol>
@@ -4169,8 +4346,8 @@ Each step fully reorders the children of every internal node, so later steps ove
 </ul>
 <p>Notes:</p>
 <ul>
-<li>Node selection: use <code>-n</code> for exact names, <code>-l</code> for a name-list file, or <code>-x</code> for a regular expression. If no selection is provided, no output is generated.</li>
-<li><code>-M</code>: ensure the selected nodes form a clade with at least two terminal nodes.</li>
+<li>Node selection: use <code>-n</code> for exact names, <code>-l</code> for a name-list file, or <code>-x</code> for a regular expression. If no selection is provided, no output is generated and a warning is printed to stderr.</li>
+<li><code>-M</code>: ensure the selected nodes form a clade with at least two terminal nodes. If they do not, no output is generated for that tree and a warning is printed.</li>
 <li><code>--condense</code> / <code>-C</code>: instead of extracting the subtree, replace it with a single node in the original tree. The new node inherits the edge length of the subtree root and receives annotations <code>member=&lt;count&gt;</code> and <code>tri=white</code>.</li>
 <li><code>--context</code> / <code>-c</code>: extend the subtree by N levels above the LCA.</li>
 </ul>

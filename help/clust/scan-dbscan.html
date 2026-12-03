@@ -35,7 +35,7 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-e76432d4.js";
+            window.path_to_searchindex_js = "../../searchindex-6254f353.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../../toc-6f2534e5.js"></script>
@@ -213,7 +213,7 @@
 </li>
 <li>In <code>cluster</code> format, the representative is placed first; in <code>pair</code> format, it is the first column.</li>
 <li>Noise points (points not assigned to any density cluster) are emitted as single-member clusters.</li>
-<li>Metrics are computed on the emitted partition, where each noise point forms its own singleton cluster. Non-finite metric values are emitted as <code>NA</code>.</li>
+<li>Metrics are computed on the emitted partition, where each noise point forms its own singleton cluster. A metric that cannot be computed (e.g. silhouette or Davies-Bouldin when <code>eps</code> leaves a single cluster) is emitted as <code>NA</code>. Under <code>--opt-eps silhouette</code> such a row ranks last, so a real score always wins.</li>
 <li>Silhouette and Davies-Bouldin are computed using the distance-matrix definitions from <code>necom eval partition --matrix</code>. See <code>docs/eval-partition.md</code> for detailed metric definitions.</li>
 <li>Performance: scanning costs <code>steps × O(N²)</code>. Reduce the range or step count for large matrices.</li>
 </ul>

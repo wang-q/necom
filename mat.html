@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-e76432d4.js";
+            window.path_to_searchindex_js = "searchindex-6254f353.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-6f2534e5.js"></script>
@@ -237,7 +237,9 @@ explicit count header.</li>
 <p><strong>Strict PHYLIP (<code>strict</code> mode output)</strong>:</p>
 <ul>
 <li>Follows the original <code>PHYLIP</code> standard.</li>
-<li>Sequence names: strictly truncated to 10 bytes, left-aligned and space-padded.</li>
+<li>Sequence names: strictly truncated to 10 bytes, left-aligned and space-padded. If two names
+become identical after truncation, the conversion fails with an error rather than writing
+indistinguishable rows.</li>
 <li>Numeric format: space-separated, usually kept to 6 decimal places.</li>
 </ul>
 <p>Variants:</p>
