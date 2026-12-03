@@ -2,130 +2,88 @@
 
 ## Unreleased - ReleaseDate
 
-The library had not been published, so this window reshapes the API in place
-instead of deprecating it in stages. Every bullet under Breaking Changes moves a
-public name; the list stays at that level rather than naming each renamed item.
+The library had not been published, so this window reshapes the API in place.
+Entries give the new contract; the full surface is in `docs/library.md`.
 
 ### Breaking Changes
 
-*   `NodeId` is a newtype. A tree hands them out, `id.index()` or
-    `usize::from(id)` gives the raw arena index back, and `NodeId` prints as
-    that index. There is deliberately no `From<usize>`, so a raw integer cannot
-    stand in for a node.
-*   Public accessors lost the `get_` prefix: `Tree::root`, `node`, `leaves`,
-    `leaf_names`, `height`, `distance`, `lca`, `subtree`, `node_by_name`,
-    `property_values`; `Node::property`; `NamedMatrix::names`, `index_of`,
-    `diags`; the `query` and `stat` free functions;
-    `TreeComparison::splits` and `DistanceMatrix::distance`.
-    `MatrixView::get` / `get_or` and `NamedMatrix::get_by_name` keep theirs,
-    because there the verb is the meaning.
-*   `NamedMatrix::names` returns `Vec<&str>` and `diags` returns
-    `Option<&[f32]>`, so reading them no longer allocates.
-*   Flags that chose a computation are enums: `Weighting::Weighted` /
-    `Unweighted` on `Tree::height`, `Tree::node_distance_in`, `query::height`
-    and `stat::diameter`; `SortOrder::Ascending` / `Descending` on
-    `algo::sort_by_name` and `algo::ladderize`. `Weighting::for_tree` is the
-    one place that looks at branch lengths. Flags that switch a single
-    behaviour stay `bool` and now say what `true` does.
-*   Order is part of the contract where it used to be incidental:
-    `Partition::assignment` and `clusters`, `Coordinates::data`, and the
-    `compute_*` helpers return `BTreeMap`, so two runs over one input produce
-    the same table.
-*   `Node` and `Partition` are read-only from outside. Their fields are
-    private; mutation goes through `Tree::set_node_name` / `set_node_length` /
-    `set_node_property` and `Partition::from_assignment`.
-*   `phylo::tree::ops::remove_node(tree, id)` lost its `recursive` flag and
-    deletes the subtree, which is what `Tree::remove_node` always did. Removing
-    a node while leaving its children in the arena was reachable only through
-    the `false` flag and is now crate-internal; `Tree::detach_node` remains the
-    public way to take a subtree out of the tree.
-*   Getters that can find nothing return `Option` instead of a sentinel:
-    `Tree::height`, the `diameter` family, `leaf_names`
-    (`Vec<Option<&str>>`), `NamedMatrix::index`. `MatrixView::get` answers
-    "is there a value here", and the new `get_or` answers "what should the
-    algorithm use here".
-*   `DistanceMatrix` requires `Send + Sync`, which is what lets
-    `EvalTarget::Matrix` hold a `&dyn DistanceMatrix` across threads.
-*   Every public enum is `#[non_exhaustive]`, so a downstream `match` needs a
-    `_` arm: `Algorithm`, `Weighting`, `SortOrder`, `EpsCriterion`, `TreeError`,
-    `CutSpec` and the rest. The option and result structs are too (`Metrics`,
-    `TransformSpec`, `VectorScoreSpec`, `StripTopology`, `SvgOptions`, and the
-    three cut options), so building one from a literal needs `..`. No variant
-    was renamed or removed.
-*   Fallible functions return `necom::Result<T>` over one `necom::Error` enum
-    instead of `anyhow::Error`. The enum is `#[non_exhaustive]`: match the
-    variants you handle (`NodeNotFound`, `NoRoot`, `TreeInvariant`,
-    `DuplicateName`, `DimensionMismatch`, `InvalidParameter`, `UnknownVariant`,
-    `Malformed`, `InputMismatch`, `Parse`, `Context`, `Io`) and let a `_` arm
-    cover the rest. `Error::Parse` still carries `TreeError`, so a syntax error
-    stays distinguishable from an I/O error. `Display` is the whole report and
-    `std::error::Error::source` stays `None` on purpose — a chain printer such
-    as `anyhow`'s `Debug` would otherwise repeat the wrapped message — so reach
-    the cause by matching the variant. `Error` implements
-    `std::error::Error`, so a caller that speaks `anyhow` can keep using `?`;
-    the library itself no longer depends on `anyhow`.
+*   `NodeId` is a newtype over the arena index (`id.index()`), with no
+    `From<usize>`, so a raw integer cannot stand in for a node.
+*   Accessors lost the `get_` prefix (`Tree::root`, `leaf_names`,
+    `NamedMatrix::index_of`, …); `MatrixView::get` / `get_or` and
+    `NamedMatrix::get_by_name` keep theirs.
+*   Accessors that can find nothing return `Option` (`Tree::height`, the
+    `diameter` family, `NamedMatrix::index`), and `names` / `diags` return
+    borrowed slices instead of allocating.
+*   Flags that select a computation are enums: `Weighting` on `height` and the
+    `diameter` family, `SortOrder` on `sort_by_name` and `ladderize`. Flags that
+    switch one behaviour stay `bool`.
+*   Output order is part of the contract: `Partition::assignment` and
+    `Partition::clusters`, `Coordinates::data` and the `compute_*` helpers return
+    `BTreeMap`.
+*   `Node` and `Partition` are read-only from outside; mutation goes through
+    `Tree::set_node_*` and `Partition::from_assignment`.
+*   `phylo::tree::ops::remove_node` lost its `recursive` flag and always deletes
+    the subtree; `Tree::detach_node` takes one out without deleting it.
+*   `DistanceMatrix` requires `Send + Sync`, which lets `EvalTarget::Matrix`
+    hold a `&dyn DistanceMatrix` across threads.
+*   Public enums and option structs are `#[non_exhaustive]`: add `_` to `match`
+    arms and `..` to literals. No variant was renamed or removed.
+*   Fallible functions return `necom::Result<T>` over one `#[non_exhaustive]`
+    `necom::Error` instead of `anyhow::Error`. `Error::Parse` keeps `TreeError`
+    reachable; `Display` is the whole report and `source()` stays `None`, so
+    match the variant to reach the cause. `Error` implements
+    `std::error::Error`, so `anyhow` callers keep `?`.
 
 ### Changed
 
-*   The crate is a workspace: `necom` for algorithms, `necom-cli` for the
-    command-line tool. Console plumbing — argument builders, stream helpers,
-    the parallel writer pool — lives in the CLI, so the library no longer
-    depends on `rayon` or `crossbeam-channel`.
-*   Flat module layout: `src/libs/` is gone, so `necom::libs::clust::hier` is
-    `necom::clust`. Each module re-exports its entry points at the root and
-    keeps its submodules private; `cut::scan` is the documented exception.
-*   Cut entry points share one prefix (`cut_dynamic_tree`, `cut_hybrid`,
-    `cut_median_clade`), and the linkage method is `Linkage` rather than
-    `Method`.
-*   Thresholds and depths are validated in the library, so a bad value gives
-    the same error from the CLI and from a library call — and is rejected
-    before an output file is opened rather than truncating it.
-*   Parameters that travelled in groups are option structs or typed enums:
-    `StripTopology`, `SvgOptions`, `TransformSpec`, `ClusterFormat`,
-    `VectorScoreSpec`.
-*   A tree's distances use one unit for the whole tree — branch lengths when
-    some non-root edge has one, edge count otherwise — so `nwk distance` and
-    the `eval` distance metrics agree.
-*   The SIMD kernels use the `wide` crate instead of nightly `portable_simd`,
-    so `necom` builds on stable Rust.
+*   Split into a workspace: `necom` for algorithms, `necom-cli` for the tool.
+    Console plumbing moved to the CLI, so the library drops `rayon` and
+    `crossbeam-channel`.
+*   Flat module layout: `necom::libs::clust::hier` is now `necom::clust`. The
+    submodules are private; `cut::scan` is the documented exception.
+*   Cut entry points share a prefix (`cut_dynamic_tree`, `cut_hybrid`,
+    `cut_median_clade`), and the linkage method is `Linkage`, not `Method`.
+*   Thresholds and depths are validated in the library, so a bad value fails the
+    same way from the CLI and from a library call, before any output file opens.
+*   Parameter groups are option structs or typed enums: `StripTopology`,
+    `SvgOptions`, `TransformSpec`, `ClusterFormat`, `VectorScoreSpec`.
+*   A tree uses one distance unit throughout — branch lengths when some non-root
+    edge has one, edge count otherwise — so `nwk distance` and the `eval`
+    distance metrics agree.
+*   SIMD kernels use `wide` instead of nightly `portable_simd`, so `necom`
+    builds on stable Rust.
 *   The cluster formatters (`clust::format_flat_clusters`,
     `clust::format_flat_clusters_with_rep`, `cut::format_clusters`,
-    `cut::format_scan_rows`) return `String`. The only step they could fail at
-    was writing into a `String`, which cannot fail, so the `Result` wrapper is
-    gone and callers drop the `?`.
+    `cut::format_scan_rows`) return `String`; writing into one cannot fail.
 
 ### Added
 
 *   `eval::evaluate_overlap` scores two partitions over the samples they share.
 *   Missing pieces of the tree and cut surface: `Tree::set_node_length`,
-    `Tree::detach_node`, `Tree::to_forest`, `cut::validate_method`,
-    `cut::partition_to_labels`, the `LeafDist*` cut methods, and
-    `phylo::read_taxonomy_from_path`.
-*   `CondensedMatrix` implements `MatrixView<f32>`, so `clust::linkage` takes
-    it directly instead of forcing `linkage_inplace` or a wrapper.
+    `detach_node`, `to_forest`, `cut::validate_method`, `cut::partition_to_labels`,
+    the `LeafDist*` cut methods, and `phylo::read_taxonomy_from_path`.
+*   `CondensedMatrix` implements `MatrixView<f32>`, so `clust::linkage` takes it
+    directly instead of forcing `linkage_inplace` or a wrapper.
 *   Documentation as part of the contract: a runnable example in every module
     and on the four entry points the examples build from, `# Errors` on every
     fallible public function, `Debug` on every public type.
-*   A `semver` CI job compares the public API against the last tag. It is
-    advisory until the surface settles.
+*   A `semver` CI job compares the public API against the last tag; advisory
+    until the surface settles.
 
 ### Fixed
 
-*   Empty Newick input reports `no trees found: the input is empty` instead of
-    a nom combinator error, and errors that carry no position no longer print
-    an empty snippet line.
+*   Empty Newick input reports `no trees found: the input is empty`, and errors
+    that carry no position no longer print an empty snippet line.
 *   `CondensedMatrix::new` and `from_vec` compute `N * (N - 1) / 2` with
     `checked_mul`. A size above `2^32` used to wrap the product in release
-    builds, which produced a matrix whose `size` claimed more cells than
-    `data` held, and the first `get` past the real length read out of bounds.
-    `from_vec` now returns `InvalidParameter`; `new` cannot, so it panics with
-    a message saying why.
-*   Every CLI file-open failure names the path. `libs::io::reader` and
-    `writer` add the context once, so a missing input reports
+    builds, yielding a matrix whose `size` claimed more cells than `data` held.
+    `from_vec` now returns `InvalidParameter`; `new` cannot, so it panics with a
+    message saying why.
+*   Every CLI file-open failure names the path: `libs::io::reader` and `writer`
+    add the context once, so a missing input reports
     `cannot open missing.nwk for reading` instead of a bare
-    `No such file or directory`. The 43 call sites that added their own
-    "Failed to open writer for ..." no longer do, which is why the message is
-    the same everywhere.
+    `No such file or directory`.
 
 ## 0.4.3 - 2026-07-29
 
