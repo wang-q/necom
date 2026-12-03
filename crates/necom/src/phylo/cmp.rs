@@ -31,9 +31,14 @@ pub trait TreeComparison {
     /// Compute the Robinson-Foulds (RF) distance between two trees.
     ///
     /// RF distance is the symmetric difference of non-trivial splits: |S1 \ S2| + |S2 \ S1|.
-    /// Returns error if trees have different sets of leaves.
     ///
     /// Note: This computes Unrooted RF distance.
+    ///
+    /// # Errors
+    ///
+    /// Bails when either tree has duplicate leaf names, or when the two trees
+    /// do not have the same leaf set — splits are only comparable over the same
+    /// taxa.
     fn robinson_foulds(&self, other: &Self) -> anyhow::Result<usize>;
 
     /// Compute the Weighted Robinson-Foulds (WRF) distance.
@@ -41,11 +46,21 @@ pub trait TreeComparison {
     /// Sum of absolute differences in branch lengths for all splits.
     /// If a split is missing in one tree, its length is assumed to be 0.
     /// Trivial splits are excluded by default.
+    ///
+    /// # Errors
+    ///
+    /// Bails for the same reasons as [`Self::robinson_foulds`]: duplicate leaf
+    /// names, or leaf sets that differ between the trees.
     fn weighted_robinson_foulds(&self, other: &Self) -> anyhow::Result<f64> {
         self.weighted_robinson_foulds_with_trivial(other, false)
     }
 
     /// Compute the Weighted Robinson-Foulds (WRF) distance with optional trivial splits.
+    ///
+    /// # Errors
+    ///
+    /// Bails for the same reasons as [`Self::robinson_foulds`]: duplicate leaf
+    /// names, or leaf sets that differ between the trees.
     fn weighted_robinson_foulds_with_trivial(
         &self,
         other: &Self,
@@ -56,11 +71,21 @@ pub trait TreeComparison {
     ///
     /// Square root of the sum of squared differences in branch lengths for all splits.
     /// Trivial splits are excluded by default.
+    ///
+    /// # Errors
+    ///
+    /// Bails for the same reasons as [`Self::robinson_foulds`]: duplicate leaf
+    /// names, or leaf sets that differ between the trees.
     fn kuhner_felsenstein(&self, other: &Self) -> anyhow::Result<f64> {
         self.kuhner_felsenstein_with_trivial(other, false)
     }
 
     /// Compute the Kuhner-Felsenstein (KF) distance with optional trivial splits.
+    ///
+    /// # Errors
+    ///
+    /// Bails for the same reasons as [`Self::robinson_foulds`]: duplicate leaf
+    /// names, or leaf sets that differ between the trees.
     fn kuhner_felsenstein_with_trivial(
         &self,
         other: &Self,

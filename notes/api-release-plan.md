@@ -37,7 +37,7 @@
 | C-CONV-TRAITS | 通过 | 不提供 `From`/`AsRef` 式的转换噪音；值语义清楚 |
 | C-SEND-SYNC | 通过 | 公共类型只含标量、`Vec`、`HashMap`/`BTreeMap`、`FixedBitSet`，无 `Rc`/裸指针；`tests/api_assertions.rs` 编译期固定，含补了 `Send + Sync` 超 trait 后的 `EvalTarget` |
 | C-GOOD-ERR | 通过 | 库层 `anyhow` 为主；`TreeError` 是唯一需要程序化区分的情形，类型名保留、加 `#[non_exhaustive]`，`from_file` 后可 `downcast_ref` 取回（D5、C4） |
-| C-FAILURE | 通过 | 138 个返回 `Result` 的公共函数补 `# Errors`；实际不可失败者写明原因 |
+| C-FAILURE | 通过 | 所有返回 `Result` 的公共函数与 trait 方法都有 `# Errors` 段，`clippy::missing_errors_doc` 零告警；实际不可失败者写明原因 |
 | C-EXAMPLE | 通过 | 7 个模块各一条模块级示例，关键入口另有函数级示例（§8） |
 | C-METADATA | 通过 | `categories` 改为 `science` / `science::bioinformatics` / `algorithms`；docs.rs 元数据仍不加（无 feature，见 C2） |
 | C-CRATE-DOC / C-LINK | 通过 | crate 根有模块表与示例；文档内链接可构建 |
@@ -52,7 +52,9 @@
 | C-STRUCT-PRIVATE | 通过 | 公共结构体字段全部私有；`phylo::tree` 的子模块可见性是另一回事（D8） |
 | C-SEALED | 未达成（有意） | `pairmat::MatrixView` 公开且未密封，外部可实现；D4 决定保持开放，作为有意偏离记录 |
 
-### 2.3 差距清单与批次归口
+### 2.3 初始差距清单与批次归口（19 项已全部关闭）
+
+下表是初稿时逐项核出的 19 条差距，最右列是当时的归口批次。三批完成后全部关闭；保留原表作为对照，不在表内逐行删除（关闭结果见 §8）。
 
 | # | 差距 | 证据（文件 + 符号） | 批次 |
 | --- | --- | --- | --- |
@@ -80,7 +82,7 @@
 
 ### 3.1 批次 A —— 契约收紧（文档为主；`#[non_exhaustive]` 属破坏性改动）
 
-1. **补齐 `Debug`。** 给 7 个类型加 `#[derive(Debug)]`：`FeatureVector`、`KMedoids`、`ScanRow`、`EpsCriterion`、`TreeDistance`、`CutSpec`、`EvalTarget`（后两个是 `#[non_exhaustive]` 枚举，derive 不受影响）。顺带新建 `crates/necom/tests/api_assertions.rs` 写一条「公共类型 `Send + Sync`」的编译断言（C-SEND-SYNC 的验收）——`crates/necom` 目前没有 `tests/` 目录，这是首个集成测试文件。
+1. **补齐 `Debug`。** 给 7 个类型加 `#[derive(Debug)]`：`FeatureVector`、`KMedoids`、`ScanRow`、`EpsCriterion`、`TreeDistance`、`CutSpec`、`EvalTarget`（后两个是 `#[non_exhaustive]` 枚举，derive 不受影响）。顺带新建 `crates/necom/tests/api_assertions.rs` 写一条「公共类型 `Send + Sync`」的编译断言（C-SEND-SYNC 的验收）——`crates/necom` 当时没有 `tests/` 目录，这是首个集成测试文件。
 2. **修正 `categories`。** `crates/necom/Cargo.toml` 改成 `["science", "science::bioinformatics", "algorithms"]`；CLI crate 的 `["command-line-utilities", "science"]` 已正确，不动。
 3. **统一错误契约（D5 落地）。** 先修类型丢失：`phylo/tree/io/newick.rs` 的 `from_file` 现在是 `map_err(|e| anyhow!("failed to parse '{}': {}", infile.display(), e))`，把结构化错误格式化成字符串，`downcast_ref` 必然拿不到——改成 `.with_context(|| format!("failed to parse '{}'", infile.display()))`（anyhow 的 downcast 会穿透 `context` 层，1.0.x 的 `context_chain_downcast` 沿链递归查找，已核实源码）。再给 `TreeError` 加 `#[non_exhaustive]`，类型名与 `ParseError` / `LogicError` 两个变体名都保持不动（见 §4.6）。最后 `lib.rs` 增加 Error handling 小节，写明「库层 `anyhow::Result` 为主、解析入口返回 `TreeError`、可用 `downcast_ref` 取回」；`docs/library.md` 同步，并用一条 doctest 钉住 downcast 的用法。
 4. **处理公共路径上的 panic。** `pairmat::extract_common_lower_triangle` 里的 `.expect("common name missing in m1")` / `m2` 改成 `bail!`（逻辑上不可达，但公共函数不该带 `expect`）；`eval/distance.rs` 6 处、`eval/coordinates.rs` 3 处、`cut/simple.rs:160` 的 `expect` 一并收成 `bail!` 或改写为不可失败的形式——这三个文件没有 `mod tests`，全部在生产路径上；`clust::hier` 的 NN-chain `expect` 保留，但要在模块 doc 写出「输入矩阵尺寸决定行数，长度不符会在 `CondensedMatrix::from_vec` 先被拒绝」这一前置条件。`phylo/tree/algo.rs:1163` 与 `phylo/tree/distance.rs:203` 在 `#[cfg(test)]` 内，不处理。`ScoringMatrix::set_size` 已是 `anyhow::Result` + `# Errors`，原稿记作 `assert!` / `# Panics` 与代码不符，无需改动。
@@ -97,7 +99,7 @@
 3. **bool 参数改枚举（D7）。** 在 `phylo::tree` 里加 `pub enum Weighting { Weighted, Unweighted }` 与 `pub enum SortOrder { Ascending, Descending }`；`Tree::height`、`Tree::node_distance_in`、`query::height`、`stat::diameter` 收 `Weighting`（`node_distance_in` 是 `eval::TreeDistance` 正在用的距离入口，`TreeDistance` 内部的 `weighted: bool` 字段随之换成枚举）；`algo::sort_by_name`、`algo::ladderize` 收 `SortOrder`。三处**保留 bool**：`Tree::reroot_at(process_support_values)`、`Tree::replace_annotations(skip_internal, skip_leaf)`、`feature::load_feature_vectors(is_bin)`——都是单个开关，语义由参数名承担，抽枚举只多一个公开类型；改为在 doc 首句写明 `true` 的含义。`Tree::diameter_weighted` / `diameter_unweighted` 已存在，保持。
 4. **确定性容器（D6）。** `Partition::assignment` 与 `clusters` 返回 `BTreeMap`；`Coordinates::data` 返回 `&BTreeMap`；`balance`/`stat` 的 `compute_avg_clade_distances`、`compute_node_heights`、`compute_root_distances` 返回 `BTreeMap`（`compute_avg_clade_distances` 在 `balance.rs` 与 `stat.rs` 各有一份，两处都改；重复实现是否合并留到 C6 审计）；`clusters` 的 `Vec<NodeId>` 按 id 升序。输入侧 `from_assignment(HashMap)`、`Coordinates::new(HashMap)` 不变。
 5. **`NamedMatrix::names` 返回 `Vec<&str>`。** 调用方多处要 `&str`，`&String` 只是历史。
-6. **补 `# Examples`。** 每个模块至少一条可运行的 doctest；`Tree::from_newick`、`Tree::from_file`、`eval::partition::load_partition`、`clust::linkage`、`mat` 的矩阵构造各一条。纯文档改动，可单独一轮发布（见 §3.4），**不计入 B 的验收范围**。
+6. **补 `# Examples`。** 每个模块至少一条可运行的 doctest；`Tree::from_newick`、`Tree::from_file`、`eval::partition::load_partition`、`clust::linkage` 各一条（矩阵构造的示例落在 `pairmat` 的模块级示例里，CLI 的 `mat` 子命令不在库文档范围内）。纯文档改动，可单独一轮发布（见 §3.4），**不计入 B 的验收范围**。
 
 **验收：** 通过 §5 的硬门槛（第 6 项 `# Examples` 另立一轮）；额外跑 `cargo test --workspace -- --test-threads=1`（与 CI 一致），并重跑 CLI 全部子命令的集成测试。命名验收：`rg 'fn get_' crates/necom/src/` 只应命中白名单三项（`MatrixView::get` / `get_or`、`NamedMatrix::get_by_name`）；`rg '\.get_' crates/ docs/` 同样只应命中这三项。
 
@@ -225,7 +227,7 @@
 - `Tree::from_file` 的 doc 首句写明「reads every tree」（A7）。
 - `eval` 的编排函数留在库里，但定位为「编排辅助」（C5）。
 
-> 维护规则：决策变更时同步改 §3 的对应批次项与 §2.3 的归口，不要只改 §4；某批次完成后从 §2.3 删掉该行，并保持 §3 与 §5 的命令一致。
+> 维护规则：决策变更时同步改 §3 的对应批次项与 §2.3 的归口，不要只改 §4；§2.3 保留初稿清单，关闭状态记在 §8，新发现的差距追加到表尾。§3 与 §5 的命令保持一致。
 
 ## 5. 完成判据
 
@@ -278,7 +280,7 @@ cargo package -p necom --list --allow-dirty
 
 ### 批次 A（已完成，见提交 `refactor!: tighten the public API contracts`）
 
-七项全部落地：7 个类型补 `Debug`（`EvalTarget` 手写实现，因为持 `&dyn DistanceMatrix`）、`categories`、`TreeError` 加 `#[non_exhaustive]` + `from_file` 改 `.with_context`、`expect` 清理（`eval` 两文件与 `cut::simple` 一并处理）、138 个 `Result` 函数补 `# Errors`、4 个枚举 `#[non_exhaustive]`、模块契约。新增 `crates/necom/tests/api_assertions.rs` 做 `Send + Sync` 编译断言。
+七项全部落地：7 个类型补 `Debug`（`EvalTarget` 手写实现，因为持 `&dyn DistanceMatrix`）、`categories`、`TreeError` 加 `#[non_exhaustive]` + `from_file` 改 `.with_context`、`expect` 清理（`eval` 两文件与 `cut::simple` 一并处理）、返回 `Result` 的公共函数与 trait 方法补 `# Errors`（`clippy::missing_errors_doc` 零告警，见 §8 发布前复核）、4 个枚举 `#[non_exhaustive]`、模块契约。新增 `crates/necom/tests/api_assertions.rs` 做 `Send + Sync` 编译断言。
 
 已知例外：`EvalTarget` 不满足 `Sync`（`&dyn DistanceMatrix` 没带 `Sync` 超 trait）。断言文件里记了这个例外，签名是否补 `+ Sync` 留待后续决定。
 
@@ -312,7 +314,7 @@ cargo package -p necom --list --allow-dirty
 | `pairmat` | `CondensedMatrix::from_vec` 对称读取 + `NamedMatrix::from_pair_scores_reader` |
 | `phylo` | `from_newick` → `len`、`leaf_names`、`name_id` + `lca` |
 
-函数级改动四处：`Tree::from_newick`（原示例只有 `println!`，改成断言 `TreeError::ParseError`）、`Tree::from_file`（多树文件 + `downcast_ref` 取回 `TreeError`）、`load_partition`（`tempfile` 写 Cluster 格式）、`linkage`（pair 表 → steps → `to_tree`）。
+函数级改动四处：`Tree::from_newick`（原示例只有 `println!`，改成断言 `TreeError::ParseError`）、`Tree::from_file`（多树文件 + `downcast_ref` 取回 `TreeError`）、`load_partition`（`tempfile` 写 Cluster 格式）、`linkage`（`CondensedMatrix` → steps → `to_tree`）。
 
 连带整理：`lib.rs` 上 `cut` / `eval` / `linalg` 三处 `///` 单行说明删掉——文件内已有 `//!`，两者会被拼成重复段落；`eval` 模块 doc 里的 `([`evaluate`](crate::eval::evaluate))` 去掉显式路径，否则在新位置触发 `rustdoc::redundant_explicit_links`。
 
@@ -324,12 +326,33 @@ cargo package -p necom --list --allow-dirty
 | --- | --- |
 | C1 semver 门禁 | `build.yml` 新增 `semver` job：`fetch-depth: 0`（默认浅克隆没有 tag）→ `git describe --tags --abbrev=0` 取基线 → `obi1kenobi/cargo-semver-checks-action@v2`，参数 `package: necom`、`baseline-rev`、`feature-group: default`（输入名按 `action.yml` 核对过）。`continue-on-error: true`：破坏性批次还在落地、版本由维护者手动定，此时阻断只会挡住自己；API 定稿后删掉这一行即变门禁 |
 | C2 README | 新增「Versioning」小节：pre-1.0、破坏性改动集中在发布窗口而非散落在 patch 里、升级前看 `CHANGELOG.md` 的 Breaking 段。docs.rs 元数据按原计划不加（当前没有 feature） |
-| C3 `#[must_use]` | 只加在两处「丢掉返回值是静默 bug」的地方：`TransformSpec::with_*` 五个 builder（`self` 进 `Self` 出，`spec.with_scale(2.0);` 是空操作）、`Tree::to_newick*` / `to_dot` / `to_svg` 五个字符串渲染器。原稿点名的 `linalg::vector_score`、`Tree` 的路径/距离查询都返回 `Result`，`Result` 与 `Option` 在 `std` 里已是 `#[must_use]`，再加一遍不产生任何新告警 |
+| C3 `#[must_use]` | 只加在两处「丢掉返回值是静默 bug」的地方：`TransformSpec::with_*` 四个 builder（`with_max_val` / `with_scale` / `with_offset` / `with_normalize`，`self` 进 `Self` 出，`spec.with_scale(2.0);` 是空操作）、`Tree::to_newick*` / `to_dot` / `to_svg` 五个字符串渲染器。原稿点名的 `linalg::vector_score`、`Tree` 的路径/距离查询都返回 `Result`，`Result` 与 `Option` 在 `std` 里已是 `#[must_use]`，再加一遍不产生任何新告警 |
 | C4 `necom::Error` | 不加。`TreeError` 已覆盖唯一需要程序化区分的情形（解析 vs I/O，可 `downcast_ref`），其余失败对调用方只有「打印出来」一个用途；引入 `necom::Error` 要改几十个入口的返回类型，换来的只是把 `anyhow` 的字符串分三类。`# Errors` 是文档契约，不是类型契约 |
 | C5 eval 编排层 | `eval` 模块 doc 新增「Core metrics vs. orchestration」小节：指标函数是接口，`EvalTarget` / `run_single` / `run_batch` 只是把「哪类输入对应哪组指标 + 表头 + `NA` 渲染」收在一处；要别的输出格式就直接调指标函数，别去后处理这些文本。`run_batch` 补上「一个 group 失败即整体失败，消息带 group 名」 |
 | C6 `tree` 子模块审计 | 逐个核 `pub fn` 的调用点：`support::compute_all_bitsets` 只有同模块的 `count_clades` / `annotate_support` 在用，降为 `pub(crate)`；`query::count_descendants` 只被自己的测试调用，但它是合法的「子树节点数」查询，删掉就变成死代码，保留公开并在 doc 写明「每次调用重建计数」；其余（`ops` / `query` / `stat` / `algo` / `balance` / `distance` / `support` / `traversal`）都有库内或 CLI 调用点，保留 |
 
 顺带收掉批次 B 遗留的 `EvalTarget` 例外：给 `DistanceMatrix` 加 `Send + Sync` 超 trait（两个实现都是纯数据，天然满足），`&dyn DistanceMatrix` 随之可跨线程，`tests/api_assertions.rs` 里 `EvalTarget<'static>` 进入断言清单，文件头那段「无法列入」的说明改写。这是给公开 trait 加约束，属破坏性改动，已进 `CHANGELOG.md` 的 Breaking 段。
+
+### 发布前复核（2026-12-03，第二轮）
+
+以本计划为基准，把三批的每一项与验收命令对代码重跑了一遍。多数声明成立，**两处与「已完成」不符**，已修：
+
+| 复核项 | 实际状态 | 处理 |
+| --- | --- | --- |
+| `# Errors` 覆盖 | `clippy -W clippy::missing_errors_doc` 报 29 处：`phylo/cmp.rs` 的 `TreeComparison` 5 个方法、`Tree` 24 个方法（`set_node_name` … `to_forest`、`from_reader`）。这些函数只有散文一句（"Bails when…"）或完全没有说明，与 §2.2 的「138 个补 `# Errors`」不符 | 逐个补 `# Errors`，内容按实现里的 `bail!` 条件写（`replace_annotations`、`remove_degree_two_nodes` 实际不可失败，写明原因）。重跑 lint 归零 |
+| 三处保留 bool 的语义 | `feature::load_feature_vectors{,_from_reader}` 已写 `is_bin` 的 `true` 含义；`Tree::reroot_at` 只说 "optionally shifting"，`Tree::replace_annotations` 对 `skip_internal` / `skip_leaf` 一字未提 | 补两个方法的参数语义；`replace_annotations` 同时写明「匹配不到的名字跳过、重名只改第一个」 |
+
+复核为真的项（抽查 → 逐条过，均与代码一致）：7 个类型 `Debug`（`EvalTarget` 手写）、`categories`、`TreeError` `#[non_exhaustive]` + `from_file` 的 `.with_context`、`expect` 清理（生产路径只剩 `clust/hier.rs` 的 3 处 NN-chain，模块 doc 有前置条件）、本批新增的 4 个枚举 `#[non_exhaustive]`、`NodeId` newtype（无 `From<usize>`）、`fn get_` 只剩 `get` / `get_or` / `get_by_name`、`BTreeMap` 五处、`names -> Vec<&str>` / `diags -> Option<&[f32]>`、`Weighting` / `SortOrder` 及其调用点、7 个模块级示例 + 4 个函数级示例、`MatrixView` 契约（含自洽性条款与三个实现）、`tree` 八个子模块的稳定承诺、semver job（`baseline-rev` / `feature-group` / `continue-on-error`）、README 的 Versioning 段、9 处 `#[must_use]`（4 个 builder + 5 个渲染器）、eval 的「Core metrics vs. orchestration」、`compute_all_bitsets` 降 `pub(crate)` 与 `count_descendants` 保留说明、`api_assertions.rs` 的 43 个断言（含 `EvalTarget<'static>`）、`CondensedMatrix` 的 `MatrixView` 实现。
+
+文档侧同步修正：C-FAILURE 判据从「138 个」改成 `clippy::missing_errors_doc` 零告警（原数字与代码对不上，也不再依赖易漂移的计数）；C3 的「五个 builder」改为四个；§2.3 保留初稿清单、不再逐行删除；§3.1 的「目前没有 `tests/`」改为历史时态；§3.2 的 `mat` 措辞改为「矩阵构造示例落在 `pairmat`」。`CHANGELOG.md` 的枚举措辞改为 "Five more enums are `#[non_exhaustive]`"，避免读成库里只有五个。
+
+复核命令：
+
+```
+cargo clippy -p necom --lib -- -W clippy::missing_errors_doc   # 0 warnings
+rg 'fn get_' crates/necom/src/                                  # 仅 get / get_or / get_by_name
+rg '\.get_' crates/ docs/                                       # 仅上述三项的方法调用
+```
 
 ### 三批之后的硬门槛（本机实跑，2026-12-03）
 

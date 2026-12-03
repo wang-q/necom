@@ -42,10 +42,10 @@
     `compute_node_heights`, `compute_root_distances`, and
     `compute_avg_clade_distances` return `BTreeMap`. The constructors still
     accept a `HashMap`.
-*   `Algorithm`, `ScoreMode`, `ScoreConversion`, `EpsCriterion`, and `TreeError`
-    are `#[non_exhaustive]`, so a downstream `match` over them needs a `_` arm.
-    The variants themselves are unchanged: `TreeError` keeps `ParseError` and
-    `LogicError`.
+*   Five more enums are `#[non_exhaustive]`: `Algorithm`, `ScoreMode`,
+    `ScoreConversion`, `EpsCriterion`, and `TreeError`, so a downstream `match`
+    over them needs a `_` arm. The variants themselves are unchanged:
+    `TreeError` keeps `ParseError` and `LogicError`.
 *   `eval::DistanceMatrix` now declares `Send + Sync` as supertraits. Every
     implementation in this crate already satisfies them; the bound is what makes
     a `&dyn DistanceMatrix` — the payload of `EvalTarget::Matrix` — shareable

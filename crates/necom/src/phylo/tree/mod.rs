@@ -162,6 +162,8 @@ impl Tree {
 
     /// Set the name of a node.
     ///
+    /// # Errors
+    ///
     /// Bails when the node is missing or deleted.
     pub fn set_node_name(
         &mut self,
@@ -178,6 +180,8 @@ impl Tree {
     }
 
     /// Attach a structured (e.g. NHX) property to a node.
+    ///
+    /// # Errors
     ///
     /// Bails when the node is missing or deleted.
     pub fn set_node_property(
@@ -197,6 +201,8 @@ impl Tree {
 
     /// Set the length of a node's branch.
     ///
+    /// # Errors
+    ///
     /// Bails when the node is missing or deleted. Non-finite and non-positive
     /// lengths are stored as "no length", so `NaN`, `-1.0`, and `0.0` all clear
     /// the branch length.
@@ -212,11 +218,14 @@ impl Tree {
 
     /// Detach a node and its subtree from its parent without deleting it.
     ///
-    /// The detached node becomes parentless. Bails when the node is missing or
-    /// deleted. The subtree stays in the arena, so [`Self::len`] still counts
-    /// it even though no traversal from the root reaches it — this is the only
-    /// remaining way to produce such a state, since [`Self::remove_node`] is
-    /// always recursive.
+    /// The detached node becomes parentless. The subtree stays in the arena, so
+    /// [`Self::len`] still counts it even though no traversal from the root
+    /// reaches it — this is the only remaining way to produce such a state,
+    /// since [`Self::remove_node`] is always recursive.
+    ///
+    /// # Errors
+    ///
+    /// Bails when the node is missing or deleted.
     pub fn detach_node(&mut self, id: NodeId) -> anyhow::Result<()> {
         let parent = match self.node(id) {
             Some(node) => node.parent(),
@@ -234,6 +243,10 @@ impl Tree {
     }
 
     /// Set a node as the root of the tree.
+    ///
+    /// # Errors
+    ///
+    /// Bails when the node is missing or deleted.
     pub fn set_root(&mut self, id: NodeId) -> anyhow::Result<()> {
         if self.node(id).is_none() {
             anyhow::bail!("node {} not found or deleted", id);
@@ -245,6 +258,11 @@ impl Tree {
     // --- Delegation to ops ---
 
     /// Add a child node under a parent.
+    ///
+    /// # Errors
+    ///
+    /// Bails when either id is missing or deleted, when `child_id` already has
+    /// a parent, or when `parent_id` and `child_id` are the same.
     pub fn add_child(
         &mut self,
         parent_id: NodeId,
@@ -255,8 +273,11 @@ impl Tree {
 
     /// Remove a node and its whole subtree.
     ///
-    /// Bails when the node is missing or already deleted. Use
-    /// [`Self::detach_node`] to detach a subtree without deleting it.
+    /// Use [`Self::detach_node`] to detach a subtree without deleting it.
+    ///
+    /// # Errors
+    ///
+    /// Bails when the node is missing or already deleted.
     pub fn remove_node(&mut self, id: NodeId) -> anyhow::Result<()> {
         if self.node(id).is_none() {
             anyhow::bail!("node {} not found or deleted", id);
@@ -277,6 +298,10 @@ impl Tree {
     }
 
     /// Collapse an internal node by splicing its children to its parent.
+    ///
+    /// # Errors
+    ///
+    /// Bails when the node is missing or deleted, or when it is the root.
     pub fn collapse_node(&mut self, id: NodeId) -> anyhow::Result<()> {
         ops::collapse_node(self, id)
     }
@@ -292,11 +317,21 @@ impl Tree {
     }
 
     /// Insert a new parent above `child_id`, returning the new node's ID.
+    ///
+    /// # Errors
+    ///
+    /// Bails when `child_id` is missing or deleted, or when it has no parent
+    /// (the root).
     pub fn insert_parent(&mut self, child_id: NodeId) -> anyhow::Result<NodeId> {
         ops::insert_parent(self, child_id)
     }
 
     /// Insert a common parent above two sibling nodes.
+    ///
+    /// # Errors
+    ///
+    /// Bails when `id1` and `id2` are the same node, when either is missing or
+    /// deleted, or when the two nodes are not siblings.
     pub fn insert_parent_pair(
         &mut self,
         id1: NodeId,
@@ -306,11 +341,23 @@ impl Tree {
     }
 
     /// Remove all internal nodes with exactly one child.
+    ///
+    /// # Errors
+    ///
+    /// Never in practice: the ids are collected and re-checked immediately
+    /// before each collapse, so the two conditions `collapse_node` rejects (a
+    /// missing node, or the root) cannot reach it. The `Result` is kept for
+    /// symmetry with the other topology operations.
     pub fn remove_degree_two_nodes(&mut self) -> anyhow::Result<()> {
         ops::remove_degree_two_nodes(self)
     }
 
     /// Deroot the tree by converting a binary root into a multifurcating root.
+    ///
+    /// # Errors
+    ///
+    /// Bails when the tree is empty or its root id no longer resolves. A root
+    /// that is not binary is returned unchanged, not reported as an error.
     pub fn deroot(&mut self) -> anyhow::Result<()> {
         ops::deroot(self)
     }
@@ -324,6 +371,16 @@ impl Tree {
     }
 
     /// Replace node names or append NHX-style annotations from a mapping.
+    ///
+    /// `skip_internal: true` leaves internal nodes untouched; `skip_leaf: true`
+    /// leaves leaves untouched. A name that matches several nodes rewrites only
+    /// the first and logs a warning.
+    ///
+    /// # Errors
+    ///
+    /// Never: a mapping entry that matches no node is skipped rather than
+    /// reported. The `Result` is kept so a future strict mode can reject a
+    /// partial mapping without changing the signature.
     pub fn replace_annotations(
         &mut self,
         mode: AnnotationMode,
@@ -335,6 +392,15 @@ impl Tree {
     }
 
     /// Reroot the tree at `new_root_id`, optionally shifting support values.
+    ///
+    /// `process_support_values: true` moves the support value found at the old
+    /// root onto its new position; `false` leaves support annotations where
+    /// they are.
+    ///
+    /// # Errors
+    ///
+    /// Bails when `new_root_id` is missing or deleted, or when the reroot walk
+    /// would create a cycle (only reachable for a hand-built arena).
     pub fn reroot_at(
         &mut self,
         new_root_id: NodeId,
@@ -352,6 +418,11 @@ impl Tree {
     }
 
     /// Condense the subtree rooted at `sub_root_id` into a single named node.
+    ///
+    /// # Errors
+    ///
+    /// Bails when `sub_root_id` is missing or deleted, or when the replacement
+    /// node cannot be attached to the old parent.
     pub fn condense_subtree(
         &mut self,
         sub_root_id: NodeId,
@@ -379,6 +450,10 @@ impl Tree {
     }
 
     /// Extract a subtree rooted at `root_id` as a new Tree.
+    ///
+    /// # Errors
+    ///
+    /// Bails when `root_id` is missing or deleted.
     pub fn extract_subtree(&self, root_id: NodeId) -> anyhow::Result<Tree> {
         traversal::extract_subtree(self, root_id)
     }
@@ -391,16 +466,31 @@ impl Tree {
     // --- Delegation to query ---
 
     /// Return the path from root to `id` (inclusive).
+    ///
+    /// # Errors
+    ///
+    /// Bails when `id` is missing or deleted, when it is detached from the
+    /// root, or when the parent chain contains a cycle.
     pub fn path_from_root(&self, id: NodeId) -> anyhow::Result<Vec<NodeId>> {
         query::path_from_root(self, id)
     }
 
     /// Find the Lowest Common Ancestor (LCA) of two nodes.
+    ///
+    /// # Errors
+    ///
+    /// Bails when either id is missing or detached from the root, or when the
+    /// two nodes have no common ancestor (they come from different trees).
     pub fn common_ancestor(&self, a: NodeId, b: NodeId) -> anyhow::Result<NodeId> {
         query::common_ancestor(self, a, b)
     }
 
     /// Find the Lowest Common Ancestor (LCA) of multiple nodes.
+    ///
+    /// # Errors
+    ///
+    /// Bails when `nodes` is empty, or when any id is missing or detached from
+    /// the root, or when two of them have no common ancestor.
     pub fn lca(&self, nodes: &[NodeId]) -> anyhow::Result<NodeId> {
         query::lca(self, nodes)
     }
@@ -411,12 +501,22 @@ impl Tree {
     /// `0.0`; on a cladogram it is therefore `0.0` for adjacent nodes. Use
     /// [`Tree::node_distance`] when a single unit should be chosen for the
     /// whole tree.
+    ///
+    /// # Errors
+    ///
+    /// Bails when either node is missing or detached from the root, or when the
+    /// ancestor walk detects a cycle.
     pub fn distance(&self, a: NodeId, b: NodeId) -> anyhow::Result<(f64, usize)> {
         query::distance(self, a, b)
     }
 
     /// Distance between two nodes. Uses branch lengths if the tree has any
     /// non-root branch length, else edge count.
+    ///
+    /// # Errors
+    ///
+    /// Bails under the same conditions as [`Self::distance`]: a missing or
+    /// detached node, or a cycle in the parent chain.
     pub fn node_distance(&self, a: NodeId, b: NodeId) -> anyhow::Result<f64> {
         query::node_distance(self, a, b)
     }
@@ -426,6 +526,11 @@ impl Tree {
     /// Prefer this over [`Self::node_distance`] in loops: pick the unit once
     /// with [`Weighting::for_tree`] and reuse it, so the tree is not rescanned
     /// per call.
+    ///
+    /// # Errors
+    ///
+    /// Bails under the same conditions as [`Self::distance`]: a missing or
+    /// detached node, or a cycle in the parent chain.
     pub fn node_distance_in(
         &self,
         a: NodeId,
@@ -552,6 +657,11 @@ impl Tree {
     /// The whole input is consumed before parsing, so only `std::io::Read` is
     /// required.
     ///
+    /// # Errors
+    ///
+    /// Returns an error if the reader fails or if the content is not valid
+    /// Newick.
+    ///
     /// # Example
     /// ```
     /// use std::io::Cursor;
@@ -640,6 +750,10 @@ impl Tree {
     /// `height` must be non-negative. `0.0` selects the tier-based cladogram
     /// mode; a positive value scales the branches to that height. A negative
     /// height is an error.
+    ///
+    /// # Errors
+    ///
+    /// Bails when `height` is negative.
     pub fn to_forest(&self, height: f64) -> anyhow::Result<String> {
         io::to_forest(self, height)
     }
