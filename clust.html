@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-6254f353.js";
+            window.path_to_searchindex_js = "searchindex-94beb0b2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-6f2534e5.js"></script>
@@ -231,7 +231,12 @@ connected regions to fade, naturally separating out modules.</li>
 <li><strong>Input</strong>: Pairwise similarities <code>.tsv</code> (higher is better).</li>
 <li><strong>Output</strong>: <code>cluster</code> (default) or <code>pair</code> format, controlled by <code>--format</code>.</li>
 <li><strong>Defaults</strong>: <code>--inflation 2.0</code>, <code>--prune 1e-5</code>, <code>--max-iter 100</code>.</li>
-<li><strong>Note</strong>: <code>--max-iter</code> must be greater than 0.</li>
+<li><strong>Note</strong>: <code>--max-iter</code> must be greater than 0. If the matrix is still changing when the limit is
+reached, a warning goes to stderr and the clusters are the last iterate, not a fixed point.</li>
+<li><strong>Note on <code>--prune</code></strong>: it only governs pruning <em>between</em> iterations. Similarities at or below
+<code>1e-5</code> (and all negative values) are already dropped when the sparse matrix is built, so
+<code>--prune 0</code> does not bring such edges back. The convergence test has its own default tolerance
+of <code>1e-5</code> and is not affected by <code>--prune</code> either.</li>
 </ul>
 <h3 id="connected-components-cc"><a class="header" href="#connected-components-cc">Connected Components (CC)</a></h3>
 <ul>
@@ -331,7 +336,8 @@ printed as <code>NA</code>.</li>
 <li><strong>Performance</strong>: Scanning costs <code>steps × O(N²)</code>; reduce the range or step count for large
 matrices.</li>
 <li><strong>Note</strong>: The explicit <code>end</code> value of <code>--scan</code> is always included, even if the step size does not
-divide the interval evenly.</li>
+divide the interval evenly, and a range is rejected before any clustering runs when it would exceed
+the scan cap.</li>
 </ul>
 <h3 id="upgma"><a class="header" href="#upgma">UPGMA</a></h3>
 <ul>

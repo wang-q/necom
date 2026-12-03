@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-6254f353.js";
+            window.path_to_searchindex_js = "searchindex-94beb0b2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-6f2534e5.js"></script>
@@ -203,7 +203,8 @@ necom = { git = "https://github.com/wang-q/necom" }
 <p>Everything lives directly under <code>necom::</code>. <code>clust</code>, <code>cut</code>, <code>eval</code>, and <code>pairmat</code> re-export their
 public items at the module root and keep their submodules private, so <code>necom::clust::linkage</code> is the
 only path to that function. Two exceptions are documented: <code>cut::scan</code> keeps its deep path
-(<code>ScanParams</code>, <code>run_scan</code>, <code>MAX_SCAN_STEPS</code>), and <code>phylo::tree</code> keeps <code>algo</code>, <code>balance</code>, <code>distance</code>,
+(<code>ScanParams</code>, <code>run_scan</code>, <code>run_count_scan</code>, <code>MAX_SCAN_STEPS</code> — the constant itself is defined in
+<code>necom::scan</code> and re-exported there), and <code>phylo::tree</code> keeps <code>algo</code>, <code>balance</code>, <code>distance</code>,
 <code>ops</code>, <code>query</code>, <code>stat</code>, <code>support</code>, and <code>traversal</code> public while <code>io</code> is private. <code>phylo::Tree</code> is
 the canonical name for the tree type; <code>phylo::tree::Tree</code> is the same type.</p>
 <h2 id="module-map"><a class="header" href="#module-map">Module map</a></h2>
@@ -216,7 +217,8 @@ the canonical name for the tree type; <code>phylo::tree::Tree</code> is the same
 <tr><td><code>clust</code></td><td><code>Dbscan</code>, <code>KMedoids</code>, <code>Mcl</code>, <code>linkage</code> / <code>linkage_inplace</code> / <code>to_tree</code>, <code>nj</code>, <code>upgma</code>, <code>scan</code>, <code>connected_components</code></td></tr>
 <tr><td><code>cut</code></td><td><code>Method</code>, <code>CutSpec</code>, <code>cut</code> / <code>dispatch_cut</code>, the <code>cut_*</code> strategies, <code>Partition</code> / <code>Cluster</code> / <code>ClusterId</code></td></tr>
 <tr><td><code>eval</code></td><td>External metrics (<code>evaluate</code>, <code>evaluate_overlap</code>, <code>Metrics</code>), distance metrics, coordinate metrics</td></tr>
-<tr><td><code>pairmat</code></td><td><code>CondensedMatrix</code>, <code>NamedMatrix</code>, <code>MatrixView</code>, <code>ScoringMatrix</code></td></tr>
+<tr><td><code>pairmat</code></td><td><code>CondensedMatrix</code>, <code>NamedMatrix</code>, <code>MatrixView</code>, <code>ScoringMatrix</code>, <code>write_phylip_matrix</code> / <code>write_subset</code> / <code>write_pair_scores</code>, <code>MatrixFormat</code>, <code>NonFiniteToken</code></td></tr>
+<tr><td><code>scan</code></td><td><code>ScanRange</code> / <code>CountRange</code>: validated <code>start,end,step</code> sweeps shared by <code>cut scan-*</code> and <code>clust scan-dbscan</code></td></tr>
 <tr><td><code>phylo</code></td><td><code>Tree</code>, <code>Node</code>, Newick I/O, comparisons, rendering</td></tr>
 <tr><td><code>feature</code></td><td><code>FeatureVector</code> for <code>mat from-vector</code> and coordinate metrics</td></tr>
 <tr><td><code>linalg</code></td><td>Distance and similarity primitives</td></tr>
@@ -244,6 +246,20 @@ fn parse_or_report(path: &amp;str) {
 }
 <span class="boring">}</span></code></pre>
 <p>A downstream <code>match</code> on <code>TreeError</code> needs a <code>_</code> arm too: that enum is <code>#[non_exhaustive]</code> as well.</p>
+<p>Path loaders come in pairs: each <code>*_from_reader</code> has a path-based counterpart
+(<code>Tree::from_file</code>, <code>read_taxonomy_from_path</code>, <code>Coordinates::from_path</code>,
+<code>load_partition</code>). The path version opens the file and puts the path into
+<code>Error::Io { path: Some(..) }</code>, so an open failure names the input:</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>use necom::eval::Coordinates;
+use necom::Error;
+
+match Coordinates::from_path("coords.tsv") {
+    Err(Error::Io { path, .. }) =&gt; eprintln!("cannot open {}", path.unwrap().display()),
+    other =&gt; { /* ... */ }
+}
+<span class="boring">}</span></code></pre>
 <p>The variants group by what a caller can do about them:</p>
 <div class="table-wrapper">
 <table>
@@ -304,6 +320,11 @@ for tree in &amp;trees {
 <p><code>linkage()</code> accepts anything implementing <code>MatrixView&lt;f32&gt;</code>, including a
 <code>CondensedMatrix</code>. <code>linkage_inplace()</code> takes a <code>CondensedMatrix</code> by value and
 reuses its buffer instead of copying it, which matters for large matrices.</p>
+<p>The clustering constructors validate their parameters: <code>Dbscan::new</code>,
+<code>Mcl::new</code>, and <code>KMedoids::new</code> return <code>Result</code> and reject non-positive sizes.
+<code>Mcl::perform_clustering</code> returns an <code>MclOutcome</code> (<code>clusters</code>, <code>iterations</code>,
+<code>converged</code>), so a run that stopped at <code>max_iter</code> is distinguishable from one
+that converged.</p>
 <pre class="playground"><code class="language-rust">use necom::clust::{linkage, to_tree, Linkage};
 use necom::pairmat::CondensedMatrix;
 
@@ -429,6 +450,12 @@ fn main() -&gt; necom::Result&lt;()&gt; {
 <p>If the two partitions label partly different sample sets, <code>evaluate</code> is an <code>Err</code> rather than
 silently scoring the intersection. Use <code>evaluate_overlap</code> to score the shared samples on purpose;
 it is an <code>Err</code> when the two partitions share nothing at all.</p>
+<p>The same pre-flight checks the CLI uses are public, so a library caller can report all problems
+before rendering a single row: <code>ensure_aligned(a, b)</code> rejects partitions whose sample sets differ,
+<code>ensure_covered(partition, names, source)</code> reports samples that a distance matrix or coordinate set
+does not contain, and <code>retain_reference(reference, partition)</code> drops samples the reference does not
+have (the <code>--no-singletons</code> case). They return <code>necom::Error</code>; <code>evaluate</code> keeps its strict
+sample-set contract and never checks distance or coordinate coverage itself.</p>
 <p><code>Metrics</code> derives <code>PartialEq</code>, and because every field is <code>Option</code>, two results computed from the
 same input compare equal — which <code>NaN</code> fields could never do.</p>
 <p>Distance-based and coordinate-based metrics are separate entry points

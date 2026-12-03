@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-6254f353.js";
+            window.path_to_searchindex_js = "searchindex-94beb0b2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-6f2534e5.js"></script>
@@ -220,7 +220,9 @@ covering information extraction, structural manipulation, and visualization.</p>
 <p>Compute distances between nodes or generate a distance matrix. Use <code>--mode</code> to select root, parent,
 pairwise, lca, or phylip output. All modes use one unit per tree: if the tree has any positive
 non-root branch length, distances are sums of branch lengths; otherwise they are edge counts. A
-length attached to the root is ignored, so <code>(A,B)Root:100;</code> is treated as a cladogram.</p>
+length attached to the root is ignored, so <code>(A,B)Root:100;</code> is treated as a cladogram. In <code>phylip</code>
+mode, unnamed nodes are labelled <code>#&lt;id&gt;</code> (with <code>_1</code>, <code>_2</code>, … on collision) and named nodes must not
+contain whitespace.</p>
 <h3 id="label"><a class="header" href="#label">label</a></h3>
 <p>Extract labels (names) from the tree.</p>
 <h3 id="stat"><a class="header" href="#stat">stat</a></h3>

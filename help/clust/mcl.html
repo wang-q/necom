@@ -35,7 +35,7 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-6254f353.js";
+            window.path_to_searchindex_js = "../../searchindex-94beb0b2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../../toc-6f2534e5.js"></script>
@@ -195,7 +195,7 @@
 <li>The input must contain similarities, not distances.</li>
 <li><code>--inflation &lt;V&gt;</code> / <code>-I</code>: inflation parameter (default: <code>2.0</code>).</li>
 <li><code>--prune &lt;V&gt;</code>: pruning threshold; matrix entries smaller than or equal to this are set to zero (default: <code>1e-5</code>).</li>
-<li><code>--max-iter &lt;N&gt;</code>: maximum number of iterations (default: <code>100</code>). Must be greater than 0.</li>
+<li><code>--max-iter &lt;N&gt;</code>: maximum number of iterations (default: <code>100</code>). Must be greater than 0. If the matrix is still changing when the limit is reached, a warning is printed to stderr and the clusters are the last iterate.</li>
 <li><code>--same &lt;V&gt;</code>: default score of identical element pairs (default: <code>1.0</code>).</li>
 <li><code>--missing &lt;V&gt;</code>: default score of missing pairs (default: <code>0.0</code>).</li>
 <li>The representative point is selected by <code>--rep</code>:

@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-6254f353.js";
+            window.path_to_searchindex_js = "searchindex-94beb0b2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-6f2534e5.js"></script>
@@ -660,6 +660,9 @@ batch evaluation after removing rows whose <code>ClusterID</code> is <code>0</co
 table (threshold, cluster count, singleton count, non-singleton count, max cluster size) to that
 file.</li>
 </ol>
+<p>The scan range is validated before any output is opened, so an invalid range (bad bound, non-positive
+step, or more thresholds than the scan cap) fails without creating or truncating either output file.
+The explicit <code>end</code> value is always included, even when the step does not divide the interval evenly.</p>
 <p>Example:</p>
 <pre><code class="language-bash"># 1. Output only the detailed partition table (for downstream analysis or evaluation)
 necom cut scan-simple tree.nwk --max-clade --range 0,0.5,0.01 &gt; partitions.tsv

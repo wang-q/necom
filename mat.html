@@ -35,7 +35,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-6254f353.js";
+            window.path_to_searchindex_js = "searchindex-94beb0b2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-6f2534e5.js"></script>
@@ -241,6 +241,8 @@ explicit count header.</li>
 become identical after truncation, the conversion fails with an error rather than writing
 indistinguishable rows.</li>
 <li>Numeric format: space-separated, usually kept to 6 decimal places.</li>
+<li>No sequence-count header: the first line is already the first data row, so a strict reader does
+not see one extra record.</li>
 </ul>
 <p>Variants:</p>
 <ul>
@@ -306,7 +308,8 @@ when the inferred size grows as more samples are discovered.</p>
 be filled with <code>--missing</code> and self-pairs with <code>--same</code>.</p>
 <h4 id="necom-mat-to-pair"><a class="header" href="#necom-mat-to-pair"><code>necom mat to-pair</code></a></h4>
 <p>Flatten a PHYLIP matrix into a three-column pairwise TSV (<code>A B distance</code>), emitting the lower
-triangle including the diagonal.</p>
+triangle including the diagonal. Non-finite values are written as <code>NA</code>, which the pair reader does
+not accept: a round trip through <code>mat from-pair</code> turns them into the <code>--missing</code> default.</p>
 <h4 id="necom-mat-format"><a class="header" href="#necom-mat-format"><code>necom mat format</code></a></h4>
 <p>Convert a PHYLIP matrix into another PHYLIP variant while preserving all distance values.</p>
 <ul>

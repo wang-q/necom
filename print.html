@@ -36,7 +36,7 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-6254f353.js";
+            window.path_to_searchindex_js = "searchindex-94beb0b2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="toc-6f2534e5.js"></script>
@@ -408,7 +408,12 @@ connected regions to fade, naturally separating out modules.</li>
 <li><strong>Input</strong>: Pairwise similarities <code>.tsv</code> (higher is better).</li>
 <li><strong>Output</strong>: <code>cluster</code> (default) or <code>pair</code> format, controlled by <code>--format</code>.</li>
 <li><strong>Defaults</strong>: <code>--inflation 2.0</code>, <code>--prune 1e-5</code>, <code>--max-iter 100</code>.</li>
-<li><strong>Note</strong>: <code>--max-iter</code> must be greater than 0.</li>
+<li><strong>Note</strong>: <code>--max-iter</code> must be greater than 0. If the matrix is still changing when the limit is
+reached, a warning goes to stderr and the clusters are the last iterate, not a fixed point.</li>
+<li><strong>Note on <code>--prune</code></strong>: it only governs pruning <em>between</em> iterations. Similarities at or below
+<code>1e-5</code> (and all negative values) are already dropped when the sparse matrix is built, so
+<code>--prune 0</code> does not bring such edges back. The convergence test has its own default tolerance
+of <code>1e-5</code> and is not affected by <code>--prune</code> either.</li>
 </ul>
 <h3 id="connected-components-cc"><a class="header" href="#connected-components-cc">Connected Components (CC)</a></h3>
 <ul>
@@ -508,7 +513,8 @@ printed as <code>NA</code>.</li>
 <li><strong>Performance</strong>: Scanning costs <code>steps × O(N²)</code>; reduce the range or step count for large
 matrices.</li>
 <li><strong>Note</strong>: The explicit <code>end</code> value of <code>--scan</code> is always included, even if the step size does not
-divide the interval evenly.</li>
+divide the interval evenly, and a range is rejected before any clustering runs when it would exceed
+the scan cap.</li>
 </ul>
 <h3 id="upgma"><a class="header" href="#upgma">UPGMA</a></h3>
 <ul>
@@ -1338,6 +1344,9 @@ batch evaluation after removing rows whose <code>ClusterID</code> is <code>0</co
 table (threshold, cluster count, singleton count, non-singleton count, max cluster size) to that
 file.</li>
 </ol>
+<p>The scan range is validated before any output is opened, so an invalid range (bad bound, non-positive
+step, or more thresholds than the scan cap) fails without creating or truncating either output file.
+The explicit <code>end</code> value is always included, even when the step does not divide the interval evenly.</p>
 <p>Example:</p>
 <pre><code class="language-bash"># 1. Output only the detailed partition table (for downstream analysis or evaluation)
 necom cut scan-simple tree.nwk --max-clade --range 0,0.5,0.01 &gt; partitions.tsv
@@ -1498,6 +1507,8 @@ explicit count header.</li>
 become identical after truncation, the conversion fails with an error rather than writing
 indistinguishable rows.</li>
 <li>Numeric format: space-separated, usually kept to 6 decimal places.</li>
+<li>No sequence-count header: the first line is already the first data row, so a strict reader does
+not see one extra record.</li>
 </ul>
 <p>Variants:</p>
 <ul>
@@ -1563,7 +1574,8 @@ when the inferred size grows as more samples are discovered.</p>
 be filled with <code>--missing</code> and self-pairs with <code>--same</code>.</p>
 <h4 id="necom-mat-to-pair"><a class="header" href="#necom-mat-to-pair"><code>necom mat to-pair</code></a></h4>
 <p>Flatten a PHYLIP matrix into a three-column pairwise TSV (<code>A B distance</code>), emitting the lower
-triangle including the diagonal.</p>
+triangle including the diagonal. Non-finite values are written as <code>NA</code>, which the pair reader does
+not accept: a round trip through <code>mat from-pair</code> turns them into the <code>--missing</code> default.</p>
 <h4 id="necom-mat-format"><a class="header" href="#necom-mat-format"><code>necom mat format</code></a></h4>
 <p>Convert a PHYLIP matrix into another PHYLIP variant while preserving all distance values.</p>
 <ul>
@@ -1741,7 +1753,9 @@ covering information extraction, structural manipulation, and visualization.</p>
 <p>Compute distances between nodes or generate a distance matrix. Use <code>--mode</code> to select root, parent,
 pairwise, lca, or phylip output. All modes use one unit per tree: if the tree has any positive
 non-root branch length, distances are sums of branch lengths; otherwise they are edge counts. A
-length attached to the root is ignored, so <code>(A,B)Root:100;</code> is treated as a cladogram.</p>
+length attached to the root is ignored, so <code>(A,B)Root:100;</code> is treated as a cladogram. In <code>phylip</code>
+mode, unnamed nodes are labelled <code>#&lt;id&gt;</code> (with <code>_1</code>, <code>_2</code>, … on collision) and named nodes must not
+contain whitespace.</p>
 <h3 id="label"><a class="header" href="#label">label</a></h3>
 <p>Extract labels (names) from the tree.</p>
 <h3 id="stat"><a class="header" href="#stat">stat</a></h3>
@@ -2699,7 +2713,8 @@ necom = { git = "https://github.com/wang-q/necom" }
 <p>Everything lives directly under <code>necom::</code>. <code>clust</code>, <code>cut</code>, <code>eval</code>, and <code>pairmat</code> re-export their
 public items at the module root and keep their submodules private, so <code>necom::clust::linkage</code> is the
 only path to that function. Two exceptions are documented: <code>cut::scan</code> keeps its deep path
-(<code>ScanParams</code>, <code>run_scan</code>, <code>MAX_SCAN_STEPS</code>), and <code>phylo::tree</code> keeps <code>algo</code>, <code>balance</code>, <code>distance</code>,
+(<code>ScanParams</code>, <code>run_scan</code>, <code>run_count_scan</code>, <code>MAX_SCAN_STEPS</code> — the constant itself is defined in
+<code>necom::scan</code> and re-exported there), and <code>phylo::tree</code> keeps <code>algo</code>, <code>balance</code>, <code>distance</code>,
 <code>ops</code>, <code>query</code>, <code>stat</code>, <code>support</code>, and <code>traversal</code> public while <code>io</code> is private. <code>phylo::Tree</code> is
 the canonical name for the tree type; <code>phylo::tree::Tree</code> is the same type.</p>
 <h2 id="module-map"><a class="header" href="#module-map">Module map</a></h2>
@@ -2712,7 +2727,8 @@ the canonical name for the tree type; <code>phylo::tree::Tree</code> is the same
 <tr><td><code>clust</code></td><td><code>Dbscan</code>, <code>KMedoids</code>, <code>Mcl</code>, <code>linkage</code> / <code>linkage_inplace</code> / <code>to_tree</code>, <code>nj</code>, <code>upgma</code>, <code>scan</code>, <code>connected_components</code></td></tr>
 <tr><td><code>cut</code></td><td><code>Method</code>, <code>CutSpec</code>, <code>cut</code> / <code>dispatch_cut</code>, the <code>cut_*</code> strategies, <code>Partition</code> / <code>Cluster</code> / <code>ClusterId</code></td></tr>
 <tr><td><code>eval</code></td><td>External metrics (<code>evaluate</code>, <code>evaluate_overlap</code>, <code>Metrics</code>), distance metrics, coordinate metrics</td></tr>
-<tr><td><code>pairmat</code></td><td><code>CondensedMatrix</code>, <code>NamedMatrix</code>, <code>MatrixView</code>, <code>ScoringMatrix</code></td></tr>
+<tr><td><code>pairmat</code></td><td><code>CondensedMatrix</code>, <code>NamedMatrix</code>, <code>MatrixView</code>, <code>ScoringMatrix</code>, <code>write_phylip_matrix</code> / <code>write_subset</code> / <code>write_pair_scores</code>, <code>MatrixFormat</code>, <code>NonFiniteToken</code></td></tr>
+<tr><td><code>scan</code></td><td><code>ScanRange</code> / <code>CountRange</code>: validated <code>start,end,step</code> sweeps shared by <code>cut scan-*</code> and <code>clust scan-dbscan</code></td></tr>
 <tr><td><code>phylo</code></td><td><code>Tree</code>, <code>Node</code>, Newick I/O, comparisons, rendering</td></tr>
 <tr><td><code>feature</code></td><td><code>FeatureVector</code> for <code>mat from-vector</code> and coordinate metrics</td></tr>
 <tr><td><code>linalg</code></td><td>Distance and similarity primitives</td></tr>
@@ -2740,6 +2756,20 @@ fn parse_or_report(path: &amp;str) {
 }
 <span class="boring">}</span></code></pre>
 <p>A downstream <code>match</code> on <code>TreeError</code> needs a <code>_</code> arm too: that enum is <code>#[non_exhaustive]</code> as well.</p>
+<p>Path loaders come in pairs: each <code>*_from_reader</code> has a path-based counterpart
+(<code>Tree::from_file</code>, <code>read_taxonomy_from_path</code>, <code>Coordinates::from_path</code>,
+<code>load_partition</code>). The path version opens the file and puts the path into
+<code>Error::Io { path: Some(..) }</code>, so an open failure names the input:</p>
+<pre class="playground"><code class="language-rust"><span class="boring">#![allow(unused)]
+</span><span class="boring">fn main() {
+</span>use necom::eval::Coordinates;
+use necom::Error;
+
+match Coordinates::from_path("coords.tsv") {
+    Err(Error::Io { path, .. }) =&gt; eprintln!("cannot open {}", path.unwrap().display()),
+    other =&gt; { /* ... */ }
+}
+<span class="boring">}</span></code></pre>
 <p>The variants group by what a caller can do about them:</p>
 <div class="table-wrapper">
 <table>
@@ -2800,6 +2830,11 @@ for tree in &amp;trees {
 <p><code>linkage()</code> accepts anything implementing <code>MatrixView&lt;f32&gt;</code>, including a
 <code>CondensedMatrix</code>. <code>linkage_inplace()</code> takes a <code>CondensedMatrix</code> by value and
 reuses its buffer instead of copying it, which matters for large matrices.</p>
+<p>The clustering constructors validate their parameters: <code>Dbscan::new</code>,
+<code>Mcl::new</code>, and <code>KMedoids::new</code> return <code>Result</code> and reject non-positive sizes.
+<code>Mcl::perform_clustering</code> returns an <code>MclOutcome</code> (<code>clusters</code>, <code>iterations</code>,
+<code>converged</code>), so a run that stopped at <code>max_iter</code> is distinguishable from one
+that converged.</p>
 <pre class="playground"><code class="language-rust">use necom::clust::{linkage, to_tree, Linkage};
 use necom::pairmat::CondensedMatrix;
 
@@ -2925,6 +2960,12 @@ fn main() -&gt; necom::Result&lt;()&gt; {
 <p>If the two partitions label partly different sample sets, <code>evaluate</code> is an <code>Err</code> rather than
 silently scoring the intersection. Use <code>evaluate_overlap</code> to score the shared samples on purpose;
 it is an <code>Err</code> when the two partitions share nothing at all.</p>
+<p>The same pre-flight checks the CLI uses are public, so a library caller can report all problems
+before rendering a single row: <code>ensure_aligned(a, b)</code> rejects partitions whose sample sets differ,
+<code>ensure_covered(partition, names, source)</code> reports samples that a distance matrix or coordinate set
+does not contain, and <code>retain_reference(reference, partition)</code> drops samples the reference does not
+have (the <code>--no-singletons</code> case). They return <code>necom::Error</code>; <code>evaluate</code> keeps its strict
+sample-set contract and never checks distance or coordinate coverage itself.</p>
 <p><code>Metrics</code> derives <code>PartialEq</code>, and because every field is <code>Option</code>, two results computed from the
 same input compare equal — which <code>NaN</code> fields could never do.</p>
 <p>Distance-based and coordinate-based metrics are separate entry points
@@ -3428,7 +3469,7 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <li>The input must contain similarities, not distances.</li>
 <li><code>--inflation &lt;V&gt;</code> / <code>-I</code>: inflation parameter (default: <code>2.0</code>).</li>
 <li><code>--prune &lt;V&gt;</code>: pruning threshold; matrix entries smaller than or equal to this are set to zero (default: <code>1e-5</code>).</li>
-<li><code>--max-iter &lt;N&gt;</code>: maximum number of iterations (default: <code>100</code>). Must be greater than 0.</li>
+<li><code>--max-iter &lt;N&gt;</code>: maximum number of iterations (default: <code>100</code>). Must be greater than 0. If the matrix is still changing when the limit is reached, a warning is printed to stderr and the clusters are the last iterate.</li>
 <li><code>--same &lt;V&gt;</code>: default score of identical element pairs (default: <code>1.0</code>).</li>
 <li><code>--missing &lt;V&gt;</code>: default score of missing pairs (default: <code>0.0</code>).</li>
 <li>The representative point is selected by <code>--rep</code>:
@@ -3497,7 +3538,7 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 </ul>
 <p>Notes:</p>
 <ul>
-<li><code>--scan &lt;start,end,step&gt;</code>: required. Epsilon scan range. All values must be positive finite numbers, <code>start &lt;= end</code>, and the range must contain at most 1,000,000 steps. The explicit <code>end</code> value is always included.</li>
+<li><code>--scan &lt;start,end,step&gt;</code>: required. Epsilon scan range. All values must be positive finite numbers, <code>start &lt;= end</code>, and the range must expand to at most 1,000,000 thresholds (counting the appended <code>end</code>). The explicit <code>end</code> value is always included.</li>
 <li><code>--min-points &lt;N&gt;</code>: minimum number of points (including the point itself) to form a dense region (default: <code>4</code>).</li>
 <li><code>--min-pct &lt;P&gt;</code>: alternative to <code>--min-points</code>; specify the minimum as a fraction of the total number of samples (range <code>(0, 1]</code>). The effective value is <code>ceil(P * n_samples)</code>. Mutually exclusive with <code>--min-points</code>.</li>
 <li><code>--same &lt;V&gt;</code>: default score of identical element pairs (default: <code>0.0</code>).</li>
@@ -3787,6 +3828,7 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <p>Notes:</p>
 <ul>
 <li>Useful as an edge list for graph clustering (e.g., <code>necom clust mcl</code>) or network visualization (e.g., Cytoscape).</li>
+<li>Non-finite values (<code>NaN</code>, <code>inf</code>) and empty cells are written as <code>NA</code>, which downstream tools accept but <code>necom</code>’s own pair reader does not: reading the file back turns those cells into the <code>--missing</code> default.</li>
 </ul>
 <p>Examples:</p>
 <ol>
@@ -3989,7 +4031,7 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <li>Use <code>-I</code> to exclude internal nodes and <code>-L</code> to exclude leaf nodes.</li>
 <li>Use <code>-n</code> / <code>-l</code> / <code>-x</code> to restrict reported nodes to a name, name-list file, or regex.</li>
 <li>When no name-based filter is given, all selected nodes (respecting <code>-I</code>/<code>-L</code>) are reported.</li>
-<li><code>--mode phylip</code> requires all selected nodes to be named; node names cannot contain whitespace characters. Use <code>-I</code> to omit unnamed internal nodes.</li>
+<li><code>--mode phylip</code> labels unnamed nodes <code>#&lt;id&gt;</code> (<code>_1</code>, <code>_2</code>, … appended on collision). Selected nodes that have a name must not contain whitespace; use <code>-I</code> to omit unnamed internal nodes instead of relying on the synthetic label.</li>
 </ul>
 <p>Examples:</p>
 <ol>
@@ -4002,7 +4044,7 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <code>necom nwk distance tree.nwk --mode pairwise</code></p>
 </li>
 <li>
-<p>Generate a PHYLIP matrix from the named leaves
+<p>Generate a PHYLIP matrix from the leaves
 <code>necom nwk distance tree.nwk --mode phylip -I &gt; matrix.phy</code></p>
 </li>
 <li>
@@ -4675,16 +4717,16 @@ Each step fully reorders the children of every internal node, so later steps ove
 </ul>
 <p>Output:</p>
 <ul>
-<li>Condensed Newick tree written to <code>-o</code>/<code>--outfile</code> or <code>stdout</code>.</li>
+<li>Condensed Newick trees written to <code>-o</code>/<code>--outfile</code> or <code>stdout</code>, one compact single-line tree per input tree. A multi-tree input keeps every tree, whether or not a group matched it.</li>
 <li>With <code>--map</code>, also writes <code>condensed.tsv</code> to the current working directory. It contains two tab-separated columns: original node name and condensed label.</li>
 </ul>
 <p>Notes:</p>
 <ul>
 <li>Use <code>--rank</code> to select which column(s) of the taxonomy TSV to use for grouping (1-based index, default: <code>2</code>).</li>
-<li>Multiple <code>--rank</code> values may be supplied to condense at multiple levels.</li>
+<li>Multiple <code>--rank</code> values may be supplied to condense at multiple levels; they run in the order given, so <code>--rank 2 --rank 3</code> and <code>--rank 3 --rank 2</code> can produce different trees.</li>
 <li>Only monophyletic subtrees with the same taxonomic term are condensed; non-monophyletic groups are skipped.</li>
-<li>Condensed nodes are named <code>{term}||{count}</code>, where <code>{count}</code> is the number of leaves in the condensed group.</li>
-<li>Condensed nodes carry <code>member=&lt;count&gt;</code> and <code>tri=white</code> comments for visualization.</li>
+<li>Condensed nodes are named <code>{term}||{count}</code>, where <code>{count}</code> is the number of leaves in the taxon group, including leaves already absorbed by an earlier rank.</li>
+<li>Condensed nodes carry <code>member=&lt;count&gt;</code> and <code>tri=white</code> comments for visualization. <code>member</code> counts only the leaves that were still separate nodes when the group was condensed, so with nested ranks it can be smaller than <code>{count}</code> (e.g. <code>F||4</code> with <code>member=2</code>).</li>
 </ul>
 <p>Examples:</p>
 <ol>

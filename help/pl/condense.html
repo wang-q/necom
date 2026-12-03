@@ -35,7 +35,7 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-6254f353.js";
+            window.path_to_searchindex_js = "../../searchindex-94beb0b2.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../../toc-6f2534e5.js"></script>
@@ -193,16 +193,16 @@
 </ul>
 <p>Output:</p>
 <ul>
-<li>Condensed Newick tree written to <code>-o</code>/<code>--outfile</code> or <code>stdout</code>.</li>
+<li>Condensed Newick trees written to <code>-o</code>/<code>--outfile</code> or <code>stdout</code>, one compact single-line tree per input tree. A multi-tree input keeps every tree, whether or not a group matched it.</li>
 <li>With <code>--map</code>, also writes <code>condensed.tsv</code> to the current working directory. It contains two tab-separated columns: original node name and condensed label.</li>
 </ul>
 <p>Notes:</p>
 <ul>
 <li>Use <code>--rank</code> to select which column(s) of the taxonomy TSV to use for grouping (1-based index, default: <code>2</code>).</li>
-<li>Multiple <code>--rank</code> values may be supplied to condense at multiple levels.</li>
+<li>Multiple <code>--rank</code> values may be supplied to condense at multiple levels; they run in the order given, so <code>--rank 2 --rank 3</code> and <code>--rank 3 --rank 2</code> can produce different trees.</li>
 <li>Only monophyletic subtrees with the same taxonomic term are condensed; non-monophyletic groups are skipped.</li>
-<li>Condensed nodes are named <code>{term}||{count}</code>, where <code>{count}</code> is the number of leaves in the condensed group.</li>
-<li>Condensed nodes carry <code>member=&lt;count&gt;</code> and <code>tri=white</code> comments for visualization.</li>
+<li>Condensed nodes are named <code>{term}||{count}</code>, where <code>{count}</code> is the number of leaves in the taxon group, including leaves already absorbed by an earlier rank.</li>
+<li>Condensed nodes carry <code>member=&lt;count&gt;</code> and <code>tri=white</code> comments for visualization. <code>member</code> counts only the leaves that were still separate nodes when the group was condensed, so with nested ranks it can be smaller than <code>{count}</code> (e.g. <code>F||4</code> with <code>member=2</code>).</li>
 </ul>
 <p>Examples:</p>
 <ol>
