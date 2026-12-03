@@ -1,3 +1,35 @@
+//! Newick parsing.
+//!
+//! [`parse_newick`](crate::phylo::parser::parse_newick) turns text into a [`Tree`];
+//! [`Tree::from_newick_multi`] reads a file holding one tree per line. A syntax failure is a
+//! [`TreeError::ParseError`] carrying line, column, and the offending snippet,
+//! so a caller can point at the character that broke instead of repeating
+//! "invalid Newick".
+//!
+//! Two limits keep a hostile input from taking the process down: parenthesis
+//! nesting above 4096 is rejected before parsing starts, and the parse itself
+//! runs on a thread with a 64 MB stack, so a tree that is deep but legal does
+//! not overflow the caller's.
+//!
+//! # Example
+//!
+//! ```
+//! use necom::phylo::parser::parse_newick;
+//! use necom::phylo::TreeError;
+//!
+//! let tree = parse_newick("(A:0.1,B:0.2)root;")?;
+//! assert_eq!(tree.leaf_names(), vec![Some("A"), Some("B")]);
+//!
+//! match parse_newick("(A:oops)root;").unwrap_err() {
+//!     TreeError::ParseError { line, column, .. } => {
+//!         assert_eq!(line, 1);
+//!         assert!(column > 1);
+//!     }
+//!     other => panic!("expected a syntax error, got {other}"),
+//! }
+//! # Ok::<(), TreeError>(())
+//! ```
+
 use super::error::TreeError;
 use super::node::NodeId;
 use super::tree::Tree;

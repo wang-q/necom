@@ -1,3 +1,30 @@
+//! Tree comparison through bipartitions (splits).
+//!
+//! [`TreeComparison`] is the entry point: it computes the splits of a tree and
+//! derives the three distances the rest of the crate reports —
+//! [`robinson_foulds`](TreeComparison::robinson_foulds),
+//! [`weighted_robinson_foulds`](TreeComparison::weighted_robinson_foulds), and
+//! [`kuhner_felsenstein`](TreeComparison::kuhner_felsenstein). The weighted
+//! forms are root-invariant because branch lengths are attached to splits
+//! rather than to nodes.
+//!
+//! Every method returns an error when the two trees do not have the same leaf
+//! names: a subset comparison would silently report a small distance for trees
+//! that cannot be compared at all.
+//!
+//! # Example
+//!
+//! ```
+//! use necom::phylo::{Tree, TreeComparison};
+//!
+//! // Same four leaves, different internal arrangement.
+//! let ab = Tree::from_newick("((A:1,B:1):1,(C:1,D:1):1);")?;
+//! let ac = Tree::from_newick("((A:1,C:1):1,(B:1,D:1):1);")?;
+//!
+//! assert_eq!(ab.robinson_foulds(&ac)?, 2);
+//! # Ok::<(), necom::Error>(())
+//! ```
+
 use super::split::Split;
 use super::tree::Tree;
 use crate::error::{Error, Result};

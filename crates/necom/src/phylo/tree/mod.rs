@@ -3,6 +3,27 @@
 //! Provides the core `Tree` type plus modules for traversal, topology
 //! operations, statistics, and queries.
 //!
+//! # Example
+//!
+//! ```
+//! use necom::phylo::tree::{self, Tree};
+//!
+//! let tree = Tree::from_newick("((A:1,B:2)AB:3,C:4)Root;")?;
+//!
+//! // Leaves in document order — left to right in the Newick text.
+//! assert_eq!(tree.leaf_names(), vec![Some("A"), Some("B"), Some("C")]);
+//! assert_eq!(tree.len(), 5);
+//!
+//! // The same query through a free function: `stat` takes the tree as an
+//! // argument, so it also works on a node that is not the root.
+//! let root = tree.root().expect("a parsed tree has a root");
+//! assert_eq!(tree::stat::leaves(&tree, root), tree.leaves());
+//!
+//! // Serializing is the inverse of parsing, so a round trip is byte-identical.
+//! assert_eq!(tree.to_newick(), "((A:1,B:2)AB:3,C:4)Root;");
+//! # Ok::<(), necom::phylo::TreeError>(())
+//! ```
+//!
 //! # Supported submodules
 //!
 //! [`algo`](crate::phylo::tree::algo), [`balance`](crate::phylo::tree::balance),

@@ -1,4 +1,29 @@
 //! Taxonomy TSV parsing for tree condensation pipelines.
+//!
+//! The file is tab-separated with the node name in the first column and one
+//! column per rank. Rank columns are addressed by 1-based index, and only the
+//! names passed in `leaf_names` are kept — the table is scoped to the tree that
+//! is about to be condensed, not to the whole taxonomy.
+//!
+//! # Example
+//!
+//! ```
+//! use std::collections::BTreeSet;
+//! use std::io::Cursor;
+//!
+//! use necom::phylo::taxonomy::read_taxonomy;
+//!
+//! // name <TAB> genus <TAB> family
+//! let tsv = "A\tAlpha\tX\nB\tBeta\tX\nC\tAlpha\tY\n";
+//! let leaves: BTreeSet<String> = ["A", "B", "C"].map(String::from).into();
+//!
+//! let table = read_taxonomy(Cursor::new(tsv), &[2, 3], &leaves)?;
+//!
+//! assert_eq!(table.taxon_map["A"], [Some("Alpha".into()), Some("X".into())]);
+//! // Groups are deduplicated and sorted per rank.
+//! assert_eq!(table.all_groups[0], ["Alpha".to_string(), "Beta".to_string()]);
+//! # Ok::<(), necom::Error>(())
+//! ```
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
