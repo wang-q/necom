@@ -1,6 +1,6 @@
 use super::Tree;
 use crate::phylo::node::NodeId;
-use fixedbitset::FixedBitSet;
+use crate::phylo::Split;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Build a map from leaf name to index (0..N-1).
@@ -40,12 +40,12 @@ pub fn build_leaf_map(tree: &Tree) -> anyhow::Result<BTreeMap<String, usize>> {
     Ok(map)
 }
 
-/// Compute bitsets for all nodes in the tree.
-/// Returns a map NodeId -> FixedBitSet.
+/// Compute the leaf split of every node in the tree.
+/// Returns a map NodeId -> [`Split`].
 pub fn compute_all_bitsets(
     tree: &Tree,
     leaf_map: &BTreeMap<String, usize>,
-) -> anyhow::Result<HashMap<NodeId, FixedBitSet>> {
+) -> anyhow::Result<HashMap<NodeId, Split>> {
     let num_leaves = leaf_map.len();
     let mut node_bitsets = HashMap::new();
 
@@ -56,7 +56,7 @@ pub fn compute_all_bitsets(
             let Some(node) = tree.get_node(id) else {
                 continue;
             };
-            let mut bitset = FixedBitSet::with_capacity(num_leaves);
+            let mut bitset = Split::with_capacity(num_leaves);
 
             if node.is_leaf() {
                 let idx = node
@@ -69,7 +69,7 @@ pub fn compute_all_bitsets(
                             node.name.as_deref().unwrap_or("<unnamed>")
                         )
                     })?;
-                bitset.set(*idx, true);
+                bitset.insert(*idx);
             } else {
                 for &child in &node.children {
                     if let Some(child_bs) = node_bitsets.get(&child) {
@@ -93,7 +93,7 @@ pub fn compute_all_bitsets(
 pub fn annotate_support(
     target: &mut Tree,
     leaf_map: &BTreeMap<String, usize>,
-    counts: &HashMap<FixedBitSet, usize>,
+    counts: &HashMap<Split, usize>,
     total_reps: usize,
     as_percent: bool,
     override_root: bool,
@@ -155,7 +155,7 @@ pub fn annotate_support(
 pub fn count_clades(
     trees: &[Tree],
     leaf_map: &BTreeMap<String, usize>,
-) -> anyhow::Result<HashMap<FixedBitSet, usize>> {
+) -> anyhow::Result<HashMap<Split, usize>> {
     let mut counts = HashMap::new();
     let num_leaves = leaf_map.len();
 
@@ -184,11 +184,11 @@ pub fn count_clades(
 /// A split has two equally valid representations, so both the replicate and
 /// target sides must be mapped to one canonical form. Picking the side with
 /// the lowest-index leaf is stable even when the two halves are the same size.
-fn canonical_split(bitset: &FixedBitSet, num_leaves: usize) -> FixedBitSet {
+fn canonical_split(bitset: &Split, num_leaves: usize) -> Split {
     if num_leaves == 0 || bitset.contains(0) {
         bitset.clone()
     } else {
-        let mut complement = FixedBitSet::with_capacity(num_leaves);
+        let mut complement = Split::with_capacity(num_leaves);
         for i in 0..num_leaves {
             if !bitset.contains(i) {
                 complement.insert(i);

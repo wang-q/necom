@@ -1,10 +1,16 @@
-use super::Partition;
+use super::{ensure_threshold, Partition};
 use crate::phylo::tree::Tree;
 use anyhow::Result;
 use std::collections::HashMap;
 
 /// Cut tree using Single Linkage (cut long branches).
+///
+/// Errors when `threshold` is negative or not finite. The error uses the
+/// `max-edge` label, matching the `Method::SingleLinkage` validation path so a
+/// rejected threshold reads the same however the cut was reached.
 pub fn cut_single_linkage(tree: &Tree, threshold: f64) -> Result<Partition> {
+    ensure_threshold("max-edge", threshold)?;
+
     let root = tree
         .get_root()
         .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
@@ -74,7 +80,6 @@ pub fn cut_single_linkage(tree: &Tree, threshold: f64) -> Result<Partition> {
     for val in part.assignment.values_mut() {
         *val = old_to_new[val];
     }
-    part.num_clusters = old_to_new.len();
 
     Ok(part)
 }
@@ -104,6 +109,17 @@ mod tests {
         }
         clusters.sort();
         clusters
+    }
+
+    #[test]
+    fn test_cut_single_linkage_rejects_bad_threshold() {
+        let tree = parse_tree("((A:1,B:1):1,C:1);");
+        let err = cut_single_linkage(&tree, -1.0).unwrap_err().to_string();
+        assert!(
+            err.contains("max-edge threshold must be a non-negative finite number"),
+            "unexpected error: {}",
+            err
+        );
     }
 
     #[test]
@@ -160,7 +176,8 @@ mod tests {
                 );
             }
             assert_eq!(
-                part.num_clusters, baseline.num_clusters,
+                part.num_clusters(),
+                baseline.num_clusters(),
                 "run {}: num_clusters differs",
                 run,
             );
@@ -180,6 +197,6 @@ mod tests {
         ids.sort_unstable();
         ids.dedup();
         assert_eq!(ids, vec![1, 2, 3, 4], "cluster IDs must be contiguous 1..4");
-        assert_eq!(part.num_clusters, 4);
+        assert_eq!(part.num_clusters(), 4);
     }
 }

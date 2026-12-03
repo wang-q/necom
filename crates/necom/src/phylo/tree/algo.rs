@@ -1141,7 +1141,7 @@ mod tests {
     fn build_tree_for_olo(
         names: Vec<String>,
         condensed: Vec<f32>,
-        method: crate::clust::hier::Method,
+        method: crate::clust::hier::Linkage,
     ) -> (Tree, NamedMatrix) {
         let dist = NamedMatrix::new_from_values(names.clone(), condensed).unwrap();
         let steps = crate::clust::hier::linkage(&dist, method).unwrap();
@@ -1171,7 +1171,7 @@ mod tests {
             669.0, // (4,5)
         ];
         let (mut tree, dist) =
-            build_tree_for_olo(names, condensed, crate::clust::hier::Method::Single);
+            build_tree_for_olo(names, condensed, crate::clust::hier::Linkage::Single);
 
         optimal_leaf_order(&mut tree, &dist).unwrap();
 
@@ -1204,7 +1204,7 @@ mod tests {
             14.659662, // (4,5)
         ];
         let (mut tree, dist) =
-            build_tree_for_olo(names, condensed, crate::clust::hier::Method::Ward);
+            build_tree_for_olo(names, condensed, crate::clust::hier::Linkage::Ward);
 
         optimal_leaf_order(&mut tree, &dist).unwrap();
 

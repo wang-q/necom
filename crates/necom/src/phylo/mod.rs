@@ -13,6 +13,8 @@ pub mod taxonomy;
 /// Tree structure, traversal, and algorithms.
 pub mod tree;
 
+mod split;
+
 /// Float formatter used by visualization output.
 pub use cmp::format_float;
 /// Tree comparison trait (RF, WRF, KF distances and splits).
@@ -23,6 +25,8 @@ pub use error::TreeError;
 pub use node::{Node, NodeId};
 /// Newick label sanitizer.
 pub use parser::newick_safe;
+/// One side of a bipartition, keyed by leaf index.
+pub use split::Split;
 /// Taxonomy table parser and type.
 pub use taxonomy::{read_taxonomy, TaxonomyTable};
 /// Arena-based phylogenetic tree.

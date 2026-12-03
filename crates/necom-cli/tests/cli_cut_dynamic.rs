@@ -85,7 +85,7 @@ fn test_dynamic_tree_cut_unassigned() {
     // Should result in unassigned (Cluster 0) or empty output if 0 is suppressed?
     // Our implementation currently outputs all clusters in the map.
     // Dynamic tree assigns 0 to unassigned nodes.
-    // Partition.get_clusters() groups by value.
+    // Partition.clusters() groups by value.
     // So we expect a cluster with ID 0 containing A,B,C,D (or however many are unassigned).
     // Or maybe multiple unassigned clusters? No, 0 is a single ID.
 

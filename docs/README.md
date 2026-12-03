@@ -143,13 +143,13 @@ necom pl condense --taxon crates/necom-cli/tests/pipeline/strains.taxon.tsv \
 ## Using it as a library
 
 ```rust
-use necom::clust::hier::{linkage_inplace, to_tree, Method};
+use necom::clust::hier::{linkage_inplace, to_tree, Linkage};
 use necom::pairmat::CondensedMatrix;
 
 fn main() -> anyhow::Result<()> {
     // Condensed upper triangle: d(A,B) = 1, d(A,C) = 4, d(B,C) = 4.
     let matrix = CondensedMatrix::from_vec(3, vec![1.0, 4.0, 4.0])?;
-    let steps = linkage_inplace(matrix, Method::Average);
+    let steps = linkage_inplace(matrix, Linkage::Average);
 
     let names: Vec<String> = ["A", "B", "C"].iter().map(|s| s.to_string()).collect();
     let tree = to_tree(&steps, &names)?;
@@ -160,7 +160,8 @@ fn main() -> anyhow::Result<()> {
 ```
 
 All algorithms live directly under the crate root (`clust`, `cut`, `eval`, `pairmat`, `phylo`,
-`feature`, `linalg`, `io`), and every fallible function returns `anyhow::Result`. See
+`feature`, `linalg`), and every fallible function returns `anyhow::Result` except the Newick
+parse entry points, which return `TreeError`. See
 [`docs/library.md`](library.md) for the module map, more examples, and the `NodeId`
 invalidation rules that apply after `Tree::compact()`.
 

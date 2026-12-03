@@ -871,3 +871,30 @@ fn test_tree_distance_ignores_internal_node_names() {
     // Internal node name alone should not resolve.
     assert!(td.get_distance("A", "g").is_nan());
 }
+
+#[test]
+fn test_evaluate_no_shared_samples_returns_nan() {
+    // Disjoint key sets: there is nothing to compare, so every metric must be
+    // `NaN` rather than a table of zeroes (`0.0` is a legal ARI value).
+    let mut p1 = LabelMap::new();
+    p1.insert("A".to_string(), 1);
+    p1.insert("B".to_string(), 1);
+
+    let mut p2 = LabelMap::new();
+    p2.insert("C".to_string(), 1);
+    p2.insert("D".to_string(), 2);
+
+    let m = evaluate(&p1, &p2);
+    assert!(m.ari.is_nan(), "ari = {}", m.ari);
+    assert!(m.ami.is_nan(), "ami = {}", m.ami);
+    assert!(m.homogeneity.is_nan(), "homogeneity = {}", m.homogeneity);
+    assert!(m.completeness.is_nan(), "completeness = {}", m.completeness);
+    assert!(m.v_measure.is_nan(), "v_measure = {}", m.v_measure);
+    assert!(m.fmi.is_nan(), "fmi = {}", m.fmi);
+    assert!(m.nmi.is_nan(), "nmi = {}", m.nmi);
+    assert!(m.mi.is_nan(), "mi = {}", m.mi);
+    assert!(m.ri.is_nan(), "ri = {}", m.ri);
+    assert!(m.jaccard.is_nan(), "jaccard = {}", m.jaccard);
+    assert!(m.precision.is_nan(), "precision = {}", m.precision);
+    assert!(m.recall.is_nan(), "recall = {}", m.recall);
+}

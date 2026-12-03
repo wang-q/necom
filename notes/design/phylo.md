@@ -53,13 +53,15 @@ crates/necom/src/phylo/
 pub type NodeId = usize;
 
 pub struct Node {
-    pub id: NodeId,
-    pub parent: Option<NodeId>,
-    pub children: Vec<NodeId>,
-    pub name: Option<String>,
-    pub length: Option<f64>,     // 分支长度
-    pub properties: Option<BTreeMap<String, String>>, // NHX 注释 (key=value)
-    pub deleted: bool,           // 软删除标记
+    // 字段均为 pub(crate)：外部通过 id()/parent()/children()/name()/length() 等读取，
+    // 写入走 Tree 的方法（set_node_name / set_node_length / set_node_property 等）。
+    id: NodeId,
+    parent: Option<NodeId>,
+    children: Vec<NodeId>,
+    name: Option<String>,
+    length: Option<f64>,
+    properties: Option<BTreeMap<String, String>>, // NHX 注释 (key=value)
+    deleted: bool,                                // 软删除标记
 }
 ```
 
@@ -82,7 +84,7 @@ pub struct Tree {
   同样使用此扫描规则跳过顶层垃圾注释。
 - **分支长度规范化**: `Node::finite_length()` 将 `NaN`、正负无穷、负值与缺失长度统一视为
   `0.0`；输出时 `0.0` 与缺失长度均被省略。`stat` 仅把正有限长度计为 "有长度" 边，`distance`
-  仅在分支长度之和绝对值超过 `1e-9` 时使用加权距离，否则回退到拓扑边数。`format_float`
+  按整棵树一次性选择单位：只要存在一条正的、有限的分支长度，就用分支长度加权，否则回退到拓扑边数（`stat::has_branch_lengths`）。`format_float`
   对绝对值小于或等于 `0.5e-6` 的非零值回退到科学计数法，避免在 6 位小数下被静默舍入为零；其余值保留
   6 位小数并去除末尾零。
 - **确定性输出**: 使用 `BTreeMap` 而非 `HashMap`，保证序列化输出顺序固定。
@@ -283,8 +285,8 @@ graph LR
     - `get_common_ancestor()` (LCA): 两个节点的最近公共祖先。
     - `get_lca()`: 多个节点的最近公共祖先（`&[NodeId]`），`nwk --lca` 的多名字支持使用它。
     - `get_distance()`: 计算节点间距离 (加权/拓扑)。
-    - `node_distance()`: 计算节点间距离；分支长度之和绝对值超过 `1e-9` 时使用加权距离，
-      否则回退到拓扑边数。
+    - `node_distance()`: 计算节点间距离；单位按整棵树一次性决定（见上文 `has_branch_lengths`），
+      同一棵树里不会出现部分加权、部分拓扑的情况。缺失长度的边按 `0.0` 参与加权。
     - `get_subtree()`: 获取子树节点集合。
     - `find_nodes()`, `get_node_by_name()`: 查找节点。
     - 按名查找以第一次出现为准；存在重复节点名时，`get_node_by_name` 返回第一个匹配，`get_name_id`/

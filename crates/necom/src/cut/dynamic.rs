@@ -9,6 +9,8 @@ use std::collections::HashMap;
 const MAX_DEEP_SPLIT_ITERATIONS: usize = 100;
 
 /// Parameters for Dynamic Tree Cut.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct DynamicTreeOptions {
     /// Minimum number of leaves in a cluster module.
     pub min_module_size: usize,
@@ -28,8 +30,18 @@ impl Default for DynamicTreeOptions {
     }
 }
 
+impl DynamicTreeOptions {
+    /// Creates options for the given minimum module size, with defaults elsewhere.
+    pub fn new(min_module_size: usize) -> Self {
+        Self {
+            min_module_size,
+            ..Self::default()
+        }
+    }
+}
+
 /// Main entry point for dynamic tree cut
-pub fn cutree_dynamic_tree(
+pub fn cut_dynamic_tree(
     tree: &Tree,
     options: DynamicTreeOptions,
 ) -> anyhow::Result<Partition> {
@@ -190,18 +202,7 @@ pub fn cutree_dynamic_tree(
         }
     }
 
-    // Wrap in Partition struct
-    // The previous dynamic_tree used Partition as type alias for HashMap
-    // The new Partition is a struct
-
-    // Cluster IDs are assigned sequentially from 1, so the count equals the
-    // last assigned ID. When no clusters are formed, next_cluster_id stays 1.
-    let num_clusters = next_cluster_id - 1;
-
-    Ok(Partition {
-        assignment: final_partition,
-        num_clusters,
-    })
+    Ok(Partition::from_assignment(final_partition))
 }
 
 // --- Helpers ---

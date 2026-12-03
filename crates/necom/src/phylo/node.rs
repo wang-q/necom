@@ -30,7 +30,10 @@ pub struct Node {
 
 impl Node {
     /// Create a new empty node with a specific ID.
-    pub fn new(id: NodeId) -> Self {
+    ///
+    /// Crate-internal: nodes are meaningful only inside a [`Tree`](crate::phylo::Tree),
+    /// which owns the arena and exposes `Tree::set_node_*` for mutation.
+    pub(crate) fn new(id: NodeId) -> Self {
         Self {
             id,
             parent: None,
@@ -78,24 +81,31 @@ impl Node {
     }
 
     /// Set the name of the node.
-    pub fn set_name(&mut self, name: impl Into<String>) {
+    ///
+    /// Crate-internal; external callers use `Tree::set_node_name`, which also
+    /// checks that the node exists.
+    pub(crate) fn set_name(&mut self, name: impl Into<String>) {
         self.name = Some(name.into());
     }
 
     /// Set the name of the node (builder pattern).
-    pub fn with_name(mut self, name: impl Into<String>) -> Self {
+    #[cfg(test)]
+    pub(crate) fn with_name(mut self, name: impl Into<String>) -> Self {
         self.name = Some(name.into());
         self
     }
 
     /// Set the branch length.
-    pub fn with_length(mut self, length: f64) -> Self {
+    #[cfg(test)]
+    pub(crate) fn with_length(mut self, length: f64) -> Self {
         self.set_length(length);
         self
     }
 
     /// Set the branch length, normalizing non-finite, negative, and zero values to `None`.
-    pub fn set_length(&mut self, length: f64) {
+    ///
+    /// Crate-internal; external callers use `Tree::set_node_length`.
+    pub(crate) fn set_length(&mut self, length: f64) {
         self.length = if length.is_finite() && length > 0.0 {
             Some(length)
         } else {
@@ -115,7 +125,13 @@ impl Node {
     ///
     /// Keys containing Newick/NHX reserved characters (`=`, `:`, `[`, `]`, `;`,
     /// `,`, or whitespace) are silently ignored to keep the output valid.
-    pub fn add_property(&mut self, key: impl Into<String>, value: impl Into<String>) {
+    ///
+    /// Crate-internal; external callers use `Tree::set_node_property`.
+    pub(crate) fn add_property(
+        &mut self,
+        key: impl Into<String>,
+        value: impl Into<String>,
+    ) {
         let key = key.into();
         if key.is_empty() || key.chars().any(|c| "=:[];, \t\r\n".contains(c)) {
             return;
@@ -126,7 +142,8 @@ impl Node {
     }
 
     /// Add properties from a string in "key=value[:key=value...]" format.
-    pub fn add_property_from_str(&mut self, props_str: &str) {
+    #[cfg(test)]
+    pub(crate) fn add_property_from_str(&mut self, props_str: &str) {
         for part in props_str.split(':') {
             if let Some((key, value)) = part.split_once('=') {
                 self.add_property(key, value);

@@ -41,7 +41,8 @@ Everything lives directly under `necom::`.
 | `linalg` | Distance and similarity primitives |
 
 All fallible functions return `anyhow::Result`, so a `main` returning `anyhow::Result<()>` can use
-`?` directly.
+`?` directly. The Newick parse entry points (`Tree::from_newick`, `Tree::from_newick_multi`) are
+the exception: they return `TreeError`.
 
 ## Parse a tree and query it
 
@@ -89,14 +90,14 @@ for tree in &trees {
 `linkage_inplace()` consumes a `CondensedMatrix`, avoiding an extra allocation.
 
 ```rust
-use necom::clust::hier::{linkage_inplace, to_tree, Method};
+use necom::clust::hier::{linkage_inplace, to_tree, Linkage};
 use necom::pairmat::CondensedMatrix;
 
 fn main() -> anyhow::Result<()> {
     // Condensed upper triangle: d(A,B) = 1, d(A,C) = 4, d(B,C) = 4.
     let matrix = CondensedMatrix::from_vec(3, vec![1.0, 4.0, 4.0])?;
 
-    let steps = linkage_inplace(matrix, Method::Average);
+    let steps = linkage_inplace(matrix, Linkage::Average);
     println!("{} merge steps", steps.len()); // 2
 
     let names: Vec<String> = ["A", "B", "C"].iter().map(|s| s.to_string()).collect();
@@ -111,14 +112,14 @@ To start from a file instead of a vector, read a PHYLIP matrix with
 `NamedMatrix::from_relaxed_phylip()` and split it with `into_parts()`:
 
 ```rust
-use necom::clust::hier::{linkage_inplace, to_tree, Method};
+use necom::clust::hier::{linkage_inplace, to_tree, Linkage};
 use necom::pairmat::NamedMatrix;
 
 fn main() -> anyhow::Result<()> {
     let matrix = NamedMatrix::from_relaxed_phylip("dist.phy")?;
-    let (names, condensed) = matrix.into_parts();
+    let (names, condensed, _) = matrix.into_parts();
 
-    let steps = linkage_inplace(condensed, Method::Ward);
+    let steps = linkage_inplace(condensed, Linkage::Ward);
     let tree = to_tree(&steps, &names)?;
 
     println!("{}", tree.to_newick());
@@ -141,7 +142,7 @@ fn main() -> anyhow::Result<()> {
     let partition = cut::cut(&tree, Method::K(2))?;
     println!("{} clusters", partition.num_clusters()); // 2
 
-    let mut clusters: Vec<_> = partition.get_clusters().into_iter().collect();
+    let mut clusters: Vec<_> = partition.clusters().into_iter().collect();
     clusters.sort_by_key(|(cluster_id, _)| *cluster_id);
     for (cluster_id, members) in clusters {
         let names: Vec<String> = members
@@ -156,8 +157,17 @@ fn main() -> anyhow::Result<()> {
 ```
 
 Threshold-based variants take an `f64` instead of a count: `Method::Height(h)`,
-`Method::RootDist(d)`, `Method::MaxClade(t)`, `Method::AvgClade(t)`, `Method::MedClade(t)`,
-`Method::SumBranch(t)`, `Method::SingleLinkage(t)`, and `Method::Inconsistent(t, depth)`.
+`Method::RootDist(d)`, `Method::LeafDistMax(t)`, `Method::LeafDistMin(t)`,
+`Method::LeafDistAvg(t)`, `Method::MaxClade(t)`, `Method::AvgClade(t)`,
+`Method::MedClade(t)`, `Method::SumBranch(t)`, `Method::SingleLinkage(t)`, and
+`Method::Inconsistent(t, depth)`.
+
+`cut::validate_method(&tree, &method)` checks a method's `K`, thresholds, and depth without cutting
+the tree; the scan commands use it to reject a bad range before opening an output file.
+
+`cut::partition_to_labels(&partition, &tree)` converts a partition into `eval`'s `LabelMap`:
+unnamed leaves become `Leaf_{id}`, unassigned leaves (cluster `0`) are skipped, and duplicate
+leaf names are an error because a name-keyed map cannot represent them.
 
 ## Compare two partitions
 
@@ -200,8 +210,9 @@ docs for the exact input types.
 * **`Node::set_length()` normalises bad input.** Zero, negative, `NaN`, and infinite lengths are
   stored as `None`; `Node::finite_length()` reports them as `0.0`.
 * **Rendering has two layers.** Convenience methods live on `Tree` (`to_newick`,
-  `to_newick_with_format`, `to_newick_subtree`, `to_dot`, `to_svg`); the same functions are exposed
-  as free functions under `phylo::tree::io`, plus `io::to_forest` for LaTeX.
+  `to_newick_with_format`, `to_newick_subtree`, `to_dot`, `to_svg`, `to_forest`); the same
+  functions are exposed as free functions under `phylo::tree::io`. `to_forest` returns a
+  `Result` because a negative `height` is rejected; `0.0` selects cladogram mode.
 * **No feature flags, and no thread pool.** Every algorithm runs on the calling thread, so the
   library has no `rayon` dependency. Parallelise across inputs in your own code if you need to; the
   CLI's writer-thread + rayon helper stays in `necom-cli`.

@@ -1,3 +1,11 @@
+//! Cut trees into flat partitions.
+//!
+//! The public cut entry points, cluster types, and option structs are
+//! re-exported here; the `pub mod` paths below stay available but
+//! `necom::cut::foo` is the canonical spelling. `cut::scan::ScanParams`,
+//! `cut::scan::run_scan`, and `cut::scan::MAX_SCAN_STEPS` are the exceptions:
+//! they remain reachable only through the `scan` module.
+
 use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
 use anyhow::Result;
@@ -13,7 +21,7 @@ pub mod hybrid;
 pub mod inconsistent;
 /// Single-linkage edge cutting for dendrograms.
 pub mod link;
-/// Cut method names, validation, and typed dispatch values.
+/// Cut strategies and typed dispatch values.
 pub mod method;
 /// Partition representation, representative selection, and output formatting.
 pub mod partition;
@@ -21,16 +29,17 @@ pub mod scan;
 /// Simple threshold cuts: K, height, root distance, clade, and leaf-distance methods.
 pub mod simple;
 
-pub use method::{Method, METHOD_NAMES};
+pub use clade::{cut_avg_clade, cut_max_clade, cut_median_clade, cut_sum_branch};
+pub use dynamic::{cut_dynamic_tree, DynamicTreeOptions};
+pub use hybrid::{cut_hybrid, HybridOptions};
+pub use inconsistent::cut_inconsistent;
+pub use link::cut_single_linkage;
+pub use method::Method;
 pub use partition::{
     find_representative, format_clusters, format_scan_rows, partition_to_clusters,
-    Cluster, Partition, RepMode,
+    partition_to_labels, Cluster, Partition, RepMode,
 };
-
-use dynamic::cutree_dynamic_tree;
-pub use dynamic::DynamicTreeOptions;
-use hybrid::cutree_hybrid;
-pub use hybrid::HybridOptions;
+pub use simple::{cut_height, cut_k, cut_root_dist};
 
 /// A fully resolved tree-cut request. Callers resolve their own options into
 /// this type and let `dispatch_cut` execute the corresponding algorithm.
@@ -47,8 +56,8 @@ pub enum CutSpec {
 /// Execute the cut specified by `spec` on `tree`.
 pub fn dispatch_cut(tree: &Tree, spec: CutSpec) -> Result<Partition> {
     match spec {
-        CutSpec::DynamicTree(opts) => cutree_dynamic_tree(tree, opts),
-        CutSpec::DynamicHybrid(opts) => cutree_hybrid(tree, opts),
+        CutSpec::DynamicTree(opts) => cut_dynamic_tree(tree, opts),
+        CutSpec::DynamicHybrid(opts) => cut_hybrid(tree, opts),
         CutSpec::Standard(method) => cut(tree, method),
     }
 }
@@ -65,6 +74,9 @@ pub fn dispatch_cut(tree: &Tree, spec: CutSpec) -> Result<Partition> {
 /// A `Result` containing the `Partition` or an error message.
 pub fn cut(tree: &Tree, method: Method) -> Result<Partition> {
     if tree.is_empty() {
+        // Validate before the shortcut: an empty tree used to mask a NaN or
+        // negative threshold with `Ok(Partition::new())`.
+        validate_scalar_params(&method)?;
         return Ok(Partition::new());
     }
 
@@ -72,16 +84,167 @@ pub fn cut(tree: &Tree, method: Method) -> Result<Partition> {
         Method::K(k) => simple::cut_k(tree, k),
         Method::Height(h) => simple::cut_height(tree, h),
         Method::RootDist(d) => simple::cut_root_dist(tree, d),
+        Method::LeafDistMax(t) => cut_leaf_dist(tree, LeafDepth::Max, t),
+        Method::LeafDistMin(t) => cut_leaf_dist(tree, LeafDepth::Min, t),
+        Method::LeafDistAvg(t) => cut_leaf_dist(tree, LeafDepth::Avg, t),
         Method::MaxClade(t) => clade::cut_max_clade(tree, t),
         Method::AvgClade(t) => clade::cut_avg_clade(tree, t),
-        Method::MedClade(t) => clade::cut_med_clade(tree, t),
+        Method::MedClade(t) => clade::cut_median_clade(tree, t),
         Method::SumBranch(t) => clade::cut_sum_branch(tree, t),
         Method::Inconsistent(t, d) => inconsistent::cut_inconsistent(tree, t, d),
         Method::SingleLinkage(t) => link::cut_single_linkage(tree, t),
     }
 }
 
+/// Validate a cut method against a tree without performing the cut.
+///
+/// Checks every scalar parameter (a positive `K`, each threshold, and
+/// `Inconsistent`'s depth) and, for
+/// `LeafDist*` methods, that the threshold does not exceed the tree's
+/// corresponding leaf-depth statistic. Scanners use this to reject an invalid
+/// range before opening an output file, instead of running a full cut whose
+/// result is discarded.
+pub fn validate_method(tree: &Tree, method: &Method) -> Result<()> {
+    validate_scalar_params(method)?;
+    if tree.is_empty() {
+        return Ok(());
+    }
+    match method {
+        Method::LeafDistMax(t) => {
+            leaf_dist_magnitude(tree, LeafDepth::Max, *t).map(|_| ())
+        }
+        Method::LeafDistMin(t) => {
+            leaf_dist_magnitude(tree, LeafDepth::Min, *t).map(|_| ())
+        }
+        Method::LeafDistAvg(t) => {
+            leaf_dist_magnitude(tree, LeafDepth::Avg, *t).map(|_| ())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Reject a `K`, threshold, or depth that would silently yield a degenerate
+/// result.
+fn validate_scalar_params(method: &Method) -> Result<()> {
+    match method {
+        Method::K(k) => {
+            if *k < 1 {
+                anyhow::bail!("K must be >= 1");
+            }
+            Ok(())
+        }
+        Method::Height(h) => ensure_threshold("height", *h),
+        Method::RootDist(d) => ensure_threshold("root-dist", *d),
+        Method::LeafDistMax(t) => ensure_threshold("leaf-dist-max", *t),
+        Method::LeafDistMin(t) => ensure_threshold("leaf-dist-min", *t),
+        Method::LeafDistAvg(t) => ensure_threshold("leaf-dist-avg", *t),
+        Method::MaxClade(t) => ensure_threshold("max-clade", *t),
+        Method::AvgClade(t) => ensure_threshold("avg-clade", *t),
+        Method::MedClade(t) => ensure_threshold("med-clade", *t),
+        Method::SumBranch(t) => ensure_threshold("sum-branch", *t),
+        Method::Inconsistent(t, d) => {
+            ensure_threshold("inconsistent", *t)?;
+            ensure_depth(*d)
+        }
+        Method::SingleLinkage(t) => ensure_threshold("max-edge", *t),
+    }
+}
+
+/// Leaf-depth statistic behind the `LeafDist*` cut methods.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum LeafDepth {
+    Max,
+    Min,
+    Avg,
+}
+
+impl LeafDepth {
+    /// CLI-facing label used in error messages.
+    fn label(self) -> &'static str {
+        match self {
+            LeafDepth::Max => "leaf-dist-max",
+            LeafDepth::Min => "leaf-dist-min",
+            LeafDepth::Avg => "leaf-dist-avg",
+        }
+    }
+
+    /// Adjective for the "exceeds ... leaf depth" error message.
+    fn adjective(self) -> &'static str {
+        match self {
+            LeafDepth::Max => "maximum",
+            LeafDepth::Min => "minimum",
+            LeafDepth::Avg => "average",
+        }
+    }
+}
+
+/// Cut at `statistic - threshold` root distance.
+///
+/// The `LeafDist*` methods express the threshold as a distance below the
+/// deepest, shallowest, or average leaf depth; this converts them into the
+/// equivalent `RootDist` cut after rejecting thresholds larger than the
+/// statistic itself (which would otherwise produce one cluster).
+fn cut_leaf_dist(tree: &Tree, which: LeafDepth, threshold: f64) -> Result<Partition> {
+    let magnitude = leaf_dist_magnitude(tree, which, threshold)?;
+    simple::cut_root_dist(tree, magnitude - threshold)
+}
+
+/// Validate a leaf-distance threshold and return the matching depth statistic.
+///
+/// A threshold above the statistic would make `statistic - threshold` negative
+/// and silently produce one cluster, so it is rejected instead.
+fn leaf_dist_magnitude(tree: &Tree, which: LeafDepth, threshold: f64) -> Result<f64> {
+    ensure_threshold(which.label(), threshold)?;
+    let (min, max, avg) = crate::phylo::tree::stat::get_leaf_depth_stats(tree);
+    let magnitude = match which {
+        LeafDepth::Max => max,
+        LeafDepth::Min => min,
+        LeafDepth::Avg => avg,
+    };
+    if threshold > magnitude {
+        anyhow::bail!(
+            "{} threshold {} exceeds {} leaf depth {}",
+            which.label(),
+            threshold,
+            which.adjective(),
+            magnitude
+        );
+    }
+    Ok(magnitude)
+}
+
 // --- Helpers ---
+
+/// Reject thresholds that would silently yield a degenerate partition.
+///
+/// Every numeric `cut_*` entry point calls this before touching the tree, so a
+/// `NaN` or negative threshold fails instead of returning "one cluster" or "all
+/// singletons". `name` is the CLI-facing label (`height`, `root-dist`, ...) and
+/// is only used in the error message.
+pub(crate) fn ensure_threshold(name: &str, value: f64) -> Result<()> {
+    if !value.is_finite() || value < 0.0 {
+        anyhow::bail!(
+            "{} threshold must be a non-negative finite number, got {}",
+            name,
+            value
+        );
+    }
+    Ok(())
+}
+
+/// Reject a `depth` that leaves the inconsistency coefficient undefined.
+///
+/// `depth` counts the cut node itself as the first level, so at least one level
+/// below it is required; `1` leaves every coefficient at zero.
+pub(crate) fn ensure_depth(depth: usize) -> Result<()> {
+    if depth < 2 {
+        anyhow::bail!(
+            "depth must be at least 2 (the cut node itself counts as the first level), got {}",
+            depth
+        );
+    }
+    Ok(())
+}
 
 /// Compute max distance from each node to its leaves
 pub(crate) fn compute_heights(
@@ -131,7 +294,6 @@ pub(crate) fn assign_clusters(
         }
     }
 
-    part.num_clusters = cluster_id;
     Ok(part)
 }
 
@@ -146,6 +308,10 @@ const SUPPORT_FILTER_SENTINEL: f64 = 1e20;
 /// Mask low-support internal nodes by setting branch length to a sentinel
 /// value that behaves as "effectively infinite" across all cut methods
 /// (TreeCluster semantics).
+///
+/// An internal node whose name does not parse as a support value counts as
+/// `100.0` and is never masked; the root is skipped because it has no parent
+/// edge to mask.
 ///
 /// Uses a finite sentinel (`SUPPORT_FILTER_SENTINEL`) rather than `f64::INFINITY`
 /// because `Node::finite_length()` — used by `stat::compute_node_heights`,
@@ -292,5 +458,58 @@ mod tests {
         // negative support, so no node should be masked. Just verify the call
         // succeeds without altering the tree topology.
         assert!(tree.get_root().is_some());
+    }
+
+    #[test]
+    fn test_leaf_dist_methods_match_root_dist() {
+        let tree = tiny_tree();
+        let (min, max, avg) = crate::phylo::tree::stat::get_leaf_depth_stats(&tree);
+        assert_eq!(
+            cut(&tree, Method::LeafDistMax(0.05)).unwrap(),
+            cut(&tree, Method::RootDist(max - 0.05)).unwrap()
+        );
+        assert_eq!(
+            cut(&tree, Method::LeafDistMin(0.05)).unwrap(),
+            cut(&tree, Method::RootDist(min - 0.05)).unwrap()
+        );
+        assert_eq!(
+            cut(&tree, Method::LeafDistAvg(0.05)).unwrap(),
+            cut(&tree, Method::RootDist(avg - 0.05)).unwrap()
+        );
+    }
+
+    #[test]
+    fn test_leaf_dist_rejects_threshold_above_statistic() {
+        let tree = tiny_tree();
+        let (min, max, avg) = crate::phylo::tree::stat::get_leaf_depth_stats(&tree);
+        for method in [
+            Method::LeafDistMax(max + 0.01),
+            Method::LeafDistMin(min + 0.01),
+            Method::LeafDistAvg(avg + 0.01),
+        ] {
+            let err = cut(&tree, method).unwrap_err().to_string();
+            assert!(err.contains("exceeds"), "unexpected error: {}", err);
+        }
+    }
+
+    #[test]
+    fn test_empty_tree_still_rejects_bad_parameters() {
+        let tree = Tree::new();
+        // The empty-tree shortcut must not hide an invalid threshold, depth, or K.
+        assert!(cut(&tree, Method::Height(-1.0)).is_err());
+        assert!(cut(&tree, Method::Height(f64::NAN)).is_err());
+        assert!(cut(&tree, Method::Inconsistent(0.5, 1)).is_err());
+        assert!(cut(&tree, Method::K(0)).is_err());
+        // A valid method on an empty tree still yields an empty partition.
+        assert_eq!(cut(&tree, Method::Height(0.5)).unwrap(), Partition::new());
+    }
+
+    #[test]
+    fn test_validate_covers_every_scalar_parameter() {
+        let tree = tiny_tree();
+        assert!(validate_method(&tree, &Method::K(0)).is_err());
+        assert!(validate_method(&tree, &Method::Height(-1.0)).is_err());
+        assert!(validate_method(&tree, &Method::Inconsistent(0.5, 1)).is_err());
+        assert!(validate_method(&tree, &Method::K(2)).is_ok());
     }
 }

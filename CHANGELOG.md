@@ -4,6 +4,56 @@
 
 ### Changed
 
+*   Unified the library's API style before the first release. `clust` and `cut`
+    now re-export their entry points at the module root (`necom::clust::linkage`,
+    `necom::cut::cut_k`, …), so callers no longer have to reach into
+    submodules; the submodule paths keep working. `clust::hier::Method` became
+    `Linkage`, so the linkage method and the tree-cut method no longer share one
+    name.
+*   Renamed the cut entry points to one prefix: `cutree_dynamic_tree` →
+    `cut_dynamic_tree`, `cutree_hybrid` → `cut_hybrid`, `cut_med_clade` →
+    `cut_median_clade`. `Partition::get_clusters` / `get_stats` became
+    `clusters` / `stats`, and `Partition` implements `PartialEq` and `Eq` by
+    comparing the assignment only.
+*   `Partition::num_clusters()` is derived from the assignment on every call
+    instead of being cached when the partition is built, so it can no longer
+    disagree with `stats()` or `clusters()`.
+*   `NamedMatrix::into_parts` now returns the optional diagonal as a third
+    element instead of dropping it, and `NamedMatrix::from_parts` rebuilds a
+    matrix from those parts.
+*   `MatrixFormat` and `RepMode` implement `FromStr` and `Display` instead of
+    the ad-hoc `from_mode` / `parse` helpers. All four `FromStr`
+    implementations ignore case and share the `unknown <kind>: <value>` error
+    message. `eval::format` is private; its items are re-exported from `eval`.
+*   The option structs `DynamicTreeOptions`, `HybridOptions`, and `ScanParams`
+    are `#[non_exhaustive]` and gained constructors (`new`), so adding a field
+    stays a minor change. Their fields stay public, so an instance returned by
+    `new` can still be adjusted field by field.
+*   `eval::evaluate` now returns `f64::NAN` for every metric when the two
+    partitions share no sample, instead of a table of `0.0` that is
+    indistinguishable from a chance-level result. Text output renders the
+    value as `NA`.
+*   `cut_inconsistent` rejects a `depth` below `2`: with a single level every
+    inconsistency coefficient is zero, so the cut silently returned one
+    cluster.
+*   The library now validates every threshold and depth at its own boundary
+    (`cut::ensure_threshold`, `cut::ensure_depth`) instead of relying on the
+    CLI, and `necom cut scan-simple` validates both ends of the range through
+    the library before opening any writer. The duplicated CLI checks are gone.
+*   `necom cut simple` and `necom cut scan-simple` now report a rejected
+    single-linkage threshold as `max-edge threshold …`, matching the flag that
+    produced it; `--single-linkage` remains a hidden alias.
+*   `TreeComparison::get_splits` / `get_splits_with_values` and the support
+    helpers now exchange `phylo::Split` instead of `fixedbitset::FixedBitSet`,
+    and `phylo` no longer re-exports the bit-set type, so callers do not have
+    to depend on a matching version of `fixedbitset`. `DetailedError` and
+    `DetailedErrorKind` are crate-private.
+*   `Node` is read-only outside the crate: `Node::new`, `set_name`,
+    `set_length`, `add_property`, `add_property_from_str`, `with_name`, and
+    `with_length` are crate-internal, while `Tree::set_node_name`,
+    `Tree::set_node_length`, and `Tree::set_node_property` remain the mutation
+    path. `get_node` never handed out `&mut Node`, so the only in-repo users
+    were label-formatting tests, which now build their nodes by parsing Newick.
 *   Flat module layout in the library: its `src/libs/` directory is gone and
     every module is a direct child of the crate root, so
     `necom::libs::clust::hier` is now `necom::clust::hier`. The library had
@@ -72,6 +122,18 @@
     non-monophyletic selection, or fewer than two selected leaves) instead of
     exiting silently with an empty result.
 *   `nwk stat --style col` separates consecutive trees with a blank line.
+
+### Added
+
+*   `Tree::set_node_length`, `Tree::detach_node`, and `Tree::to_forest` complete
+    the tree-building surface: branch lengths can be set, a subtree can be
+    detached, and the LaTeX forest rendering is available as a method like the
+    other output formats.
+*   `cut::validate_method` validates a cut method against a tree without
+    cutting it, and `cut::partition_to_labels` converts a cut partition into
+    the `HashMap<String, u32>` label map that `eval` consumes.
+*   `cut::Method` gained `LeafDistMax`, `LeafDistMin`, and `LeafDistAvg`, so
+    the `--leaf-dist-*` semantics live in the library instead of the CLI.
 
 ### Fixed
 

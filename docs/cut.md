@@ -164,6 +164,9 @@ below. All static methods are invoked through `necom cut simple <infile> --<METH
     - **Avg Leaf Dist** (`--leaf-dist-avg`): Cut the tree so that the average distance from the
       cluster root to all leaves is $\le T$.
         - Equivalent to `root_dist(avg_depth - T)`.
+    - A threshold larger than the corresponding leaf-depth statistic is rejected instead of
+      producing a degenerate cut: `--leaf-dist-max 100` fails on a tree whose deepest leaf is
+      only 3 away.
 - **Complexity**: $O(N)$. Requires a prior traversal to compute depth statistics.
 - **Use case**: Non-ultrametric trees (e.g., virus trees), where "time" is not uniform and one
   needs to look back from sampling times (leaves).
@@ -174,7 +177,8 @@ below. All static methods are invoked through `necom cut simple <infile> --<METH
     - For any resulting cluster $C$, all edges $e$ in it satisfy $length(e) \le T$.
     - This method is also known in graph theory as **Single Linkage Clustering**: as long as two
       points are connected by a path of "short edges" ($\le T$), they belong to the same cluster.
-      `--single-linkage` is exposed as an alias of `--max-edge`.
+      `--single-linkage` is accepted as a hidden alias of `--max-edge` (it works, but
+      `--help` lists only `--max-edge`).
 - **Complexity**: $O(N)$. Only one traversal is needed.
 - **Use cases**:
     - Remove the influence of long branch attraction.
@@ -290,7 +294,9 @@ tools:
 - `--format {cluster|pair}`: Output format. Default: `cluster`. Used by `simple`, `dynamic`, and
   `hybrid`.
 - `--rep {root|medoid|first}`: Representative selection. Default: `root`.
-- `--deep <N>`: Depth used by the `inconsistent` method. Default: `2`.
+- `--deep <N>`: Depth used by the `inconsistent` method. Default: `2`. Must be at least `2`;
+  the node itself counts as the first level, so `1` would leave every inconsistency
+  coefficient at zero and is rejected rather than treated as "never split".
 - `--support <S>`: Treat edges with support `< S` as effectively infinite length, forcing a cut.
   Default behavior treats unlabeled internal nodes as support `100.0`.
 
@@ -398,8 +404,11 @@ Scan subcommands always emit long format:
 1. **Standard output (`stdout`)**: Always outputs a detailed partition table (Long format / Tidy
    Data).
     - Column definitions: `Group`, `ClusterID`, `SampleID`.
-    - The `Group` column is formatted as `Method=Value` (e.g., `height=0.5`, `max-clade=0.02`),
-      making it easy to distinguish different cutting parameters.
+    - The `Group` column is formatted as `Method=Value` (e.g., `height=0.5`, `max_clade=0.02`),
+      making it easy to distinguish different cutting parameters. Method names use the
+      internal underscore form, so `--max-edge` and `--root-dist` appear as `max_edge=` and
+      `root_dist=`; this differs from the flag spelling on purpose (the flag names come from
+      clap, the labels from the method key).
     - This format can be directly used as input for `necom eval partition --input-format long` for
       batch evaluation after removing rows whose `ClusterID` is `0` (unassigned samples), e.g.
       `awk '$2 != 0' partitions.tsv > assigned.tsv`.

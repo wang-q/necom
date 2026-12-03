@@ -2,7 +2,16 @@ use super::LabelMap;
 use std::collections::{HashMap, HashSet};
 
 /// Pairwise clustering evaluation metrics.
-#[derive(Debug, Default)]
+///
+/// The struct is `#[non_exhaustive]` so that a new metric can be added without
+/// breaking downstream code. Build one with [`Metrics::default`] and assign the
+/// fields you need; struct literals are not available to other crates.
+///
+/// When the two partitions share no sample, [`evaluate`] fills every field with
+/// `f64::NAN`. Because `NaN != NaN`, two such results never compare equal under
+/// the derived `PartialEq`; check each field with `is_nan()` instead.
+#[derive(Debug, Default, PartialEq)]
+#[non_exhaustive]
 pub struct Metrics {
     /// Adjusted Rand Index
     pub ari: f64,
@@ -39,6 +48,9 @@ pub struct Metrics {
 /// Only samples present in both partitions are considered; callers that need
 /// strict sample-set matching should validate the inputs before calling this
 /// function (e.g., `necom eval partition` bails on mismatched sample sets).
+///
+/// When the two partitions share no sample, every metric is `f64::NAN`
+/// (rendered as `NA`), never a misleading `0.0`.
 pub fn evaluate(p1: &LabelMap, p2: &LabelMap) -> Metrics {
     // 1. Find intersection of keys
     let keys1: HashSet<_> = p1.keys().collect();
@@ -47,7 +59,20 @@ pub fn evaluate(p1: &LabelMap, p2: &LabelMap) -> Metrics {
 
     let n = common_keys.len();
     if n == 0 {
-        return Metrics::default();
+        return Metrics {
+            ari: f64::NAN,
+            ami: f64::NAN,
+            homogeneity: f64::NAN,
+            completeness: f64::NAN,
+            v_measure: f64::NAN,
+            fmi: f64::NAN,
+            nmi: f64::NAN,
+            mi: f64::NAN,
+            ri: f64::NAN,
+            jaccard: f64::NAN,
+            precision: f64::NAN,
+            recall: f64::NAN,
+        };
     }
 
     // 2. Map labels to 0..A and 0..B

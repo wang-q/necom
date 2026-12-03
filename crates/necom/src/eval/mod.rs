@@ -1,6 +1,14 @@
+//! Clustering evaluation metrics.
+//!
+//! Metrics return plain `f64` and signal degenerate inputs instead of a
+//! plausible-looking number: a value that cannot be computed (no shared
+//! samples, an unseen label, a zero-size cluster) is `f64::NAN`, and an
+//! unbounded value is `f64::INFINITY`. The text formatters render both as
+//! `NA`, so output never fabricates a `0.0` for a failed computation.
+
 mod coordinates;
 mod distance;
-pub mod format;
+mod format;
 mod pairwise;
 mod partition;
 

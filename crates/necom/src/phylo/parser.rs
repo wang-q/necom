@@ -28,7 +28,7 @@ pub(crate) fn is_newick_reserved(c: char) -> bool {
 
 /// Kind of a single detailed parsing error entry.
 #[derive(Clone, Debug, PartialEq)]
-pub enum DetailedErrorKind {
+pub(crate) enum DetailedErrorKind {
     /// Human-readable parser context.
     Context(&'static str),
     /// Underlying nom error kind.
@@ -37,9 +37,9 @@ pub enum DetailedErrorKind {
 
 /// Detailed Newick parser error with location and context stack.
 #[derive(Clone, Debug, PartialEq)]
-pub struct DetailedError<'a> {
+pub(crate) struct DetailedError<'a> {
     /// Stack of `(remaining_input, kind)` entries accumulated during parsing.
-    pub errors: Vec<(&'a str, DetailedErrorKind)>,
+    pub(crate) errors: Vec<(&'a str, DetailedErrorKind)>,
 }
 
 impl<'a> ParseError<&'a str> for DetailedError<'a> {

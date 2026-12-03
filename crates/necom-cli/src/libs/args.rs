@@ -578,7 +578,8 @@ pub fn k_arg() -> Arg {
 // ============================================================================
 
 /// A cut method threshold argument (f64 value) for `cut simple`.
-/// `alias` is used for `--max-edge` which has visible alias `single-linkage`.
+/// `alias` is used for `--max-edge`, which also accepts `--single-linkage`
+/// as a hidden alias (accepted on the command line, not listed in `--help`).
 pub fn cut_threshold_arg(
     name: &'static str,
     long: &'static str,

@@ -2,7 +2,7 @@ use anyhow::Result;
 use clap::{ArgGroup, ArgMatches, Command};
 use necom::cut;
 
-use crate::cmd_necom::cut::{init_stats_writer, load_tree};
+use crate::cmd_necom::cut::{init_stats_writer, load_tree, METHOD_FLAGS};
 use crate::libs::args::{self, parse_scan_range, parse_scan_range_usize};
 
 /// Build the `cut scan-simple` subcommand.
@@ -16,73 +16,18 @@ pub fn make_subcommand() -> Command {
             "k",
             None,
             "Sweep over cluster count K",
-        ))
-        .arg(args::cut_scan_flag_arg(
-            "height",
-            "height",
-            None,
-            "Sweep over height threshold",
-        ))
-        .arg(args::cut_scan_flag_arg(
-            "root_dist",
-            "root-dist",
-            None,
-            "Sweep over root-distance threshold",
-        ))
-        .arg(args::cut_scan_flag_arg(
-            "max_clade",
-            "max-clade",
-            None,
-            "Sweep over max pairwise distance threshold",
-        ))
-        .arg(args::cut_scan_flag_arg(
-            "avg_clade",
-            "avg-clade",
-            None,
-            "Sweep over average pairwise distance threshold",
-        ))
-        .arg(args::cut_scan_flag_arg(
-            "med_clade",
-            "med-clade",
-            None,
-            "Sweep over median pairwise distance threshold",
-        ))
-        .arg(args::cut_scan_flag_arg(
-            "sum_branch",
-            "sum-branch",
-            None,
-            "Sweep over sum-of-branch-length threshold",
-        ))
-        .arg(args::cut_scan_flag_arg(
-            "leaf_dist_max",
-            "leaf-dist-max",
-            None,
-            "Sweep over max leaf-distance threshold",
-        ))
-        .arg(args::cut_scan_flag_arg(
-            "leaf_dist_min",
-            "leaf-dist-min",
-            None,
-            "Sweep over min leaf-distance threshold",
-        ))
-        .arg(args::cut_scan_flag_arg(
-            "leaf_dist_avg",
-            "leaf-dist-avg",
-            None,
-            "Sweep over average leaf-distance threshold",
-        ))
-        .arg(args::cut_scan_flag_arg(
-            "max_edge",
-            "max-edge",
-            Some("single-linkage"),
-            "Sweep over max edge-length threshold",
-        ))
-        .arg(args::cut_scan_flag_arg(
-            "inconsistent",
-            "inconsistent",
-            None,
-            "Sweep over inconsistency coefficient threshold",
-        ))
+        ));
+
+    for method in METHOD_FLAGS {
+        cmd = cmd.arg(args::cut_scan_flag_arg(
+            method.key,
+            method.flag,
+            method.alias,
+            method.scan_help,
+        ));
+    }
+
+    cmd = cmd
         .arg(args::range_arg().required(true))
         .arg(args::deep_arg())
         .arg(args::stats_out_arg())
@@ -90,20 +35,8 @@ pub fn make_subcommand() -> Command {
 
     cmd = cmd.group(
         ArgGroup::new("method")
-            .args([
-                "k",
-                "height",
-                "root_dist",
-                "max_clade",
-                "avg_clade",
-                "med_clade",
-                "sum_branch",
-                "leaf_dist_max",
-                "leaf_dist_min",
-                "leaf_dist_avg",
-                "max_edge",
-                "inconsistent",
-            ])
+            .args(["k"])
+            .args(METHOD_FLAGS.iter().map(|m| m.key))
             .required(true),
     );
     cmd
@@ -131,31 +64,31 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
     // Validate both ends of the range before opening any writer. All method
     // bounds are monotone in the scan value, so checking start and end covers
     // every intermediate step and an invalid range cannot truncate an existing
-    // `--stats-out` file.
-    super::resolve_method(name, start, deep, &tree)?;
-    super::resolve_method(name, end, deep, &tree)?;
+    // `--stats-out` file. `cut::validate_method` checks the library-owned bounds
+    // (e.g. `leaf_dist_*`) without running a throwaway cut.
+    for bound in [start, end] {
+        cut::validate_method(&tree, &super::resolve_method(name, bound, deep)?)?;
+    }
 
-    let params = cut::scan::ScanParams {
-        start,
-        end,
-        step,
-        label: name,
-    };
+    let params = cut::scan::ScanParams::new(start, end, step, name);
 
     let mut writer = crate::libs::io::writer("stdout")?;
     let mut stats_writer = init_stats_writer(args)?;
 
     cut::scan::run_scan(&tree, &mut writer, &mut stats_writer, &params, |val| {
-        let method = super::resolve_method(name, val, deep, &tree)?;
+        let method = super::resolve_method(name, val, deep)?;
         Ok(cut::CutSpec::Standard(method))
     })
 }
 
 /// Detect which static cut method flag was requested and return its normalized name.
 fn detect_method(args: &ArgMatches) -> Result<&'static str> {
-    for &name in cut::METHOD_NAMES {
-        if args.get_flag(name) {
-            return Ok(name);
+    if args.get_flag("k") {
+        return Ok("k");
+    }
+    for method in METHOD_FLAGS {
+        if args.get_flag(method.key) {
+            return Ok(method.key);
         }
     }
     anyhow::bail!("no cut method specified")

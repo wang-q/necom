@@ -2,9 +2,12 @@ use crate::pairmat::{get_condensed_index, CondensedMatrix, MatrixView};
 use crate::phylo::tree::Tree;
 
 /// Linkage method for hierarchical clustering.
+///
+/// `#[non_exhaustive]` so that a future variant (for example a re-parameterized
+/// linkage) is not a breaking change; downstream `match` needs a catch-all arm.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
-pub enum Method {
+pub enum Linkage {
     /// Nearest-neighbor (single) linkage.
     Single,
     /// Farthest-neighbor (complete) linkage.
@@ -21,28 +24,47 @@ pub enum Method {
     Ward,
 }
 
-impl Method {
+impl Linkage {
     /// Returns true if the method operates on squared distances internally.
     /// For Ward, Centroid, and Median, `linkage_inplace` squares the input
     /// distances once up front so Lance-Williams updates stay linear without
     /// per-step sqrt calls; merge distances are sqrt'd back before output.
     pub fn is_euclidean_squared(&self) -> bool {
-        matches!(self, Method::Ward | Method::Centroid | Method::Median)
+        matches!(self, Linkage::Ward | Linkage::Centroid | Linkage::Median)
+    }
+
+    /// Returns the canonical lowercase name of the linkage method.
+    pub fn name(&self) -> &'static str {
+        match self {
+            Linkage::Single => "single",
+            Linkage::Complete => "complete",
+            Linkage::Average => "average",
+            Linkage::Weighted => "weighted",
+            Linkage::Centroid => "centroid",
+            Linkage::Median => "median",
+            Linkage::Ward => "ward",
+        }
     }
 }
 
-impl std::str::FromStr for Method {
+impl std::fmt::Display for Linkage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+impl std::str::FromStr for Linkage {
     type Err = anyhow::Error;
 
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         match s.to_lowercase().as_str() {
-            "single" => Ok(Method::Single),
-            "complete" => Ok(Method::Complete),
-            "average" | "upgma" => Ok(Method::Average),
-            "weighted" | "wpgma" => Ok(Method::Weighted),
-            "centroid" | "upgmc" => Ok(Method::Centroid),
-            "median" | "wpgmc" => Ok(Method::Median),
-            "ward" | "ward.d2" => Ok(Method::Ward),
+            "single" => Ok(Linkage::Single),
+            "complete" => Ok(Linkage::Complete),
+            "average" | "upgma" => Ok(Linkage::Average),
+            "weighted" | "wpgma" => Ok(Linkage::Weighted),
+            "centroid" | "upgmc" => Ok(Linkage::Centroid),
+            "median" | "wpgmc" => Ok(Linkage::Median),
+            "ward" | "ward.d2" => Ok(Linkage::Ward),
             _ => anyhow::bail!("unknown linkage method: {}", s),
         }
     }
@@ -76,7 +98,7 @@ pub enum Algorithm {
 ///
 /// Returns a list of steps (merges) forming the dendrogram.
 /// The length of the result will be N-1 for a matrix of size N.
-pub fn linkage<M>(matrix: &M, method: Method) -> anyhow::Result<Vec<Step>>
+pub fn linkage<M>(matrix: &M, method: Linkage) -> anyhow::Result<Vec<Step>>
 where
     M: MatrixView<f32>,
 {
@@ -86,7 +108,7 @@ where
 /// Perform hierarchical clustering with explicit algorithm selection.
 pub fn linkage_with_algo<M>(
     matrix: &M,
-    method: Method,
+    method: Linkage,
     algo: Algorithm,
 ) -> anyhow::Result<Vec<Step>>
 where
@@ -110,13 +132,13 @@ where
 ///
 /// This avoids cloning the distance matrix, saving memory.
 /// The input matrix will be modified (distances updated during merging).
-pub fn linkage_inplace(mut matrix: CondensedMatrix, method: Method) -> Vec<Step> {
+pub fn linkage_inplace(mut matrix: CondensedMatrix, method: Linkage) -> Vec<Step> {
     linkage_core(&mut matrix, method, Algorithm::Auto)
 }
 
 fn linkage_core(
     condensed: &mut CondensedMatrix,
-    method: Method,
+    method: Linkage,
     algo: Algorithm,
 ) -> Vec<Step> {
     match algo {
@@ -124,12 +146,12 @@ fn linkage_core(
         // NN-chain is only valid for reducible methods. Centroid and Median do
         // not satisfy reducibility, so fall back to the primitive algorithm.
         Algorithm::NnChain => match method {
-            Method::Centroid | Method::Median => linkage_primitive(condensed, method),
+            Linkage::Centroid | Linkage::Median => linkage_primitive(condensed, method),
             _ => linkage_nn_chain(condensed, method),
         },
         Algorithm::Auto => match method {
             // Primitive O(N^3) is safest for Centroid/Median which don't satisfy reducibility
-            Method::Centroid | Method::Median => linkage_primitive(condensed, method),
+            Linkage::Centroid | Linkage::Median => linkage_primitive(condensed, method),
 
             // NN-chain O(N^2) for reducible metrics
             _ => linkage_nn_chain(condensed, method),
@@ -147,7 +169,7 @@ fn linkage_core(
 /// Centroid and Median are NOT reducible and may cause infinite loops or incorrect
 /// results with NN-chain; `linkage_core` therefore falls back to the primitive
 /// O(N^3) implementation for these methods.
-fn linkage_nn_chain(condensed: &mut CondensedMatrix, method: Method) -> Vec<Step> {
+fn linkage_nn_chain(condensed: &mut CondensedMatrix, method: Linkage) -> Vec<Step> {
     let n = condensed.size();
     if n < 2 {
         return vec![];
@@ -417,7 +439,7 @@ pub fn to_tree(steps: &[Step], names: &[String]) -> anyhow::Result<Tree> {
 ///
 /// This serves as the MVP implementation (Phase 1) and a baseline for testing.
 /// It maintains a mutable copy of the distance matrix and iteratively finds the minimum.
-fn linkage_primitive(condensed: &mut CondensedMatrix, method: Method) -> Vec<Step> {
+fn linkage_primitive(condensed: &mut CondensedMatrix, method: Linkage) -> Vec<Step> {
     let n = condensed.size();
     if n < 2 {
         return vec![];
@@ -517,7 +539,7 @@ fn linkage_primitive(condensed: &mut CondensedMatrix, method: Method) -> Vec<Ste
 
 #[inline]
 fn lance_williams(
-    method: Method,
+    method: Linkage,
     d_uk: f32,
     d_vk: f32,
     d_uv: f32,
@@ -532,11 +554,11 @@ fn lance_williams(
     let n_uvk = n_uv + n_k;
 
     match method {
-        Method::Single => d_uk.min(d_vk),
-        Method::Complete => d_uk.max(d_vk),
-        Method::Average => (n_u * d_uk + n_v * d_vk) / n_uv,
-        Method::Weighted => 0.5 * (d_uk + d_vk),
-        Method::Centroid => {
+        Linkage::Single => d_uk.min(d_vk),
+        Linkage::Complete => d_uk.max(d_vk),
+        Linkage::Average => (n_u * d_uk + n_v * d_vk) / n_uv,
+        Linkage::Weighted => 0.5 * (d_uk + d_vk),
+        Linkage::Centroid => {
             // UPGMC (Unweighted Pair Group Method with Centroid Averaging).
             // All quantities (d_uk, d_vk, d_uv, return value) are squared
             // distances; the input matrix is squared once up front by
@@ -546,14 +568,14 @@ fn lance_williams(
             let d_new = (n_u * d_uk + n_v * d_vk - (n_u * n_v * d_uv) / n_uv) / n_uv;
             d_new.max(0.0)
         }
-        Method::Median => {
+        Linkage::Median => {
             // WPGMC (Weighted Pair Group Method with Centroid Averaging).
             // All quantities are squared distances (see Centroid above).
             // d_new = 0.5*d_uk + 0.5*d_vk - 0.25*d_uv
             let d_new = 0.5 * d_uk + 0.5 * d_vk - 0.25 * d_uv;
             d_new.max(0.0)
         }
-        Method::Ward => {
+        Linkage::Ward => {
             // Ward's method (minimal variance) - specifically Ward.D2.
             // All quantities are squared distances (see Centroid above).
             // d_new = ((n_u+n_k)*d_uk + (n_v+n_k)*d_vk - n_k*d_uv) / n_uvk
@@ -592,7 +614,7 @@ mod tests {
         m.set(0, 2, 4.0);
         m.set(1, 2, 2.0);
 
-        let steps = linkage(&m, Method::Single).unwrap();
+        let steps = linkage(&m, Linkage::Single).unwrap();
 
         assert_eq!(steps.len(), 2);
 
@@ -626,7 +648,7 @@ mod tests {
         m.set(0, 2, 4.0);
         m.set(1, 2, 2.0);
 
-        let steps = linkage(&m, Method::Complete).unwrap();
+        let steps = linkage(&m, Linkage::Complete).unwrap();
 
         assert_eq!(steps.len(), 2);
         assert_eq!(steps[1].distance, 4.0);
@@ -649,7 +671,7 @@ mod tests {
         m.set(0, 2, 4.0);
         m.set(1, 2, 2.0);
 
-        let steps = linkage(&m, Method::Average).unwrap();
+        let steps = linkage(&m, Linkage::Average).unwrap();
 
         assert_eq!(steps.len(), 2);
         assert_eq!(steps[1].distance, 3.0);
@@ -684,7 +706,7 @@ mod tests {
         // Test with reducible linkage methods. NN-chain and primitive produce
         // the same dendrogram, but not necessarily in the same merge order, so
         // compare the sorted merge distances.
-        for method in [Method::Average, Method::Ward] {
+        for method in [Linkage::Average, Linkage::Ward] {
             let steps_prim =
                 linkage_with_algo(&m, method, Algorithm::Primitive).unwrap();
             let steps_nn = linkage_with_algo(&m, method, Algorithm::NnChain).unwrap();
@@ -701,7 +723,7 @@ mod tests {
             for (i, (d1, d2)) in dists_prim.iter().zip(dists_nn.iter()).enumerate() {
                 assert!(
                     (d1 - d2).abs() < 1e-5,
-                    "Method {:?}, Step {}: distance mismatch {} vs {}",
+                    "Linkage {:?}, Step {}: distance mismatch {} vs {}",
                     method,
                     i,
                     d1,
@@ -723,8 +745,8 @@ mod tests {
             }
         }
 
-        let steps1 = linkage(&m, Method::Average).unwrap();
-        let steps2 = linkage(&m, Method::Average).unwrap();
+        let steps1 = linkage(&m, Linkage::Average).unwrap();
+        let steps2 = linkage(&m, Linkage::Average).unwrap();
         assert_eq!(steps1.len(), 4);
         assert_eq!(steps1, steps2);
     }
@@ -760,11 +782,11 @@ mod tests {
             let m = create_random_matrix_local(size);
 
             for method in [
-                Method::Single,
-                Method::Complete,
-                Method::Average,
-                Method::Weighted,
-                Method::Ward,
+                Linkage::Single,
+                Linkage::Complete,
+                Linkage::Average,
+                Linkage::Weighted,
+                Linkage::Ward,
             ] {
                 let steps_prim =
                     linkage_with_algo(&m, method, Algorithm::Primitive).unwrap();
@@ -784,7 +806,7 @@ mod tests {
                 for (j, (d1, d2)) in dists_prim.iter().zip(dists_nn.iter()).enumerate() {
                     assert!(
                         (d1 - d2).abs() < 1e-5,
-                        "Iter {}, Size {}, Method {:?}, Step {}: distance mismatch {} vs {}",
+                        "Iter {}, Size {}, Linkage {:?}, Step {}: distance mismatch {} vs {}",
                         i,
                         size,
                         method,
@@ -805,11 +827,11 @@ mod tests {
         let m = create_random_matrix_local(30);
 
         let methods = [
-            Method::Single,
-            Method::Complete,
-            Method::Average,
-            Method::Weighted,
-            Method::Ward,
+            Linkage::Single,
+            Linkage::Complete,
+            Linkage::Average,
+            Linkage::Weighted,
+            Linkage::Ward,
         ];
 
         for method in methods {
@@ -817,7 +839,7 @@ mod tests {
             for i in 0..steps.len() - 1 {
                 assert!(
                     steps[i].distance <= steps[i + 1].distance + 1e-6,
-                    "Method {:?} is not monotonic at step {}: {} > {}",
+                    "Linkage {:?} is not monotonic at step {}: {} > {}",
                     method,
                     i,
                     steps[i].distance,
@@ -831,16 +853,16 @@ mod tests {
     fn test_edge_cases() {
         // N=0
         let m0 = NamedMatrix::new(vec![]).unwrap();
-        assert!(linkage(&m0, Method::Average).unwrap().is_empty());
+        assert!(linkage(&m0, Linkage::Average).unwrap().is_empty());
 
         // N=1
         let m1 = NamedMatrix::new(vec!["A".to_string()]).unwrap();
-        assert!(linkage(&m1, Method::Average).unwrap().is_empty());
+        assert!(linkage(&m1, Linkage::Average).unwrap().is_empty());
 
         // N=2
         let mut m2 = NamedMatrix::new(vec!["A".to_string(), "B".to_string()]).unwrap();
         m2.set(0, 1, 0.5);
-        let steps = linkage(&m2, Method::Average).unwrap();
+        let steps = linkage(&m2, Linkage::Average).unwrap();
         assert_eq!(steps.len(), 1);
         assert_eq!(steps[0].distance, 0.5);
     }
@@ -937,7 +959,7 @@ mod tests {
 
         let names: Vec<String> = (0..4).map(|i| format!("N{}", i)).collect();
 
-        for method in [Method::Centroid, Method::Median] {
+        for method in [Linkage::Centroid, Linkage::Median] {
             let steps = linkage_with_algo(&m, method, Algorithm::NnChain).unwrap();
             assert_eq!(steps.len(), 3, "method {:?}", method);
 
@@ -976,11 +998,11 @@ mod tests {
         let m = create_random_matrix_local(20);
 
         for method in [
-            Method::Single,
-            Method::Complete,
-            Method::Average,
-            Method::Weighted,
-            Method::Ward,
+            Linkage::Single,
+            Linkage::Complete,
+            Linkage::Average,
+            Linkage::Weighted,
+            Linkage::Ward,
         ] {
             let steps_prim =
                 linkage_with_algo(&m, method, Algorithm::Primitive).unwrap();
@@ -996,7 +1018,7 @@ mod tests {
             for (i, (d1, d2)) in dists_prim.iter().zip(dists_nn.iter()).enumerate() {
                 assert!(
                     (d1 - d2).abs() < 1e-5,
-                    "Method {:?} step {}: distance mismatch {} vs {}",
+                    "Linkage {:?} step {}: distance mismatch {} vs {}",
                     method,
                     i,
                     d1,
@@ -1079,18 +1101,18 @@ mod tests {
         m.set(3, 4, 7.0);
 
         for method in [
-            Method::Single,
-            Method::Complete,
-            Method::Average,
-            Method::Weighted,
-            Method::Ward,
+            Linkage::Single,
+            Linkage::Complete,
+            Linkage::Average,
+            Linkage::Weighted,
+            Linkage::Ward,
         ] {
             let steps_prim =
                 linkage_with_algo(&m, method, Algorithm::Primitive).unwrap();
             let steps_nn = linkage_with_algo(&m, method, Algorithm::NnChain).unwrap();
             assert_eq!(
                 steps_prim, steps_nn,
-                "Method {:?} merge order mismatch",
+                "Linkage {:?} merge order mismatch",
                 method
             );
         }
@@ -1231,7 +1253,7 @@ mod tests {
     #[test]
     fn test_scipy_linkage_ytdist_single() {
         let m = scipy_ytdist_matrix();
-        let steps = linkage(&m, Method::Single).unwrap();
+        let steps = linkage(&m, Linkage::Single).unwrap();
         // [[2, 5, 138, 2], [3, 4, 219, 2], [0, 7, 255, 3], [1, 8, 268, 4], [6, 9, 295, 6]]
         let expected = [
             (2, 5, 138.0, 2),
@@ -1248,7 +1270,7 @@ mod tests {
     #[test]
     fn test_scipy_linkage_ytdist_complete() {
         let m = scipy_ytdist_matrix();
-        let steps = linkage(&m, Method::Complete).unwrap();
+        let steps = linkage(&m, Linkage::Complete).unwrap();
         // [[2, 5, 138, 2], [3, 4, 219, 2], [1, 6, 400, 3], [0, 7, 412, 3], [8, 9, 996, 6]]
         let expected = [
             (2, 5, 138.0, 2),
@@ -1265,7 +1287,7 @@ mod tests {
     #[test]
     fn test_scipy_linkage_ytdist_average() {
         let m = scipy_ytdist_matrix();
-        let steps = linkage(&m, Method::Average).unwrap();
+        let steps = linkage(&m, Linkage::Average).unwrap();
         // [[2, 5, 138, 2], [3, 4, 219, 2], [0, 7, 333.5, 3], [1, 6, 347.5, 3], [8, 9, 680.77777778, 6]]
         let expected = [
             (2, 5, 138.0, 2),
@@ -1282,7 +1304,7 @@ mod tests {
     #[test]
     fn test_scipy_linkage_ytdist_weighted() {
         let m = scipy_ytdist_matrix();
-        let steps = linkage(&m, Method::Weighted).unwrap();
+        let steps = linkage(&m, Linkage::Weighted).unwrap();
         // [[2, 5, 138, 2], [3, 4, 219, 2], [0, 7, 333.5, 3], [1, 6, 347.5, 3], [8, 9, 670.125, 6]]
         let expected = [
             (2, 5, 138.0, 2),
@@ -1329,7 +1351,7 @@ mod tests {
         let names: Vec<String> = (0..6).map(|i| i.to_string()).collect();
         let m = NamedMatrix::new_from_values(names, values).unwrap();
 
-        let steps = linkage(&m, Method::Centroid).unwrap();
+        let steps = linkage(&m, Linkage::Centroid).unwrap();
         // [[3, 4, 0.36265956, 2], [1, 5, 1.770_453_7, 2], [0, 2, 2.557_604, 2], [6, 8, 6.436_145, 4], [7, 9, 15.173_633, 6]]
         let expected = [
             (3, 4, 0.36265956, 2),
@@ -1350,7 +1372,7 @@ mod tests {
         let names: Vec<String> = (0..6).map(|i| i.to_string()).collect();
         let m = NamedMatrix::new_from_values(names, values).unwrap();
 
-        let steps = linkage(&m, Method::Median).unwrap();
+        let steps = linkage(&m, Linkage::Median).unwrap();
         // [[3, 4, 0.36265956, 2], [1, 5, 1.770_453_7, 2], [0, 2, 2.557_604, 2], [6, 8, 6.436_145, 4], [7, 9, 15.173_633, 6]]
         let expected = [
             (3, 4, 0.36265956, 2),
@@ -1371,7 +1393,7 @@ mod tests {
         let names: Vec<String> = (0..6).map(|i| i.to_string()).collect();
         let m = NamedMatrix::new_from_values(names, values).unwrap();
 
-        let steps = linkage(&m, Method::Ward).unwrap();
+        let steps = linkage(&m, Linkage::Ward).unwrap();
         // [[3, 4, 0.36265956, 2], [1, 5, 1.770_453_7, 2], [0, 2, 2.557_604, 2], [6, 8, 9.102_083, 4], [7, 9, 24.778_439, 6]]
         let expected = [
             (3, 4, 0.36265956, 2),
@@ -1401,14 +1423,14 @@ mod tests {
         // Step 0 is always (0, 1, sqrt(2), 2) — closest pair.
         // Step 1 merges cluster {0,1} (id 3) with leaf 2; the merge distance
         // depends on the method.
-        let cases: [(Method, f32); 7] = [
-            (Method::Single, sqrt2),         // min(d02, d12) = sqrt(2)
-            (Method::Complete, sqrt8),       // max(d02, d12) = sqrt(8)
-            (Method::Average, 2.121_320_2),  // (d02 + d12) / 2 = (sqrt8 + sqrt2) / 2
-            (Method::Weighted, 2.121_320_2), // 0.5 * (d02 + d12) = 0.5 * (sqrt8 + sqrt2)
-            (Method::Centroid, 2.121_320_2), // distance between centroids
-            (Method::Median, 2.121_320_2), // sqrt(0.5*d02^2 + 0.5*d12^2 - 0.25*d01^2) = sqrt(4.5)
-            (Method::Ward, 2.449_489_8), // sqrt((2*d02^2 + 2*d12^2 - d01^2) / 3) = sqrt(6)
+        let cases: [(Linkage, f32); 7] = [
+            (Linkage::Single, sqrt2),         // min(d02, d12) = sqrt(2)
+            (Linkage::Complete, sqrt8),       // max(d02, d12) = sqrt(8)
+            (Linkage::Average, 2.121_320_2),  // (d02 + d12) / 2 = (sqrt8 + sqrt2) / 2
+            (Linkage::Weighted, 2.121_320_2), // 0.5 * (d02 + d12) = 0.5 * (sqrt8 + sqrt2)
+            (Linkage::Centroid, 2.121_320_2), // distance between centroids
+            (Linkage::Median, 2.121_320_2), // sqrt(0.5*d02^2 + 0.5*d12^2 - 0.25*d01^2) = sqrt(4.5)
+            (Linkage::Ward, 2.449_489_8), // sqrt((2*d02^2 + 2*d12^2 - d01^2) / 3) = sqrt(6)
         ];
 
         for (method, expected_step1_dist) in cases {

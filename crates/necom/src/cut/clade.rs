@@ -1,11 +1,15 @@
-use super::{assign_clusters, Partition};
+use super::{assign_clusters, ensure_threshold, Partition};
 use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
 use anyhow::Result;
 use std::collections::HashMap;
 
 /// TreeCluster: Max pairwise distance in clade <= threshold
+///
+/// Errors when `threshold` is negative or not finite.
 pub fn cut_max_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
+    ensure_threshold("max-clade", threshold)?;
+
     let root = tree
         .get_root()
         .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
@@ -84,7 +88,11 @@ pub fn cut_max_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
 }
 
 /// Cut tree where average pairwise distance in cluster <= threshold.
+///
+/// Errors when `threshold` is negative or not finite.
 pub fn cut_avg_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
+    ensure_threshold("avg-clade", threshold)?;
+
     let root = tree
         .get_root()
         .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
@@ -119,7 +127,11 @@ pub fn cut_avg_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
 }
 
 /// Cut tree based on median pairwise distance in clade.
-pub fn cut_med_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
+///
+/// Errors when `threshold` is negative or not finite.
+pub fn cut_median_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
+    ensure_threshold("med-clade", threshold)?;
+
     let root = tree
         .get_root()
         .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
@@ -252,7 +264,11 @@ pub fn cut_med_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
 }
 
 /// Cut tree based on sum of branch lengths in clade.
+///
+/// Errors when `threshold` is negative or not finite.
 pub fn cut_sum_branch(tree: &Tree, threshold: f64) -> Result<Partition> {
+    ensure_threshold("sum-branch", threshold)?;
+
     let root = tree
         .get_root()
         .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
@@ -337,6 +353,29 @@ mod tests {
     }
 
     #[test]
+    fn test_cut_clade_rejects_bad_threshold() {
+        let tree = parse_tree("((A:0.1,B:0.1):0.4,C:0.5);");
+        let cases: [(&str, Result<Partition>); 4] = [
+            ("max-clade", cut_max_clade(&tree, f64::NAN)),
+            ("avg-clade", cut_avg_clade(&tree, -1.0)),
+            ("med-clade", cut_median_clade(&tree, f64::NAN)),
+            ("sum-branch", cut_sum_branch(&tree, -0.1)),
+        ];
+        for (name, result) in cases {
+            let err = result.unwrap_err().to_string();
+            assert!(
+                err.contains(&format!(
+                    "{} threshold must be a non-negative finite number",
+                    name
+                )),
+                "unexpected error for {}: {}",
+                name,
+                err
+            );
+        }
+    }
+
+    #[test]
     fn test_cut_max_clade() {
         // Tree: ((A:0.1,B:0.1):0.4,C:0.5);
         // Max pairwise distance at root = 1.0 (A-C, B-C).
@@ -385,18 +424,18 @@ mod tests {
     }
 
     #[test]
-    fn test_cut_med_clade() {
+    fn test_cut_median_clade() {
         // Tree: ((A:0.1,B:0.1):0.4,C:0.5);
         // Pairwise distances: 0.2, 1.0, 1.0 -> median = 1.0.
         let tree = parse_tree("((A:0.1,B:0.1):0.4,C:0.5);");
 
-        let part_low = cut_med_clade(&tree, 0.5).unwrap();
+        let part_low = cut_median_clade(&tree, 0.5).unwrap();
         assert_eq!(
             cluster_names(&part_low, &tree),
             vec![vec!["A", "B"], vec!["C"]]
         );
 
-        let part_high = cut_med_clade(&tree, 1.0).unwrap();
+        let part_high = cut_median_clade(&tree, 1.0).unwrap();
         assert_eq!(cluster_names(&part_high, &tree), vec![vec!["A", "B", "C"]]);
     }
 }

@@ -105,6 +105,41 @@ impl Tree {
         }
     }
 
+    /// Set the length of a node's branch, returning `false` when it is missing
+    /// or deleted.
+    ///
+    /// Non-finite and non-positive lengths are stored as "no length", so
+    /// `NaN`, `-1.0`, and `0.0` all clear the branch length.
+    pub fn set_node_length(&mut self, id: NodeId, length: f64) -> bool {
+        match self.get_node_mut(id) {
+            Some(node) => {
+                node.set_length(length);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Detach a node and its subtree from its parent without deleting it.
+    ///
+    /// The detached node becomes parentless. Bails when the node is missing or
+    /// deleted.
+    pub fn detach_node(&mut self, id: NodeId) -> anyhow::Result<()> {
+        let parent = match self.get_node(id) {
+            Some(node) => node.parent(),
+            None => anyhow::bail!("node {} not found or deleted", id),
+        };
+        if let Some(parent_id) = parent {
+            if let Some(parent_node) = self.get_node_mut(parent_id) {
+                parent_node.children.retain(|&child| child != id);
+            }
+        }
+        if let Some(node) = self.get_node_mut(id) {
+            node.parent = None;
+        }
+        Ok(())
+    }
+
     /// Set a node as the root of the tree.
     pub fn set_root(&mut self, id: NodeId) -> anyhow::Result<()> {
         if self.get_node(id).is_none() {
@@ -136,6 +171,11 @@ impl Tree {
     }
 
     /// Permanently remove soft-deleted nodes and reclaim arena slots.
+    ///
+    /// # Warning
+    ///
+    /// Compaction rewrites the arena, so every `NodeId` obtained before the
+    /// call becomes invalid; re-resolve IDs afterwards.
     pub fn compact(&mut self) {
         ops::compact(self)
     }
@@ -264,6 +304,11 @@ impl Tree {
     }
 
     /// Return (weighted distance, edge count) between two nodes.
+    ///
+    /// The weighted distance sums branch lengths, treating a missing length as
+    /// `0.0`; on a cladogram it is therefore `0.0` for adjacent nodes. Use
+    /// [`Tree::node_distance`] when a single unit should be chosen for the
+    /// whole tree.
     pub fn get_distance(&self, a: NodeId, b: NodeId) -> anyhow::Result<(f64, usize)> {
         query::get_distance(self, a, b)
     }
@@ -321,6 +366,9 @@ impl Tree {
     // --- Delegation to stat ---
 
     /// Return IDs of all leaves in the tree.
+    ///
+    /// Leaves are visited by an explicit stack walk, so siblings come out in
+    /// reverse document order: `((A,B),C)` yields `C, B, A`.
     pub fn get_leaves(&self) -> Vec<NodeId> {
         if let Some(root) = self.root {
             stat::get_leaves(self, root)
@@ -329,7 +377,7 @@ impl Tree {
         }
     }
 
-    /// Return names of all leaves in the tree.
+    /// Return names of all leaves in the tree, in [`Tree::get_leaves`] order.
     pub fn get_leaf_names(&self) -> Vec<Option<String>> {
         if let Some(root) = self.root {
             stat::get_leaf_names(self, root)
@@ -366,7 +414,7 @@ impl Tree {
         self.diameter_weighted()
     }
 
-    /// Return all node names in the tree.
+    /// Return all node names in the tree, in arena insertion order.
     pub fn get_names(&self) -> Vec<String> {
         stat::get_names(self)
     }
@@ -434,5 +482,14 @@ impl Tree {
     /// Serialize the tree to SVG format.
     pub fn to_svg(&self, height: f64, vskip: f64, width: f64) -> String {
         io::to_svg(self, height, vskip, width)
+    }
+
+    /// Serialize the tree to a LaTeX Forest specification.
+    ///
+    /// `height` must be non-negative. `0.0` selects the tier-based cladogram
+    /// mode; a positive value scales the branches to that height. A negative
+    /// height is an error.
+    pub fn to_forest(&self, height: f64) -> anyhow::Result<String> {
+        io::to_forest(self, height)
     }
 }

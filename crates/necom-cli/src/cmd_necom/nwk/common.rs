@@ -309,44 +309,52 @@ mod tests {
         assert!(dups.is_empty());
     }
 
+    /// Resolve a leaf by name; the label formatter takes a borrowed node.
+    fn leaf_named<'a>(tree: &'a Tree, name: &str) -> &'a Node {
+        let id = tree.get_node_by_name(name).expect("leaf exists");
+        tree.get_node(id).expect("leaf id resolves")
+    }
+
     #[test]
     fn format_label_columns_known_columns() {
-        let mut node = Node::new(0);
-        node.add_property("T", "9606");
-        node.add_property("S", "Homo sapiens");
+        let tree = Tree::from_newick("(A[&&NHX:T=9606:S=Homo sapiens],B);").unwrap();
+        let node = leaf_named(&tree, "A");
         let cols = vec![
             "dup".to_string(),
             "taxid".to_string(),
             "species".to_string(),
         ];
         assert_eq!(
-            format_label_columns(&node, "Human", &cols).unwrap(),
+            format_label_columns(node, "Human", &cols).unwrap(),
             "Human\tHuman\t9606\tHomo sapiens"
         );
     }
 
     #[test]
     fn format_label_columns_unknown_column_errors() {
-        let node = Node::new(0);
+        let tree = Tree::from_newick("(A,B);").unwrap();
+        let node = leaf_named(&tree, "A");
         let cols = vec!["unknown".to_string()];
-        assert!(format_label_columns(&node, "A", &cols).is_err());
+        assert!(format_label_columns(node, "A", &cols).is_err());
     }
 
     #[test]
     fn format_label_columns_full_escapes_nhx_values() {
-        let mut node = Node::new(0);
-        node.add_property("comment", "a]b\\c:d=e;f,g");
+        let tree = Tree::from_newick("(A[&&NHX:comment=a\\]b\\\\c\\:d\\=e\\;f\\,g],B);")
+            .unwrap();
+        let node = leaf_named(&tree, "A");
         let cols = vec!["full".to_string()];
-        let out = format_label_columns(&node, "A", &cols).unwrap();
+        let out = format_label_columns(node, "A", &cols).unwrap();
         assert_eq!(out, "A\t[&&NHX:comment=a\\]b\\\\c\\:d\\=e\\;f\\,g]");
     }
 
     #[test]
     fn format_label_columns_full_round_trips_through_parser() {
-        let mut node = Node::new(0);
-        node.add_property("comment", "a]b\\c:d=e;f,g");
+        let tree = Tree::from_newick("(A[&&NHX:comment=a\\]b\\\\c\\:d\\=e\\;f\\,g],B);")
+            .unwrap();
+        let node = leaf_named(&tree, "A");
         let cols = vec!["full".to_string()];
-        let out = format_label_columns(&node, "A", &cols).unwrap();
+        let out = format_label_columns(node, "A", &cols).unwrap();
         let newick = format!("{};", out.replace('\t', ""));
         let tree = Tree::from_newick(&newick).unwrap();
         let root = tree.get_root().unwrap();

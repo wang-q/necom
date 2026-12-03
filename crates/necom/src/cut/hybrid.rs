@@ -6,6 +6,8 @@ use crate::phylo::tree::Tree;
 use std::collections::HashMap;
 
 /// Options for hybrid tree cutting.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct HybridOptions {
     /// Minimum number of leaves required for a valid cluster.
     pub min_cluster_size: usize,
@@ -29,6 +31,28 @@ pub struct HybridOptions {
     pub respect_small_clusters: bool,
 }
 
+impl HybridOptions {
+    /// Creates hybrid-cut options for the given matrix, with defaults elsewhere.
+    ///
+    /// Defaults: minimum cluster size 1, no height cap, deep split off, no
+    /// scatter/gap thresholds, PAM stage on (respecting the dendrogram), no
+    /// maximum PAM distance, small clusters respected.
+    pub fn new(dist_matrix: NamedMatrix) -> Self {
+        Self {
+            min_cluster_size: 1,
+            dist_matrix,
+            cut_height: None,
+            deep_split: false,
+            max_core_scatter: None,
+            min_gap: None,
+            pam_stage: true,
+            pam_respects_dendro: true,
+            max_pam_dist: None,
+            respect_small_clusters: true,
+        }
+    }
+}
+
 struct BranchInfo {
     members: Vec<usize>, // Matrix indices
     is_basic: bool,
@@ -36,7 +60,7 @@ struct BranchInfo {
 }
 
 /// Performs hybrid tree cutting on a phylogenetic tree.
-pub fn cutree_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Partition> {
+pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Partition> {
     let matrix = &options.dist_matrix;
     let min_size = options.min_cluster_size;
 
@@ -59,10 +83,7 @@ pub fn cutree_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Part
 
     if merge_heights.is_empty() {
         // Single node tree?
-        return Ok(Partition {
-            num_clusters: 0,
-            assignment: HashMap::new(),
-        });
+        return Ok(Partition::new());
     }
 
     let n_merge = merge_heights.len();
@@ -128,10 +149,7 @@ pub fn cutree_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Part
     let root_id = match tree.get_root() {
         Some(r) => r,
         None => {
-            return Ok(Partition {
-                num_clusters: 0,
-                assignment: HashMap::new(),
-            });
+            return Ok(Partition::new());
         }
     };
 
@@ -453,17 +471,7 @@ pub fn cutree_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Part
         assignment.entry(node_id).or_insert(0);
     }
 
-    let max_cid = assignment
-        .values()
-        .filter(|&&v| v > 0)
-        .max()
-        .copied()
-        .unwrap_or(0);
-
-    Ok(Partition {
-        num_clusters: max_cid,
-        assignment,
-    })
+    Ok(Partition::from_assignment(assignment))
 }
 
 fn calculate_core_scatter(

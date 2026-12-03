@@ -1,10 +1,19 @@
-use super::{assign_clusters, Partition};
+use super::{assign_clusters, ensure_depth, ensure_threshold, Partition};
 use crate::phylo::tree::Tree;
 use anyhow::Result;
 use std::collections::HashMap;
 
 /// Cut tree based on inconsistent coefficient threshold.
+///
+/// `depth` counts the node itself as the first level, so at least one level
+/// below it is required; fewer levels leave the coefficient undefined.
+///
+/// Errors when `threshold` is negative or not finite, or when `depth` is less
+/// than 2.
 pub fn cut_inconsistent(tree: &Tree, threshold: f64, depth: usize) -> Result<Partition> {
+    ensure_threshold("inconsistent", threshold)?;
+    ensure_depth(depth)?;
+
     let root = tree
         .get_root()
         .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
@@ -113,18 +122,48 @@ mod tests {
     #[test]
     fn test_cut_inconsistent_depth_changes_result() {
         // Tree: (((A:1,B:1):1,C:1):1,D:1);
-        // With depth 2, Root and X see only their immediate internal child;
-        // depth 3 additionally reaches Y. The same threshold can therefore
-        // produce different partitions.
+        // With depth 2 the root coefficient is 0.707 (scaled from heights 3
+        // and 2); depth 3 pulls in one more internal level and raises it to
+        // 1.0, so the same threshold splits only at depth 3.
         let tree = parse_tree("(((A:1,B:1):1,C:1):1,D:1);");
 
-        let part_depth1 = cut_inconsistent(&tree, 0.5, 1).unwrap();
-        let clusters_depth1 = cluster_names(&part_depth1, &tree);
-        assert_eq!(clusters_depth1, vec![vec!["A", "B", "C", "D"]]);
-
-        let part_depth2 = cut_inconsistent(&tree, 0.5, 2).unwrap();
+        let part_depth2 = cut_inconsistent(&tree, 0.8, 2).unwrap();
         let clusters_depth2 = cluster_names(&part_depth2, &tree);
-        assert_eq!(clusters_depth2, vec![vec!["A", "B"], vec!["C"], vec!["D"]]);
+        assert_eq!(clusters_depth2, vec![vec!["A", "B", "C", "D"]]);
+
+        let part_depth3 = cut_inconsistent(&tree, 0.8, 3).unwrap();
+        let clusters_depth3 = cluster_names(&part_depth3, &tree);
+        assert_eq!(clusters_depth3, vec![vec!["A", "B", "C"], vec!["D"]]);
+    }
+
+    #[test]
+    fn test_cut_inconsistent_rejects_bad_threshold() {
+        let tree = parse_tree("((A:1,B:1):1,C:1);");
+        for bad in [-1.0, f64::NAN] {
+            let err = cut_inconsistent(&tree, bad, 2).unwrap_err().to_string();
+            assert!(
+                err.contains(
+                    "inconsistent threshold must be a non-negative finite number"
+                ),
+                "unexpected error for {}: {}",
+                bad,
+                err
+            );
+        }
+    }
+
+    #[test]
+    fn test_cut_inconsistent_rejects_shallow_depth() {
+        let tree = parse_tree("((A:1,B:1):1,C:1);");
+        for depth in [0, 1] {
+            let err = cut_inconsistent(&tree, 0.5, depth).unwrap_err().to_string();
+            assert!(
+                err.contains("depth must be at least 2"),
+                "unexpected error for depth {}: {}",
+                depth,
+                err
+            );
+        }
     }
 
     #[test]

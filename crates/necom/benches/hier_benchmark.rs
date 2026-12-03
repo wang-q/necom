@@ -1,5 +1,5 @@
 use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criterion};
-use necom::clust::hier::{linkage_with_algo, Algorithm, Method};
+use necom::clust::hier::{linkage_with_algo, Algorithm, Linkage};
 use necom::pairmat::NamedMatrix;
 use rand::Rng;
 
@@ -32,7 +32,7 @@ fn bench_hier(c: &mut Criterion) {
                 b.iter(|| {
                     linkage_with_algo(
                         black_box(&matrix),
-                        black_box(Method::Average),
+                        black_box(Linkage::Average),
                         black_box(Algorithm::Primitive),
                     )
                 })
@@ -46,7 +46,7 @@ fn bench_hier(c: &mut Criterion) {
                 b.iter(|| {
                     linkage_with_algo(
                         black_box(&matrix),
-                        black_box(Method::Average),
+                        black_box(Linkage::Average),
                         black_box(Algorithm::NnChain),
                     )
                 })
@@ -66,7 +66,7 @@ fn bench_hier(c: &mut Criterion) {
             b.iter(|| {
                 linkage_with_algo(
                     black_box(&matrix),
-                    black_box(Method::Average),
+                    black_box(Linkage::Average),
                     black_box(Algorithm::NnChain),
                 )
             })
@@ -77,7 +77,7 @@ fn bench_hier(c: &mut Criterion) {
             b.iter(|| {
                 linkage_with_algo(
                     black_box(&matrix),
-                    black_box(Method::Ward),
+                    black_box(Linkage::Ward),
                     black_box(Algorithm::NnChain),
                 )
             })
@@ -92,11 +92,11 @@ fn bench_hier(c: &mut Criterion) {
     let matrix = create_random_matrix(size);
 
     for method in [
-        Method::Single,
-        Method::Complete,
-        Method::Average,
-        Method::Weighted,
-        Method::Ward,
+        Linkage::Single,
+        Linkage::Complete,
+        Linkage::Average,
+        Linkage::Weighted,
+        Linkage::Ward,
         // Centroid/Median are non-reducible; Algorithm::Auto falls back to Primitive.
     ]
     .iter()

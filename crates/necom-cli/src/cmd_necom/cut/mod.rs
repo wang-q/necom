@@ -13,6 +13,112 @@ pub mod scan_dynamic;
 pub mod scan_simple;
 pub mod simple;
 
+/// One static cut method as exposed on the command line.
+///
+/// The table is the single source for the flag spelling, the visible alias,
+/// the detection order, and both help strings, so `cut simple` and
+/// `cut scan-simple` cannot drift apart. `--k` is not in the table: it takes an
+/// integer count instead of a threshold and has its own argument builder.
+pub struct MethodFlag {
+    /// clap argument key; also the name [`resolve_method`] accepts.
+    pub key: &'static str,
+    /// Long flag without the leading `--`.
+    pub flag: &'static str,
+    /// Hidden alias, if any (`--max-edge` also accepts `--single-linkage`,
+    /// which `--help` does not list).
+    pub alias: Option<&'static str>,
+    /// Help text for the value-taking flag used by `cut simple`.
+    pub help: &'static str,
+    /// Help text for the sweep flag used by `cut scan-simple`.
+    pub scan_help: &'static str,
+}
+
+/// Static cut methods, in detection priority order.
+///
+/// `max_edge` is a CLI-only name for `Method::SingleLinkage`; `leaf_dist_*`
+/// map to `Method::LeafDist*`. Neither form can be parsed from a bare name, so
+/// the mapping lives in [`resolve_method`]. Excludes `dynamic-tree` and
+/// `dynamic-hybrid`.
+pub const METHOD_FLAGS: &[MethodFlag] = &[
+    MethodFlag {
+        key: "height",
+        flag: "height",
+        alias: None,
+        help: "Cut at specific height (max distance to leaves)",
+        scan_help: "Sweep over height threshold",
+    },
+    MethodFlag {
+        key: "root_dist",
+        flag: "root-dist",
+        alias: None,
+        help: "Cut at specific distance from root",
+        scan_help: "Sweep over root-distance threshold",
+    },
+    MethodFlag {
+        key: "max_clade",
+        flag: "max-clade",
+        alias: None,
+        help: "Max pairwise distance in cluster threshold",
+        scan_help: "Sweep over max pairwise distance threshold",
+    },
+    MethodFlag {
+        key: "avg_clade",
+        flag: "avg-clade",
+        alias: None,
+        help: "Average pairwise distance in cluster threshold",
+        scan_help: "Sweep over average pairwise distance threshold",
+    },
+    MethodFlag {
+        key: "med_clade",
+        flag: "med-clade",
+        alias: None,
+        help: "Median pairwise distance in cluster threshold",
+        scan_help: "Sweep over median pairwise distance threshold",
+    },
+    MethodFlag {
+        key: "sum_branch",
+        flag: "sum-branch",
+        alias: None,
+        help: "Sum of branch lengths in cluster threshold",
+        scan_help: "Sweep over sum-of-branch-length threshold",
+    },
+    MethodFlag {
+        key: "leaf_dist_max",
+        flag: "leaf-dist-max",
+        alias: None,
+        help: "Max distance from cluster root to any leaf",
+        scan_help: "Sweep over max leaf-distance threshold",
+    },
+    MethodFlag {
+        key: "leaf_dist_min",
+        flag: "leaf-dist-min",
+        alias: None,
+        help: "Min distance from cluster root to any leaf",
+        scan_help: "Sweep over min leaf-distance threshold",
+    },
+    MethodFlag {
+        key: "leaf_dist_avg",
+        flag: "leaf-dist-avg",
+        alias: None,
+        help: "Average distance from cluster root to leaves",
+        scan_help: "Sweep over average leaf-distance threshold",
+    },
+    MethodFlag {
+        key: "max_edge",
+        flag: "max-edge",
+        alias: Some("single-linkage"),
+        help: "Cut branches longer than threshold (Single Linkage)",
+        scan_help: "Sweep over max edge-length threshold",
+    },
+    MethodFlag {
+        key: "inconsistent",
+        flag: "inconsistent",
+        alias: None,
+        help: "Cut by inconsistent coefficient threshold",
+        scan_help: "Sweep over inconsistency coefficient threshold",
+    },
+];
+
 /// Build the clap subcommand for cut.
 pub fn make_subcommand() -> Command {
     Command::new("cut")
@@ -81,7 +187,7 @@ impl<'a> OutputOptions<'a> {
         let outfile = crate::libs::args::get_outfile(args);
         let format = args.get_one::<String>("clust_format").unwrap();
         let rep_method = args.get_one::<String>("rep").unwrap().as_str();
-        let rep_mode = RepMode::parse(rep_method)?;
+        let rep_mode = rep_method.parse::<RepMode>()?;
         Ok(Self {
             outfile,
             format,
@@ -113,18 +219,12 @@ pub fn init_stats_writer(args: &ArgMatches) -> Result<Option<Box<dyn Write>>> {
 }
 
 /// Resolve a method name and threshold into a typed `Method`.
-pub fn resolve_method(name: &str, val: f64, deep: usize, tree: &Tree) -> Result<Method> {
-    fn require_non_negative(v: f64, method: &str) -> Result<()> {
-        if !v.is_finite() || v < 0.0 {
-            anyhow::bail!(
-                "{} threshold must be a non-negative finite number, got {}",
-                method,
-                v
-            );
-        }
-        Ok(())
-    }
-
+///
+/// Only the name and the shape of `val` (a positive integer for `k`) are
+/// checked here. Numeric thresholds and `deep` are validated by
+/// `cut::validate_method` / the library entry points, so the bounds and their
+/// error messages live in one place.
+pub fn resolve_method(name: &str, val: f64, deep: usize) -> Result<Method> {
     match name {
         "k" => {
             if val < 1.0 || val.fract() != 0.0 {
@@ -132,74 +232,17 @@ pub fn resolve_method(name: &str, val: f64, deep: usize, tree: &Tree) -> Result<
             }
             Ok(Method::K(val as usize))
         }
-        "height" => {
-            require_non_negative(val, "height")?;
-            Ok(Method::Height(val))
-        }
-        "root_dist" => {
-            require_non_negative(val, "root-dist")?;
-            Ok(Method::RootDist(val))
-        }
-        "max_clade" => {
-            require_non_negative(val, "max-clade")?;
-            Ok(Method::MaxClade(val))
-        }
-        "avg_clade" => {
-            require_non_negative(val, "avg-clade")?;
-            Ok(Method::AvgClade(val))
-        }
-        "med_clade" => {
-            require_non_negative(val, "med-clade")?;
-            Ok(Method::MedClade(val))
-        }
-        "sum_branch" => {
-            require_non_negative(val, "sum-branch")?;
-            Ok(Method::SumBranch(val))
-        }
-        "leaf_dist_max" => {
-            require_non_negative(val, "leaf-dist-max")?;
-            let (_, max, _) = necom::phylo::tree::stat::get_leaf_depth_stats(tree);
-            if val > max {
-                anyhow::bail!(
-                    "leaf-dist-max threshold {} exceeds maximum leaf depth {}",
-                    val,
-                    max
-                );
-            }
-            Ok(Method::RootDist(max - val))
-        }
-        "leaf_dist_min" => {
-            require_non_negative(val, "leaf-dist-min")?;
-            let (min, _, _) = necom::phylo::tree::stat::get_leaf_depth_stats(tree);
-            if val > min {
-                anyhow::bail!(
-                    "leaf-dist-min threshold {} exceeds minimum leaf depth {}",
-                    val,
-                    min
-                );
-            }
-            Ok(Method::RootDist(min - val))
-        }
-        "leaf_dist_avg" => {
-            require_non_negative(val, "leaf-dist-avg")?;
-            let (_, _, avg) = necom::phylo::tree::stat::get_leaf_depth_stats(tree);
-            if val > avg {
-                anyhow::bail!(
-                    "leaf-dist-avg threshold {} exceeds average leaf depth {}",
-                    val,
-                    avg
-                );
-            }
-            Ok(Method::RootDist(avg - val))
-        }
-        "max_edge" => {
-            require_non_negative(val, "max-edge")?;
-            Ok(Method::SingleLinkage(val))
-        }
-        "inconsistent" => {
-            require_non_negative(val, "inconsistent")?;
-            Ok(Method::Inconsistent(val, deep))
-        }
+        "height" => Ok(Method::Height(val)),
+        "root_dist" => Ok(Method::RootDist(val)),
+        "max_clade" => Ok(Method::MaxClade(val)),
+        "avg_clade" => Ok(Method::AvgClade(val)),
+        "med_clade" => Ok(Method::MedClade(val)),
+        "sum_branch" => Ok(Method::SumBranch(val)),
+        "leaf_dist_max" => Ok(Method::LeafDistMax(val)),
+        "leaf_dist_min" => Ok(Method::LeafDistMin(val)),
+        "leaf_dist_avg" => Ok(Method::LeafDistAvg(val)),
+        "max_edge" => Ok(Method::SingleLinkage(val)),
+        "inconsistent" => Ok(Method::Inconsistent(val, deep)),
         other => anyhow::bail!("unknown method: {}", other),
     }
 }
@@ -306,11 +349,10 @@ impl DispatchBuilder {
             if min_module_size == 0 {
                 anyhow::bail!("dynamic-tree min cluster size must be greater than 0");
             }
-            return Ok(CutSpec::DynamicTree(DynamicTreeOptions {
-                min_module_size,
-                deep_split: self.deep_split,
-                max_tree_height: self.max_tree_height,
-            }));
+            let mut options = DynamicTreeOptions::new(min_module_size);
+            options.deep_split = self.deep_split;
+            options.max_tree_height = self.max_tree_height;
+            return Ok(CutSpec::DynamicTree(options));
         }
 
         if let Some(min_cluster_size) = self.dynamic_hybrid {
@@ -320,18 +362,13 @@ impl DispatchBuilder {
             let dist_matrix = self.matrix.ok_or_else(|| {
                 anyhow::anyhow!("dynamic-hybrid requires a distance matrix")
             })?;
-            return Ok(CutSpec::DynamicHybrid(HybridOptions {
-                min_cluster_size,
-                dist_matrix,
-                cut_height: self.max_tree_height,
-                deep_split: self.deep_split,
-                max_core_scatter: None,
-                min_gap: None,
-                pam_stage: true,
-                pam_respects_dendro: !self.no_pam_dendro,
-                max_pam_dist: self.max_pam_dist,
-                respect_small_clusters: true,
-            }));
+            let mut options = HybridOptions::new(dist_matrix);
+            options.min_cluster_size = min_cluster_size;
+            options.cut_height = self.max_tree_height;
+            options.deep_split = self.deep_split;
+            options.pam_respects_dendro = !self.no_pam_dendro;
+            options.max_pam_dist = self.max_pam_dist;
+            return Ok(CutSpec::DynamicHybrid(options));
         }
 
         let method = self
@@ -343,12 +380,13 @@ impl DispatchBuilder {
 
 #[cfg(test)]
 mod tests {
-    use super::{resolve_method, DispatchBuilder};
+    use super::{cut, resolve_method, DispatchBuilder, METHOD_FLAGS};
+    use necom::cut::Method;
     use necom::pairmat::NamedMatrix;
     use necom::phylo::tree::Tree;
 
     fn tiny_tree() -> Tree {
-        Tree::from_newick("((A:1,B:1):1,C:1);").expect("valid newick")
+        Tree::from_newick("((A:1,B:1):1,C:2);").expect("valid newick")
     }
 
     fn tiny_matrix() -> NamedMatrix {
@@ -371,10 +409,17 @@ mod tests {
     ];
 
     #[test]
-    fn test_resolve_method_rejects_negative_threshold() {
+    fn test_threshold_methods_match_flag_table() {
+        let from_table: Vec<&str> = METHOD_FLAGS.iter().map(|m| m.key).collect();
+        assert_eq!(from_table, THRESHOLD_METHODS);
+    }
+
+    #[test]
+    fn test_resolved_method_rejects_negative_threshold() {
         let tree = tiny_tree();
         for name in THRESHOLD_METHODS {
-            let err = resolve_method(name, -1.0, 2, &tree)
+            let method = resolve_method(name, -1.0, 2).expect(name);
+            let err = cut::validate_method(&tree, &method)
                 .expect_err(name)
                 .to_string();
             assert!(
@@ -387,10 +432,12 @@ mod tests {
     }
 
     #[test]
-    fn test_resolve_method_rejects_non_finite_threshold() {
+    fn test_resolved_method_rejects_non_finite_threshold() {
         let tree = tiny_tree();
         for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
-            let err = resolve_method("height", bad, 2, &tree)
+            let method =
+                resolve_method("height", bad, 2).expect("resolve checks only the name");
+            let err = cut::validate_method(&tree, &method)
                 .expect_err("non-finite threshold should fail")
                 .to_string();
             assert!(err.contains("non-negative finite"), "got: {}", err);
@@ -398,41 +445,50 @@ mod tests {
     }
 
     #[test]
-    fn test_resolve_method_allows_zero_threshold() {
+    fn test_resolved_method_allows_zero_threshold() {
         let tree = tiny_tree();
-        assert!(resolve_method("height", 0.0, 2, &tree).is_ok());
-        assert!(resolve_method("max_clade", 0.0, 2, &tree).is_ok());
+        assert!(
+            cut::validate_method(&tree, &resolve_method("height", 0.0, 2).unwrap())
+                .is_ok()
+        );
+        assert!(cut::validate_method(
+            &tree,
+            &resolve_method("max_clade", 0.0, 2).unwrap()
+        )
+        .is_ok());
     }
 
     #[test]
     fn test_resolve_method_k_requires_positive_integer() {
-        let tree = tiny_tree();
         for bad in [0.0, -1.0, 1.5] {
             assert!(
-                resolve_method("k", bad, 2, &tree).is_err(),
+                resolve_method("k", bad, 2).is_err(),
                 "k should reject {}",
                 bad
             );
         }
-        assert!(resolve_method("k", 2.0, 2, &tree).is_ok());
+        assert!(resolve_method("k", 2.0, 2).is_ok());
     }
 
     #[test]
-    fn test_resolve_method_leaf_dist_bounds() {
-        let tree = tiny_tree();
-        let (min, max, avg) = necom::phylo::tree::stat::get_leaf_depth_stats(&tree);
-        assert!(resolve_method("leaf_dist_max", max, 2, &tree).is_ok());
-        assert!(resolve_method("leaf_dist_max", max + 0.1, 2, &tree).is_err());
-        assert!(resolve_method("leaf_dist_min", min, 2, &tree).is_ok());
-        assert!(resolve_method("leaf_dist_min", min + 0.1, 2, &tree).is_err());
-        assert!(resolve_method("leaf_dist_avg", avg, 2, &tree).is_ok());
-        assert!(resolve_method("leaf_dist_avg", avg + 0.1, 2, &tree).is_err());
+    fn test_resolve_method_leaf_dist_variants() {
+        assert_eq!(
+            resolve_method("leaf_dist_max", 0.5, 2).unwrap(),
+            Method::LeafDistMax(0.5)
+        );
+        assert_eq!(
+            resolve_method("leaf_dist_min", 0.5, 2).unwrap(),
+            Method::LeafDistMin(0.5)
+        );
+        assert_eq!(
+            resolve_method("leaf_dist_avg", 0.5, 2).unwrap(),
+            Method::LeafDistAvg(0.5)
+        );
     }
 
     #[test]
     fn test_resolve_method_rejects_unknown_name() {
-        let tree = tiny_tree();
-        assert!(resolve_method("nope", 1.0, 2, &tree).is_err());
+        assert!(resolve_method("nope", 1.0, 2).is_err());
     }
 
     #[test]

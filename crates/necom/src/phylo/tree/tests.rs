@@ -1144,3 +1144,42 @@ fn test_scipy_is_not_isomorphic() {
         rf
     );
 }
+
+#[test]
+fn test_set_node_length_normalizes() {
+    let mut tree = Tree::from_newick("(A:1,B:2);").unwrap();
+    let leaf = tree.get_leaves()[0];
+
+    assert!(tree.set_node_length(leaf, 0.5));
+    assert_eq!(tree.get_node(leaf).unwrap().length(), Some(0.5));
+
+    // Non-finite and non-positive values are stored as "no length".
+    assert!(tree.set_node_length(leaf, -1.0));
+    assert_eq!(tree.get_node(leaf).unwrap().length(), None);
+    assert!(tree.set_node_length(leaf, f64::NAN));
+    assert_eq!(tree.get_node(leaf).unwrap().length(), None);
+
+    // Missing or deleted nodes report failure instead of silently doing nothing.
+    assert!(!tree.set_node_length(9999, 1.0));
+
+    let removed = tree.get_leaves()[1];
+    tree.remove_node(removed, false);
+    assert!(
+        !tree.set_node_length(removed, 1.0),
+        "a soft-deleted node must not accept a new length"
+    );
+}
+
+#[test]
+fn test_detach_node_leaves_subtree_reachable_from_itself() {
+    let mut tree = Tree::from_newick("((A,B),C);").unwrap();
+    let root = tree.get_root().unwrap();
+    let internal = tree.get_node(root).unwrap().children()[0];
+
+    tree.detach_node(internal).unwrap();
+    assert_eq!(tree.get_node(internal).unwrap().parent(), None);
+    assert!(!tree.get_node(root).unwrap().children().contains(&internal));
+    // The detached subtree keeps its own children and stays countable.
+    assert_eq!(tree.get_node(internal).unwrap().children().len(), 2);
+    assert!(tree.detach_node(9999).is_err());
+}

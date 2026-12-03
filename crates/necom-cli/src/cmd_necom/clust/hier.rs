@@ -1,9 +1,8 @@
 use anyhow::Context;
 use clap::{ArgMatches, Command};
 use std::io::Write;
-use std::str::FromStr;
 
-use necom::clust::hier::{linkage_inplace, to_tree, Method};
+use necom::clust::hier::{linkage_inplace, to_tree, Linkage};
 use necom::pairmat::NamedMatrix;
 
 /// Build the clap subcommand for hier.
@@ -28,7 +27,8 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let outfile = crate::libs::args::get_outfile(args);
 
     // Parse method
-    let method = Method::from_str(method_str)
+    let method = method_str
+        .parse::<Linkage>()
         .with_context(|| format!("invalid --method '{}'", method_str))?;
 
     // Read matrix
@@ -36,7 +36,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         NamedMatrix::from_relaxed_phylip_reader(crate::libs::io::reader(infile)?)?;
 
     // Perform clustering
-    let (names, condensed) = matrix.into_parts();
+    let (names, condensed, _) = matrix.into_parts();
     let steps = linkage_inplace(condensed, method);
 
     // Convert to tree

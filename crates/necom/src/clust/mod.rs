@@ -2,6 +2,9 @@
 //!
 //! Provides flat clustering (`cc`, `dbscan`, `k_medoids`, `mcl`) and
 //! tree-building (`hier`, `nj`, `upgma`).
+//!
+//! Every main entry point is re-exported here; the `pub mod` paths below stay
+//! available but `necom::clust::foo` is the canonical spelling.
 
 pub mod dbscan;
 pub mod format;
@@ -15,6 +18,18 @@ pub mod nj;
 pub mod scan_dbscan;
 /// UPGMA (average-linkage) tree construction.
 pub mod upgma;
+
+pub use dbscan::Dbscan;
+pub use format::{format_flat_clusters, format_flat_clusters_with_rep};
+pub use hier::{
+    linkage, linkage_inplace, linkage_with_algo, to_tree, Algorithm, Linkage, Step,
+};
+pub use k_medoids::KMedoids;
+pub use mcl::Mcl;
+pub use medoid::find_medoid;
+pub use nj::nj;
+pub use scan_dbscan::{best_eps, cluster_at, eps_values, scan, EpsCriterion, ScanRow};
+pub use upgma::upgma;
 
 use anyhow::Result;
 use indexmap::IndexSet;

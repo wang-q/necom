@@ -5,6 +5,8 @@ use crate::phylo::tree::Tree;
 use std::io::Write;
 
 /// Parameters controlling a scan threshold sweep.
+#[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct ScanParams {
     /// Starting threshold value.
     pub start: f64,
@@ -14,6 +16,18 @@ pub struct ScanParams {
     pub step: f64,
     /// Label used for the `Group` column (usually the method name).
     pub label: &'static str,
+}
+
+impl ScanParams {
+    /// Creates scan parameters for the given sweep range and group label.
+    pub fn new(start: f64, end: f64, step: f64, label: &'static str) -> Self {
+        Self {
+            start,
+            end,
+            step,
+            label,
+        }
+    }
 }
 
 /// Run a parameter sweep over a single tree.
@@ -65,7 +79,7 @@ where
         }
 
         if let Some(w) = stats_writer.as_deref_mut() {
-            let (n_clusters, n_single, n_non_single, max_size) = partition.get_stats();
+            let (n_clusters, n_single, n_non_single, max_size) = partition.stats();
             w.write_fmt(format_args!(
                 "{}\t{}\t{}\t{}\t{}\n",
                 group_label, n_clusters, n_single, n_non_single, max_size
@@ -82,7 +96,9 @@ where
     Ok(())
 }
 
-/// Maximum number of thresholds a single scan range may expand to.
+/// Maximum number of thresholds a single scan range may expand to, plus the
+/// optional trailing `end` value that `run_scan` appends when the range does
+/// not land exactly on it.
 pub const MAX_SCAN_STEPS: usize = 1_000_000;
 
 /// Compute the number of scan steps using integer arithmetic to avoid

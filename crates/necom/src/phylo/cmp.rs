@@ -1,5 +1,5 @@
+use super::split::Split;
 use super::tree::Tree;
-use fixedbitset::FixedBitSet;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Trait for tree comparison and topology analysis
@@ -11,7 +11,7 @@ pub trait TreeComparison {
     ///
     /// Splits are normalized (always include the first taxon) and trivial splits
     /// (separating one leaf from the rest) are excluded by default to focus on topology.
-    fn get_splits(&self, leaf_map: &BTreeMap<String, usize>) -> HashSet<FixedBitSet>;
+    fn get_splits(&self, leaf_map: &BTreeMap<String, usize>) -> HashSet<Split>;
 
     /// Get splits with their associated branch lengths.
     ///
@@ -25,7 +25,7 @@ pub trait TreeComparison {
     fn get_splits_with_values(
         &self,
         leaf_map: &BTreeMap<String, usize>,
-    ) -> HashMap<FixedBitSet, f64>;
+    ) -> HashMap<Split, f64>;
 
     /// Compute the Robinson-Foulds (RF) distance between two trees.
     ///
@@ -106,12 +106,12 @@ fn check_leaves_and_build_map(
 }
 
 impl TreeComparison for Tree {
-    fn get_splits(&self, leaf_map: &BTreeMap<String, usize>) -> HashSet<FixedBitSet> {
+    fn get_splits(&self, leaf_map: &BTreeMap<String, usize>) -> HashSet<Split> {
         let num_leaves = leaf_map.len();
         self.get_splits_with_values(leaf_map)
             .into_keys()
             .filter(|split| {
-                let count = split.count_ones(..);
+                let count = split.len();
                 count > 1 && count < num_leaves.saturating_sub(1)
             })
             .collect()
@@ -120,7 +120,7 @@ impl TreeComparison for Tree {
     fn get_splits_with_values(
         &self,
         leaf_map: &BTreeMap<String, usize>,
-    ) -> HashMap<FixedBitSet, f64> {
+    ) -> HashMap<Split, f64> {
         let mut splits = HashMap::new();
         let num_leaves = leaf_map.len();
 
@@ -132,11 +132,11 @@ impl TreeComparison for Tree {
         // Get all nodes in postorder (bottom-up)
         let nodes = self.postorder(root_id);
 
-        // Map NodeId -> BitSet (set of leaves under this node)
-        let mut node_leaves: BTreeMap<usize, FixedBitSet> = BTreeMap::new();
+        // Map NodeId -> Split (set of leaves under this node)
+        let mut node_leaves: BTreeMap<usize, Split> = BTreeMap::new();
 
         for node_id in nodes {
-            let mut bitset = FixedBitSet::with_capacity(num_leaves);
+            let mut bitset = Split::with_capacity(num_leaves);
             let Some(node) = self.get_node(node_id) else {
                 continue;
             };
@@ -160,7 +160,7 @@ impl TreeComparison for Tree {
             // If bitset does NOT contain 0, take its complement.
             let mut normalized = bitset.clone();
             if num_leaves > 0 && !normalized.contains(0) {
-                normalized.toggle_range(..num_leaves);
+                normalized.complement(num_leaves);
             }
 
             // Root node has no parent edge; its length does not belong to any split.
@@ -271,13 +271,13 @@ impl TreeComparison for Tree {
 
 /// Remove trivial splits (single leaf or all-but-one leaf) from a split map.
 fn filter_trivial_splits(
-    splits: HashMap<FixedBitSet, f64>,
+    splits: HashMap<Split, f64>,
     num_leaves: usize,
-) -> HashMap<FixedBitSet, f64> {
+) -> HashMap<Split, f64> {
     splits
         .into_iter()
         .filter(|(split, _)| {
-            let count = split.count_ones(..);
+            let count = split.len();
             count > 1 && count < num_leaves.saturating_sub(1)
         })
         .collect()
@@ -302,14 +302,10 @@ pub fn compute_tree_metrics(
     // RF always uses non-trivial split keys (matches robinson_foulds()).
     let is_nontrivial = |count: usize| count > 1 && count < num_leaves.saturating_sub(1);
     let rf = {
-        let s1: HashSet<&FixedBitSet> = raw_sv1
-            .keys()
-            .filter(|s| is_nontrivial(s.count_ones(..)))
-            .collect();
-        let s2: HashSet<&FixedBitSet> = raw_sv2
-            .keys()
-            .filter(|s| is_nontrivial(s.count_ones(..)))
-            .collect();
+        let s1: HashSet<&Split> =
+            raw_sv1.keys().filter(|s| is_nontrivial(s.len())).collect();
+        let s2: HashSet<&Split> =
+            raw_sv2.keys().filter(|s| is_nontrivial(s.len())).collect();
         s1.symmetric_difference(&s2).count()
     };
 
@@ -323,7 +319,7 @@ pub fn compute_tree_metrics(
         )
     };
 
-    let keys: HashSet<&FixedBitSet> = sv1.keys().chain(sv2.keys()).collect();
+    let keys: HashSet<&Split> = sv1.keys().chain(sv2.keys()).collect();
     let mut wrf = 0.0;
     let mut kf_sq = 0.0;
     for key in keys {

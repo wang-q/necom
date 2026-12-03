@@ -4,6 +4,7 @@ use necom::cut;
 
 use crate::cmd_necom::cut::{
     load_tree, resolve_method, write_clusters, DispatchBuilder, OutputOptions,
+    METHOD_FLAGS,
 };
 use crate::libs::args;
 
@@ -13,73 +14,18 @@ pub fn make_subcommand() -> Command {
         .about("Cuts a tree using a static threshold method")
         .after_help(include_str!("../../../help/cut/simple.md"))
         .arg(args::infile_arg_required_with_help("Input Newick file"))
-        .arg(args::k_arg())
-        .arg(args::cut_threshold_arg(
-            "height",
-            "height",
-            None,
-            "Cut at specific height (max distance to leaves)",
-        ))
-        .arg(args::cut_threshold_arg(
-            "root_dist",
-            "root-dist",
-            None,
-            "Cut at specific distance from root",
-        ))
-        .arg(args::cut_threshold_arg(
-            "max_clade",
-            "max-clade",
-            None,
-            "Max pairwise distance in cluster threshold",
-        ))
-        .arg(args::cut_threshold_arg(
-            "avg_clade",
-            "avg-clade",
-            None,
-            "Average pairwise distance in cluster threshold",
-        ))
-        .arg(args::cut_threshold_arg(
-            "med_clade",
-            "med-clade",
-            None,
-            "Median pairwise distance in cluster threshold",
-        ))
-        .arg(args::cut_threshold_arg(
-            "sum_branch",
-            "sum-branch",
-            None,
-            "Sum of branch lengths in cluster threshold",
-        ))
-        .arg(args::cut_threshold_arg(
-            "leaf_dist_max",
-            "leaf-dist-max",
-            None,
-            "Max distance from cluster root to any leaf",
-        ))
-        .arg(args::cut_threshold_arg(
-            "leaf_dist_min",
-            "leaf-dist-min",
-            None,
-            "Min distance from cluster root to any leaf",
-        ))
-        .arg(args::cut_threshold_arg(
-            "leaf_dist_avg",
-            "leaf-dist-avg",
-            None,
-            "Average distance from cluster root to leaves",
-        ))
-        .arg(args::cut_threshold_arg(
-            "max_edge",
-            "max-edge",
-            Some("single-linkage"),
-            "Cut branches longer than threshold (Single Linkage)",
-        ))
-        .arg(args::cut_threshold_arg(
-            "inconsistent",
-            "inconsistent",
-            None,
-            "Cut by inconsistent coefficient threshold",
-        ))
+        .arg(args::k_arg());
+
+    for method in METHOD_FLAGS {
+        cmd = cmd.arg(args::cut_threshold_arg(
+            method.key,
+            method.flag,
+            method.alias,
+            method.help,
+        ));
+    }
+
+    cmd = cmd
         .arg(args::deep_arg())
         .arg(args::output_format_arg())
         .arg(args::rep_arg())
@@ -88,20 +34,8 @@ pub fn make_subcommand() -> Command {
 
     cmd = cmd.group(
         ArgGroup::new("method")
-            .args([
-                "k",
-                "height",
-                "root_dist",
-                "max_clade",
-                "avg_clade",
-                "med_clade",
-                "sum_branch",
-                "leaf_dist_max",
-                "leaf_dist_min",
-                "leaf_dist_avg",
-                "max_edge",
-                "inconsistent",
-            ])
+            .args(["k"])
+            .args(METHOD_FLAGS.iter().map(|m| m.key))
             .required(true),
     );
     cmd
@@ -127,7 +61,7 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
     }
     let deep = *args.get_one::<usize>("deep").unwrap();
 
-    let method = resolve_method(name, val, deep, &tree)?;
+    let method = resolve_method(name, val, deep)?;
     let spec = DispatchBuilder::standard(method).build()?;
     let partition = cut::dispatch_cut(&tree, spec)?;
 
@@ -148,21 +82,9 @@ fn detect_method_and_threshold(args: &ArgMatches) -> Result<(&'static str, f64)>
         return Ok(("k", k as f64));
     }
 
-    for &name in &[
-        "height",
-        "root_dist",
-        "max_clade",
-        "avg_clade",
-        "med_clade",
-        "sum_branch",
-        "leaf_dist_max",
-        "leaf_dist_min",
-        "leaf_dist_avg",
-        "max_edge",
-        "inconsistent",
-    ] {
-        if let Some(&val) = args.get_one::<f64>(name) {
-            return Ok((name, val));
+    for method in METHOD_FLAGS {
+        if let Some(&val) = args.get_one::<f64>(method.key) {
+            return Ok((method.key, val));
         }
     }
 

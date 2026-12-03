@@ -132,6 +132,71 @@ fn test_set_diags_wrong_length() {
 }
 
 #[test]
+fn test_named_matrix_from_parts_roundtrip() {
+    let names = vec!["A".to_string(), "B".to_string(), "C".to_string()];
+    let mut m = NamedMatrix::new(names).unwrap();
+    m.set(0, 1, 0.25);
+    m.set(0, 2, 0.5);
+    m.set(1, 2, 0.75);
+    m.set_diags(vec![1.0, 2.0, 3.0]).unwrap();
+
+    let (names, matrix, diags) = m.into_parts();
+    assert_eq!(names, vec!["A", "B", "C"]);
+    // The diagonal must survive the split; dropping it here was the bug.
+    assert_eq!(diags, Some(vec![1.0, 2.0, 3.0]));
+
+    let rebuilt = NamedMatrix::from_parts(names, matrix, diags).unwrap();
+    let rebuilt_names: Vec<&str> =
+        rebuilt.get_names().iter().map(|s| s.as_str()).collect();
+    assert_eq!(rebuilt_names, vec!["A", "B", "C"]);
+    assert_eq!(rebuilt.get(0, 1), 0.25);
+    assert_eq!(rebuilt.get(0, 2), 0.5);
+    assert_eq!(rebuilt.get(1, 2), 0.75);
+    assert_eq!(rebuilt.get(0, 0), 1.0);
+    assert_eq!(rebuilt.get(1, 1), 2.0);
+    assert_eq!(rebuilt.get(2, 2), 3.0);
+
+    // A second round trip is stable.
+    let (names2, matrix2, diags2) = rebuilt.into_parts();
+    let twice = NamedMatrix::from_parts(names2, matrix2, diags2).unwrap();
+    assert_eq!(twice.get_index("B"), Some(1));
+    assert_eq!(twice.get(1, 1), 2.0);
+}
+
+#[test]
+fn test_named_matrix_from_parts_rejects_bad_parts() {
+    let err =
+        NamedMatrix::from_parts(vec!["A".to_string()], CondensedMatrix::new(2), None)
+            .unwrap_err()
+            .to_string();
+    assert!(
+        err.contains("name count 1 does not match matrix size 2"),
+        "got: {err}"
+    );
+
+    let err = NamedMatrix::from_parts(
+        vec!["A".to_string(), "B".to_string()],
+        CondensedMatrix::new(2),
+        Some(vec![1.0]),
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(
+        err.contains("diagonal length 1 does not match matrix size 2"),
+        "got: {err}"
+    );
+
+    let err = NamedMatrix::from_parts(
+        vec!["A".to_string(), "A".to_string()],
+        CondensedMatrix::new(2),
+        None,
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.contains("duplicate sequence name: A"), "got: {err}");
+}
+
+#[test]
 fn test_from_relaxed_phylip_malformed() {
     use std::io::Write;
 
@@ -520,17 +585,24 @@ fn test_from_relaxed_phylip_lower_no_diag_no_header() {
 }
 
 #[test]
-fn test_matrix_format_from_mode_invalid() {
-    match super::output::MatrixFormat::from_mode("unknown") {
-        Err(e) => {
-            let msg = format!("{}", e);
-            assert!(
-                msg.contains("unknown"),
-                "error message should contain the invalid format"
-            );
-        }
-        Ok(_) => panic!("invalid format should return an error"),
-    }
+fn test_matrix_format_from_str() {
+    assert_eq!(
+        "Full".parse::<super::output::MatrixFormat>().unwrap(),
+        super::output::MatrixFormat::Full
+    );
+    assert_eq!(
+        "STRICT".parse::<super::output::MatrixFormat>().unwrap(),
+        super::output::MatrixFormat::Strict
+    );
+    let msg = "unknown"
+        .parse::<super::output::MatrixFormat>()
+        .unwrap_err()
+        .to_string();
+    assert!(
+        msg.contains("unknown matrix format"),
+        "unexpected error: {}",
+        msg
+    );
 }
 
 #[test]

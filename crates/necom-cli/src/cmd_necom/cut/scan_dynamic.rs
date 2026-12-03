@@ -40,12 +40,12 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
         }
     }
 
-    let params = cut::scan::ScanParams {
-        start: start as f64,
-        end: end as f64,
-        step: step as f64,
-        label: "dynamic-tree",
-    };
+    let params = cut::scan::ScanParams::new(
+        start as f64,
+        end as f64,
+        step as f64,
+        "dynamic-tree",
+    );
 
     let mut writer = crate::libs::io::writer("stdout")?;
     let mut stats_writer = init_stats_writer(args)?;

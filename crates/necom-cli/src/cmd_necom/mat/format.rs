@@ -26,7 +26,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let matrix = necom::pairmat::NamedMatrix::from_relaxed_phylip_reader(
         crate::libs::io::reader(infile)?,
     )?;
-    let fmt = necom::pairmat::MatrixFormat::from_mode(opt_mode)?;
+    let fmt = opt_mode.parse::<necom::pairmat::MatrixFormat>()?;
     // Validate strict name truncation before opening the writer so a name
     // collision cannot truncate an existing outfile.
     if fmt == necom::pairmat::MatrixFormat::Strict {

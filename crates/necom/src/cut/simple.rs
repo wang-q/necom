@@ -1,4 +1,4 @@
-use super::{assign_clusters, compute_heights, Partition};
+use super::{assign_clusters, compute_heights, ensure_threshold, Partition};
 use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
 use anyhow::Result;
@@ -24,7 +24,6 @@ pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
         for (i, leaf) in leaves.into_iter().enumerate() {
             part.assignment.insert(leaf, i + 1);
         }
-        part.num_clusters = n_leaves;
         return Ok(part);
     }
 
@@ -163,12 +162,15 @@ pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
             (leaf, new_cid)
         })
         .collect();
-    part.num_clusters = used.len();
     Ok(part)
 }
 
 /// Cut tree at specific height (distance from leaves)
+///
+/// Errors when `h` is negative or not finite.
 pub fn cut_height(tree: &Tree, h: f64) -> Result<Partition> {
+    ensure_threshold("height", h)?;
+
     let root = tree
         .get_root()
         .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
@@ -204,7 +206,11 @@ pub fn cut_height(tree: &Tree, h: f64) -> Result<Partition> {
 }
 
 /// Cut tree at specific distance from root
+///
+/// Errors when `d` is negative or not finite.
 pub fn cut_root_dist(tree: &Tree, d: f64) -> Result<Partition> {
+    ensure_threshold("root-dist", d)?;
+
     let root = tree
         .get_root()
         .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
@@ -279,6 +285,34 @@ mod tests {
         }
         clusters.sort();
         clusters
+    }
+
+    #[test]
+    fn test_cut_height_rejects_bad_threshold() {
+        let tree = parse_tree("((A:1,B:1):1,C:1);");
+        for bad in [-1.0, f64::NAN, f64::INFINITY] {
+            let err = cut_height(&tree, bad).unwrap_err().to_string();
+            assert!(
+                err.contains("height threshold must be a non-negative finite number"),
+                "unexpected error for {}: {}",
+                bad,
+                err
+            );
+        }
+    }
+
+    #[test]
+    fn test_cut_root_dist_rejects_bad_threshold() {
+        let tree = parse_tree("((A:1,B:1):1,C:1);");
+        for bad in [-0.5, f64::NAN, f64::NEG_INFINITY] {
+            let err = cut_root_dist(&tree, bad).unwrap_err().to_string();
+            assert!(
+                err.contains("root-dist threshold must be a non-negative finite number"),
+                "unexpected error for {}: {}",
+                bad,
+                err
+            );
+        }
     }
 
     #[test]
@@ -370,7 +404,7 @@ mod tests {
         // once, which would overshoot k. The cut must take only the edges needed.
         let tree = parse_tree("(A:1,B:1,C:1,D:1,E:1);");
         let part = cut_k(&tree, 2).unwrap();
-        assert_eq!(part.num_clusters, 2);
+        assert_eq!(part.num_clusters(), 2);
         let clusters = cluster_names(&part, &tree);
         assert_eq!(clusters.len(), 2);
         assert_eq!(clusters.iter().map(|c| c.len()).sum::<usize>(), 5);

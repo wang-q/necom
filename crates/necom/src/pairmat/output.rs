@@ -16,14 +16,32 @@ pub enum MatrixFormat {
 }
 
 impl MatrixFormat {
-    /// Parse a format name (`"full"` / `"lower"` / `"strict"`) into a `MatrixFormat`.
-    pub fn from_mode(s: &str) -> anyhow::Result<Self> {
-        match s {
-            "full" => Ok(Self::Full),
-            "lower" => Ok(Self::Lower),
-            "strict" => Ok(Self::Strict),
-            _ => anyhow::bail!("unsupported output format: {}", s),
+    /// Returns the canonical name of the matrix format.
+    pub fn name(&self) -> &'static str {
+        match self {
+            MatrixFormat::Full => "full",
+            MatrixFormat::Lower => "lower",
+            MatrixFormat::Strict => "strict",
         }
+    }
+}
+
+impl std::str::FromStr for MatrixFormat {
+    type Err = anyhow::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.to_lowercase().as_str() {
+            "full" => Ok(MatrixFormat::Full),
+            "lower" => Ok(MatrixFormat::Lower),
+            "strict" => Ok(MatrixFormat::Strict),
+            _ => anyhow::bail!("unknown matrix format: {}", s),
+        }
+    }
+}
+
+impl std::fmt::Display for MatrixFormat {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
     }
 }
 

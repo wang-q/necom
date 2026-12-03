@@ -79,10 +79,49 @@ impl NamedMatrix {
         self.matrix.size()
     }
 
-    /// Consume the NamedMatrix and return its parts (names, condensed matrix).
-    pub fn into_parts(self) -> (Vec<String>, CondensedMatrix) {
+    /// Consume the NamedMatrix and return its parts (names, matrix, diagonal).
+    pub fn into_parts(self) -> (Vec<String>, CondensedMatrix, Option<Vec<f32>>) {
         let names = self.names.into_keys().collect();
-        (names, self.matrix)
+        (names, self.matrix, self.diags)
+    }
+
+    /// Build a matrix from its parts as returned by [`NamedMatrix::into_parts`].
+    ///
+    /// Errors when the number of names or the diagonal length does not match
+    /// the matrix size, or when a name is duplicated.
+    pub fn from_parts(
+        names: Vec<String>,
+        matrix: CondensedMatrix,
+        diags: Option<Vec<f32>>,
+    ) -> anyhow::Result<Self> {
+        if names.len() != matrix.size() {
+            anyhow::bail!(
+                "name count {} does not match matrix size {}",
+                names.len(),
+                matrix.size()
+            );
+        }
+        if let Some(ref diagonal) = diags {
+            if diagonal.len() != matrix.size() {
+                anyhow::bail!(
+                    "diagonal length {} does not match matrix size {}",
+                    diagonal.len(),
+                    matrix.size()
+                );
+            }
+        }
+        let mut names_map = IndexMap::with_capacity(names.len());
+        for (index, name) in names.into_iter().enumerate() {
+            if names_map.insert(name.clone(), index).is_some() {
+                anyhow::bail!("duplicate sequence name: {}", name);
+            }
+        }
+
+        Ok(NamedMatrix {
+            names: names_map,
+            matrix,
+            diags,
+        })
     }
 
     /// Access the underlying CondensedMatrix

@@ -1,5 +1,5 @@
 /// Cut strategies for tree partitioning.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub enum Method {
     /// Cut into exactly K clusters.
@@ -39,6 +39,19 @@ pub enum Method {
     /// Parameters: (threshold, depth).
     Inconsistent(f64, usize),
 
+    /// Cut at a fixed root distance below the deepest leaf.
+    ///
+    /// Keeps every cluster whose root distance stays within `max - threshold`,
+    /// where `max` is the largest root-to-leaf distance. A threshold larger
+    /// than that maximum is an error.
+    LeafDistMax(f64),
+
+    /// Cut at a fixed root distance below the shallowest leaf.
+    LeafDistMin(f64),
+
+    /// Cut at a fixed root distance below the average leaf depth.
+    LeafDistAvg(f64),
+
     /// TreeCluster: Single Linkage.
     ///
     /// Removes any edge (branch) with length > threshold.
@@ -47,20 +60,3 @@ pub enum Method {
     /// It effectively breaks "long branches".
     SingleLinkage(f64),
 }
-
-/// Supported cut method names, in detection priority order.
-/// Excludes `dynamic-tree` and `dynamic-hybrid` which are handled separately.
-pub const METHOD_NAMES: &[&str] = &[
-    "k",
-    "height",
-    "root_dist",
-    "max_clade",
-    "avg_clade",
-    "med_clade",
-    "sum_branch",
-    "leaf_dist_max",
-    "leaf_dist_min",
-    "leaf_dist_avg",
-    "max_edge",
-    "inconsistent",
-];

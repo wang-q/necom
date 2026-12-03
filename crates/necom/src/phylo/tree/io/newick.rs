@@ -27,7 +27,7 @@ pub fn from_reader<R: Read>(mut reader: R) -> anyhow::Result<Vec<Tree>> {
 /// let path = dir.path().join("tree.nwk");
 /// std::fs::write(&path, "((A:1,B:2):3,C:4);")?;
 ///
-/// let trees = necom::phylo::tree::io::from_file(path.to_str().unwrap())?;
+/// let trees = necom::phylo::tree::io::from_file(&path)?;
 /// assert_eq!(trees.len(), 1);
 /// assert_eq!(trees[0].get_leaves().len(), 3);
 /// # Ok::<(), anyhow::Error>(())
