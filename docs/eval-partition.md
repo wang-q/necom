@@ -42,7 +42,8 @@ clustering results from any source.
 - **External evaluation** (`--other` / `--truth`): The two partitions must contain exactly the same
   sample set. The command errors out rather than intersecting keys silently.
 - **Internal evaluation** (`--matrix`, `--tree`, `--coords`): Every sample in the partition must be
-  present in the distance source. Missing samples produce a clear error instead of `NaN` metrics.
+  present in the distance source. A missing sample is a clear error instead of a row of `NA` distance
+  metrics that looks computed.
 - **`--no-singletons`**: Singleton clusters are removed from the reference partition first; samples
   that become unreferenced are excluded from evaluation, and the remaining sample sets are still
   required to match.

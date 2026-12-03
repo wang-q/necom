@@ -26,15 +26,20 @@ necom = { git = "https://github.com/wang-q/necom" }
 # necom = { path = "../necom/crates/necom" }
 ```
 
-Everything lives directly under `necom::`.
+Everything lives directly under `necom::`. `clust`, `cut`, `eval`, and `pairmat` re-export their
+public items at the module root and keep their submodules private, so `necom::clust::linkage` is the
+only path to that function. Two exceptions are documented: `cut::scan` keeps its deep path
+(`ScanParams`, `run_scan`, `MAX_SCAN_STEPS`), and `phylo::tree` keeps `algo`, `balance`, `distance`,
+`ops`, `query`, `stat`, `support`, and `traversal` public while `io` is private. `phylo::Tree` is
+the canonical name for the tree type; `phylo::tree::Tree` is the same type.
 
 ## Module map
 
 | Module | Contents |
 | --- | --- |
 | `clust` | `Dbscan`, `KMedoids`, `Mcl`, `linkage` / `linkage_inplace` / `to_tree`, `nj`, `upgma`, `scan`, `connected_components` |
-| `cut` | `Method`, `CutSpec`, `cut` / `dispatch_cut`, the `cut_*` strategies, `Partition` / `Cluster` |
-| `eval` | External metrics (`evaluate`, `Metrics`), distance metrics, coordinate metrics |
+| `cut` | `Method`, `CutSpec`, `cut` / `dispatch_cut`, the `cut_*` strategies, `Partition` / `Cluster` / `ClusterId` |
+| `eval` | External metrics (`evaluate`, `evaluate_overlap`, `Metrics`), distance metrics, coordinate metrics |
 | `pairmat` | `CondensedMatrix`, `NamedMatrix`, `MatrixView`, `ScoringMatrix` |
 | `phylo` | `Tree`, `Node`, Newick I/O, comparisons, rendering |
 | `feature` | `FeatureVector` for `mat from-vector` and coordinate metrics |
@@ -169,6 +174,18 @@ the tree; the scan commands use it to reject a bad range before opening an outpu
 unnamed leaves become `Leaf_{id}`, unassigned leaves (cluster `0`) are skipped, and duplicate
 leaf names are an error because a name-keyed map cannot represent them.
 
+### Partitions and labels
+
+`Partition` maps `NodeId` to `ClusterId`, a newtype over `u32`. `ClusterId::UNASSIGNED` (`0`) marks
+leaves that no cluster claimed; every other value is a real label, and the constructors keep labels
+dense in `1..=num_clusters()`. `from_u32` wraps a number that is already a `u32`, `from_usize` is
+the checked `usize` → `u32` conversion, and `as_u32` returns the number the long-format output
+prints.
+
+`eval` deliberately keeps its own `LabelMap` (`HashMap<String, u32>`): there `0` is an ordinary
+cluster label with no "unassigned" meaning, so the two concepts never share a type.
+`partition_to_labels` is the bridge between them.
+
 ## Compare two partitions
 
 `evaluate()` takes two `LabelMap`s (`HashMap<String, u32>`, one label per item) and returns all
@@ -209,6 +226,9 @@ If the two partitions label partly different sample sets, `evaluate` is an `Err`
 silently scoring the intersection. Use `evaluate_overlap` to score the shared samples on purpose;
 it is an `Err` when the two partitions share nothing at all.
 
+`Metrics` derives `PartialEq`, and because every field is `Option`, two results computed from the
+same input compare equal — which `NaN` fields could never do.
+
 Distance-based and coordinate-based metrics are separate entry points
 (`silhouette_score`, `davies_bouldin_distance_score`, `calinski_harabasz_score`, …); see the `eval` module
 docs for the exact input types.
@@ -230,8 +250,25 @@ docs for the exact input types.
   instead of dropping an out-of-bounds write.
 * **Matrix distances are `f32`, tree branch lengths are `f64`.** `CondensedMatrix` stores `f32`;
   `Node::length` and all tree distance queries use `f64`.
+* **The diagonal is synthesized, never validated.** `CondensedMatrix` answers `get(i, i)` with
+  `Some(0.0)` and rejects `set(i, i, _)`; `NamedMatrix` stores a diagonal only after `set_diags` and
+  then returns exactly what was stored. Neither `set` nor `set_diags` rejects non-finite values,
+  because transforms such as `sqrt` and `log` legitimately write `NaN` / `Inf`; a value you stored
+  reads back as itself rather than as `None`.
+* **The `linalg` kernels trust their callers.** The two-slice functions assume equal lengths: debug
+  builds assert on a mismatch, release builds truncate to the shorter slice. `vector_score` is the
+  length-checked entry point, and the one to call when the lengths come from user input.
 * **`Tree::set_node_length()` normalises bad input.** Zero, negative, `NaN`, and infinite lengths
   are stored as `None`; `Node::finite_length()` reports them as `0.0`.
+* **Tree mutators are fallible; tree getters can be empty.** `set_node_name`, `set_node_property`,
+  `set_node_length`, `remove_node`, and `detach_node` return `Result`: a missing or deleted id is an
+  error, not a silent no-op. `remove_node` always deletes the whole subtree; `detach_node` is how you
+  keep one, and the detached subtree stays in the arena, so `len()` still counts it. `get_height`,
+  `diameter` / `diameter_weighted` / `diameter_unweighted`, and `colless` return `Option` — `None`
+  means a missing node, an empty tree, or a non-binary tree, never `0.0`.
+* **Option structs are `#[non_exhaustive]`.** `StripTopology`, `SvgOptions`, `TransformSpec`, and
+  `VectorScoreSpec` cannot be built with a struct literal from outside the crate; start from
+  `Default::default()` (or `new()` where it exists) and assign the fields you need.
 * **Rendering has two layers.** Convenience methods live on `Tree` (`to_newick`,
   `to_newick_with_format`, `to_newick_subtree`, `to_dot`, `to_svg`, `to_forest`); the same
   functions are exposed as free functions under `phylo::tree`. `to_forest` returns a
