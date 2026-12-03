@@ -1,6 +1,6 @@
 //! DBSCAN epsilon scanning with internal clustering metrics.
 
-use crate::clust::dbscan::Dbscan;
+use crate::clust::Dbscan;
 use crate::cut::scan::MAX_SCAN_STEPS;
 use crate::eval::{davies_bouldin_distance_score, silhouette_score, LabelMap};
 use crate::pairmat::NamedMatrix;
@@ -14,10 +14,11 @@ pub struct ScanRow {
     pub clusters: usize,
     /// Number of noise points.
     pub noise: usize,
-    /// Silhouette score.
-    pub silhouette: f64,
-    /// Davies-Bouldin index computed on the distance matrix.
-    pub db_index: f64,
+    /// Silhouette score, or `None` when it cannot be computed.
+    pub silhouette: Option<f64>,
+    /// Davies-Bouldin index computed on the distance matrix, or `None` when it
+    /// cannot be computed.
+    pub db_index: Option<f64>,
 }
 
 /// Criterion for selecting the best epsilon.
@@ -31,15 +32,11 @@ pub enum EpsCriterion {
 }
 
 impl EpsCriterion {
+    /// Ranking key for [`best_eps`]. A row whose metric is missing ranks lowest
+    /// without being described by a fabricated score.
     fn score(&self, row: &ScanRow) -> f64 {
         match self {
-            Self::Silhouette => {
-                if row.silhouette.is_nan() {
-                    f64::NEG_INFINITY
-                } else {
-                    row.silhouette
-                }
-            }
+            Self::Silhouette => row.silhouette.unwrap_or(f64::NEG_INFINITY),
             Self::MaxClusters => row.clusters as f64,
             Self::MinNoise => -(row.noise as f64),
         }

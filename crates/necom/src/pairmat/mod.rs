@@ -5,19 +5,87 @@ mod output;
 mod scoring;
 mod transform;
 
-pub use condensed::{get_condensed_index, CondensedMatrix};
+pub(crate) use condensed::get_condensed_index;
+pub use condensed::CondensedMatrix;
 pub use named::NamedMatrix;
 pub use output::{
     check_strict_names, extract_common_lower_triangle, write_phylip_matrix,
     write_subset, MatrixFormat,
 };
 pub use scoring::ScoringMatrix;
-pub use transform::transform_matrix;
+pub use transform::{transform_matrix, TransformMethod, TransformSpec};
+
+/// One parsed pairwise entry: `(row index, col index, score)`.
+pub(crate) type PairScoreEntry = (usize, usize, f32);
+
+/// Parse a 3-column pairwise TSV into `(names, entries)`.
+///
+/// Shared by `NamedMatrix::from_pair_scores_reader` and
+/// `ScoringMatrix::from_pair_scores_reader` so the two loaders agree on what
+/// counts as a malformed line, on the `log::warn` wording, and on the
+/// first-seen name order. `entries[i] = (row, col, score)` indexes into
+/// `names`; duplicate detection stays with the caller because the two matrices
+/// report it differently.
+pub(crate) fn parse_pair_scores<R: std::io::BufRead>(
+    reader: R,
+) -> anyhow::Result<(Vec<String>, Vec<PairScoreEntry>)> {
+    use indexmap::IndexSet;
+
+    let mut names = IndexSet::new();
+    let mut entries: Vec<PairScoreEntry> = Vec::new();
+
+    for line in reader.lines() {
+        let line = line?;
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').map(str::trim).collect();
+        if fields.len() < 3 {
+            log::warn!(
+                "skipping malformed pairwise line (expected 3 tab-separated fields): {}",
+                line
+            );
+            continue;
+        }
+        if fields.len() > 3 {
+            log::warn!(
+                "pairwise line contains {} extra column(s); ignoring: {}",
+                fields.len() - 3,
+                line
+            );
+        }
+
+        let n1 = fields[0].to_string();
+        let n2 = fields[1].to_string();
+        if n1.is_empty() || n2.is_empty() {
+            log::warn!("skipping pairwise line with empty sequence name: {}", line);
+            continue;
+        }
+        let score: f32 = match fields[2].parse() {
+            Ok(v) => v,
+            Err(e) => {
+                log::warn!(
+                    "skipping pairwise line with invalid score ({}): {}",
+                    e,
+                    line
+                );
+                continue;
+            }
+        };
+
+        let (i1, _) = names.insert_full(n1);
+        let (i2, _) = names.insert_full(n2);
+        entries.push((i1, i2, score));
+    }
+
+    Ok((names.into_iter().collect(), entries))
+}
 
 /// A read-only view of a square symmetric matrix.
 ///
-/// Provides the minimal interface required by clustering algorithms:
-/// matrix size and symmetric element access.
+/// Provides the minimal interface required by clustering algorithms: matrix size
+/// and symmetric element access.
 pub trait MatrixView<T = f32>
 where
     T: Copy,
@@ -25,10 +93,18 @@ where
     /// Number of rows/columns in the matrix.
     fn size(&self) -> usize;
 
-    /// Get the value at `(row, col)`.
+    /// Get the value at `(row, col)`, or `None` when the cell has no value
+    /// (out of bounds, or nothing stored).
     ///
     /// The matrix is symmetric, so `get(row, col)` equals `get(col, row)`.
-    fn get(&self, row: usize, col: usize) -> T;
+    fn get(&self, row: usize, col: usize) -> Option<T>;
+
+    /// The value algorithms use when a cell has no value.
+    ///
+    /// Each implementation declares its own default (`ScoringMatrix`'s `same` /
+    /// `missing`, or `0.0` for `NamedMatrix`). Generic algorithms must read this
+    /// rather than inventing a fallback of their own.
+    fn get_or(&self, row: usize, col: usize) -> T;
 }
 
 #[cfg(test)]

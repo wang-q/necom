@@ -1,10 +1,18 @@
 //! Clustering evaluation metrics.
 //!
-//! Metrics return plain `f64` and signal degenerate inputs instead of a
-//! plausible-looking number: a value that cannot be computed (no shared
-//! samples, an unseen label, a zero-size cluster) is `f64::NAN`, and an
-//! unbounded value is `f64::INFINITY`. The text formatters render both as
-//! `NA`, so output never fabricates a `0.0` for a failed computation.
+//! Every metric reports "no value" as `None`, never as a plausible-looking
+//! number: a missing sample, a partition with a single cluster, zero
+//! within-cluster scatter, or a divergent ratio all produce `None`, and the
+//! text formatters render it as `NA`. Output therefore never fabricates a
+//! `0.0` (or a stand-in `NaN`/`Infinity`) for a computation that failed.
+//!
+//! Genuine input mistakes are `Err` rather than `None`: partitions that label
+//! different sample sets ([`evaluate`](crate::eval::evaluate)) and partitions
+//! with no shared sample ([`evaluate_overlap`](crate::eval::evaluate_overlap)).
+//! A partition sample missing from the supplied distance matrix or coordinates
+//! is `None` instead; the CLI rejects that case up front by checking coverage
+//! before it calls a metric. That keeps "the number is unavailable" separable
+//! from "the question was malformed".
 
 mod coordinates;
 mod distance;
@@ -25,7 +33,7 @@ pub use format::{
     format_metrics_row, COORD_METRIC_NAMES, DISTANCE_METRIC_NAMES,
     EXTERNAL_METRIC_NAMES,
 };
-pub use pairwise::{evaluate, Metrics};
+pub use pairwise::{evaluate, evaluate_overlap, Metrics};
 pub use partition::{
     load_batch_partitions, load_batch_partitions_from_reader, load_partition,
     load_partition_from_reader, remove_singletons, PartitionFormat,
@@ -57,7 +65,7 @@ pub fn run_single<W: Write>(
 ) -> anyhow::Result<()> {
     match target {
         EvalTarget::External(p2) => {
-            let metrics = evaluate(p1, p2);
+            let metrics = evaluate(p1, p2)?;
             writeln!(writer, "{}", EXTERNAL_METRIC_NAMES.join("\t"))?;
             writeln!(
                 writer,
@@ -101,23 +109,29 @@ pub fn run_batch<W: Write>(
     writeln!(writer, "{}", header.join("\t"))?;
 
     for (group, p1) in batches {
-        let mut row: Vec<String> = vec![group];
+        let mut cells: Vec<String> = Vec::with_capacity(targets.len());
         for t in targets {
             match t {
                 EvalTarget::External(p2) => {
-                    let metrics = evaluate(&p1, p2);
-                    row.push(format_metrics_row(&external_metric_values(&metrics)));
+                    // Name the group: a bare `evaluate` error would not say
+                    // which batch entry failed.
+                    let metrics = evaluate(&p1, p2)
+                        .map_err(|e| anyhow::anyhow!("group {group}: {e}"))?;
+                    cells.push(format_metrics_row(&external_metric_values(&metrics)));
                 }
                 EvalTarget::Matrix(d) => {
                     let values = distance_metric_values(&p1, *d);
-                    row.push(format_metrics_row(&values));
+                    cells.push(format_metrics_row(&values));
                 }
                 EvalTarget::Coords(c) => {
                     let values = coord_metric_values(&p1, c);
-                    row.push(format_metrics_row(&values));
+                    cells.push(format_metrics_row(&values));
                 }
             }
         }
+        let mut row = Vec::with_capacity(cells.len() + 1);
+        row.push(group);
+        row.extend(cells);
         writeln!(writer, "{}", row.join("\t"))?;
     }
     Ok(())

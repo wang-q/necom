@@ -1,3 +1,4 @@
+use super::ops;
 use super::Tree;
 use crate::pairmat::NamedMatrix;
 use crate::phylo::node::NodeId;
@@ -366,7 +367,13 @@ fn build_sorted_distance_matrix(
     let mut sorted_d = vec![vec![0.0f32; n]; n];
     for i in 0..n {
         for j in 0..n {
-            let value = dist.get(indices[i], indices[j]);
+            let value = dist.get(indices[i], indices[j]).ok_or_else(|| {
+                anyhow::anyhow!(
+                    "distance matrix has no value for ('{}', '{}')",
+                    leaf_names[i],
+                    leaf_names[j]
+                )
+            })?;
             if !value.is_finite() {
                 anyhow::bail!(
                     "non-finite distance between '{}' and '{}'",
@@ -726,14 +733,14 @@ pub fn prune_nodes(tree: &mut Tree, to_remove: Vec<NodeId>) -> anyhow::Result<()
 
     // 2. Remove the requested nodes.
     for id in to_remove {
-        tree.remove_node(id, true);
+        ops::remove_node(tree, id, true);
     }
 
     // 3. Clean up internals that became leaves (reverse so deeper nodes first).
     for id in old_internals.into_iter().rev() {
         if let Some(node) = tree.get_node(id) {
             if node.children.is_empty() {
-                tree.remove_node(id, true);
+                ops::remove_node(tree, id, true);
             }
         }
     }
@@ -748,7 +755,7 @@ pub fn prune_nodes(tree: &mut Tree, to_remove: Vec<NodeId>) -> anyhow::Result<()
                         // Root with a single child: promote the child to root.
                         let child_id = node.children[0];
                         tree.set_root(child_id)?;
-                        tree.remove_node(id, false);
+                        tree.remove_node_keeping_children(id);
                     } else {
                         tree.collapse_node(id)?;
                     }
@@ -1141,11 +1148,11 @@ mod tests {
     fn build_tree_for_olo(
         names: Vec<String>,
         condensed: Vec<f32>,
-        method: crate::clust::hier::Linkage,
+        method: crate::clust::Linkage,
     ) -> (Tree, NamedMatrix) {
         let dist = NamedMatrix::new_from_values(names.clone(), condensed).unwrap();
-        let steps = crate::clust::hier::linkage(&dist, method).unwrap();
-        let tree = crate::clust::hier::to_tree(&steps, &names).unwrap();
+        let steps = crate::clust::linkage(&dist, method).unwrap();
+        let tree = crate::clust::to_tree(&steps, &names).unwrap();
         (tree, dist)
     }
 
@@ -1153,7 +1160,7 @@ mod tests {
     fn leaf_name_order(tree: &Tree) -> Vec<String> {
         tree.get_leaf_names()
             .into_iter()
-            .map(|opt| opt.expect("leaf should have a name"))
+            .map(|opt| opt.expect("leaf should have a name").to_string())
             .collect()
     }
 
@@ -1171,20 +1178,17 @@ mod tests {
             669.0, // (4,5)
         ];
         let (mut tree, dist) =
-            build_tree_for_olo(names, condensed, crate::clust::hier::Linkage::Single);
+            build_tree_for_olo(names, condensed, crate::clust::Linkage::Single);
 
         optimal_leaf_order(&mut tree, &dist).unwrap();
 
         let order = leaf_name_order(&tree);
         let expected = vec!["5", "2", "1", "4", "3", "0"];
-        let expected_rev: Vec<&str> = expected.iter().rev().copied().collect();
         let order_str: Vec<&str> = order.iter().map(|s| s.as_str()).collect();
-        assert!(
-            order_str == expected || order_str == expected_rev,
-            "OLO ytdist order {:?} does not match {:?} or {:?}",
-            order_str,
-            expected,
-            expected_rev
+        assert_eq!(
+            order_str, expected,
+            "OLO ytdist order {:?} does not match {:?}",
+            order_str, expected
         );
     }
 
@@ -1204,20 +1208,17 @@ mod tests {
             14.659662, // (4,5)
         ];
         let (mut tree, dist) =
-            build_tree_for_olo(names, condensed, crate::clust::hier::Linkage::Ward);
+            build_tree_for_olo(names, condensed, crate::clust::Linkage::Ward);
 
         optimal_leaf_order(&mut tree, &dist).unwrap();
 
         let order = leaf_name_order(&tree);
         let expected = vec!["5", "1", "4", "3", "2", "0"];
-        let expected_rev: Vec<&str> = expected.iter().rev().copied().collect();
         let order_str: Vec<&str> = order.iter().map(|s| s.as_str()).collect();
-        assert!(
-            order_str == expected || order_str == expected_rev,
-            "OLO X_ward order {:?} does not match {:?} or {:?}",
-            order_str,
-            expected,
-            expected_rev
+        assert_eq!(
+            order_str, expected,
+            "OLO X_ward order {:?} does not match {:?}",
+            order_str, expected
         );
     }
 }

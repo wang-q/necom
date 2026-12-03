@@ -20,11 +20,11 @@ pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
 
     if k >= n_leaves {
         // Return all leaves as individual clusters
-        let mut part = Partition::new();
+        let mut assignment = std::collections::HashMap::new();
         for (i, leaf) in leaves.into_iter().enumerate() {
-            part.assignment.insert(leaf, i + 1);
+            assignment.insert(leaf, i + 1);
         }
-        return Ok(part);
+        return Partition::from_raw_assignment(assignment);
     }
 
     // Compute heights (distance from leaves) for all nodes
@@ -154,15 +154,14 @@ pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
     let mut used: Vec<usize> = assignment.values().copied().collect();
     used.sort_unstable();
     used.dedup();
-    let mut part = Partition::new();
-    part.assignment = assignment
+    let renumbered = assignment
         .into_iter()
         .map(|(leaf, cid)| {
             let new_cid = used.binary_search(&cid).expect("cluster id recorded") + 1;
             (leaf, new_cid)
         })
         .collect();
-    Ok(part)
+    Partition::from_raw_assignment(renumbered)
 }
 
 /// Cut tree at specific height (distance from leaves)
@@ -264,6 +263,7 @@ pub fn cut_root_dist(tree: &Tree, d: f64) -> Result<Partition> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cut::ClusterId;
     use std::collections::HashMap;
 
     fn parse_tree(nwk: &str) -> Tree {
@@ -271,7 +271,7 @@ mod tests {
     }
 
     fn cluster_names(part: &Partition, tree: &Tree) -> Vec<Vec<String>> {
-        let mut groups: HashMap<usize, Vec<String>> = HashMap::new();
+        let mut groups: HashMap<ClusterId, Vec<String>> = HashMap::new();
         for (&leaf_id, &cid) in &part.assignment {
             let name = tree
                 .get_node(leaf_id)

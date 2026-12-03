@@ -15,14 +15,12 @@ pub fn make_subcommand() -> Command {
             Arg::new("op")
                 .long("op")
                 .default_value("linear")
-                .value_parser([
-                    PossibleValue::new("linear"),
-                    PossibleValue::new("inv-linear"),
-                    PossibleValue::new("log"),
-                    PossibleValue::new("exp"),
-                    PossibleValue::new("square"),
-                    PossibleValue::new("sqrt"),
-                ])
+                .value_parser(
+                    necom::pairmat::TransformMethod::ALL
+                        .iter()
+                        .map(|m| PossibleValue::new(m.name()))
+                        .collect::<Vec<_>>(),
+                )
                 .help("Transformation operation"),
         )
         .arg(
@@ -65,7 +63,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let op = args
         .get_one::<String>("op")
         .context("missing required argument: op")?
-        .as_str();
+        .parse::<necom::pairmat::TransformMethod>()?;
     let max_val = *args
         .get_one::<f32>("max_val")
         .context("missing required argument: max_val")?;
@@ -102,19 +100,19 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .value_source("offset")
         .map(|s| s == ValueSource::CommandLine)
         .unwrap_or(false);
-    if max_val_cli && op != "inv-linear" {
+    if max_val_cli && !op.uses_max_val() {
         log::warn!(
             "--max-val is ignored with --op {} (only used by --op inv-linear)",
             op
         );
     }
-    if scale_cli && op != "linear" {
+    if scale_cli && !op.uses_affine() {
         log::warn!(
             "--scale is ignored with --op {} (only used by --op linear)",
             op
         );
     }
-    if offset_cli && op != "linear" {
+    if offset_cli && !op.uses_affine() {
         log::warn!(
             "--offset is ignored with --op {} (only used by --op linear)",
             op
@@ -156,9 +154,12 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         )?
     };
 
-    let matrix = necom::pairmat::transform_matrix(
-        &matrix, op, max_val, scale, offset, normalize,
-    )?;
+    let spec = necom::pairmat::TransformSpec::new(op)
+        .with_max_val(max_val)
+        .with_scale(scale)
+        .with_offset(offset)
+        .with_normalize(normalize);
+    let matrix = necom::pairmat::transform_matrix(&matrix, spec)?;
 
     let outfile = crate::libs::args::get_outfile(args);
     let mut writer = crate::libs::io::writer(outfile)

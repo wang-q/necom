@@ -674,6 +674,9 @@ pub fn reroot_at(
 
 /// Prune nodes that match a predicate.
 /// Warning: This removes the matching nodes AND their descendants.
+///
+/// Ids are collected from a live snapshot, but an earlier removal in the same
+/// batch can delete a descendant of a later match; such ids are skipped.
 pub fn prune_where<F>(tree: &mut Tree, predicate: F)
 where
     F: Fn(&crate::phylo::node::Node) -> bool,
@@ -687,7 +690,9 @@ where
         .collect();
 
     for id in to_remove {
-        remove_node(tree, id, true);
+        if tree.get_node(id).is_some() {
+            remove_node(tree, id, true);
+        }
     }
 }
 
@@ -715,11 +720,11 @@ pub fn condense_subtree(
             node.add_property("tri", "white");
         }
 
-        tree.remove_node(sub_root_id, true);
+        remove_node(tree, sub_root_id, true);
         tree.add_child(parent_id, new_node_id)?;
     } else {
         // Subtree root is the tree root: replace entire tree with a single root node.
-        tree.remove_node(sub_root_id, true);
+        remove_node(tree, sub_root_id, true);
 
         let new_root = tree.add_node();
         tree.set_root(new_root)?;
@@ -863,14 +868,27 @@ pub fn replace_annotations(
     Ok(())
 }
 
-/// Strip branch lengths, comments, and/or labels according to flags.
-pub fn strip_topology(
-    tree: &mut Tree,
-    keep_length: bool,
-    keep_comment: bool,
-    remove_internal_labels: bool,
-    remove_leaf_labels: bool,
-) {
+/// Which attributes [`strip_topology`] keeps.
+///
+/// Every field is a `keep_*` flag and the default is all-`false`, i.e. "strip
+/// everything". Uniform polarity matters: the previous mix of `keep_*` and
+/// `remove_*` parameters read the same at the call site but meant the opposite,
+/// so `strip_topology(true, false, true, false)` was impossible to review.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
+pub struct StripTopology {
+    /// Keep branch lengths.
+    pub keep_length: bool,
+    /// Keep node comments / properties.
+    pub keep_comment: bool,
+    /// Keep names on internal nodes.
+    pub keep_internal_labels: bool,
+    /// Keep names on leaves.
+    pub keep_leaf_labels: bool,
+}
+
+/// Strip branch lengths, comments, and/or labels according to `opts`.
+pub fn strip_topology(tree: &mut Tree, opts: StripTopology) {
     let ids: Vec<NodeId> = tree
         .nodes
         .iter()
@@ -879,16 +897,17 @@ pub fn strip_topology(
         .collect();
     for id in ids {
         if let Some(node) = tree.get_node_mut(id) {
-            if !keep_length {
+            if !opts.keep_length {
                 node.length = None;
             }
-            if !keep_comment {
+            if !opts.keep_comment {
                 node.properties = None;
             }
-            if node.is_leaf() && remove_leaf_labels {
-                node.name = None;
-            }
-            if !node.is_leaf() && remove_internal_labels {
+            if node.is_leaf() {
+                if !opts.keep_leaf_labels {
+                    node.name = None;
+                }
+            } else if !opts.keep_internal_labels {
                 node.name = None;
             }
         }
@@ -1034,9 +1053,9 @@ mod tests {
         replace_annotations(&mut tree, AnnotationMode::Label, &mapping, false, false)
             .unwrap();
         let names: Vec<_> = tree.get_names();
-        assert!(names.contains(&"X".to_string()));
-        assert!(names.contains(&"A".to_string()));
-        assert!(names.contains(&"B".to_string()));
+        assert!(names.contains(&"X"));
+        assert!(names.contains(&"A"));
+        assert!(names.contains(&"B"));
     }
 
     #[test]

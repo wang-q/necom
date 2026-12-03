@@ -2,7 +2,7 @@ use anyhow::Context;
 use clap::{ArgMatches, Command};
 use std::io::Write;
 
-use necom::clust::hier::{linkage_inplace, to_tree, Linkage};
+use necom::clust::{linkage_inplace, to_tree, Linkage};
 use necom::pairmat::NamedMatrix;
 
 /// Build the clap subcommand for hier.

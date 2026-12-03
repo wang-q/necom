@@ -8,9 +8,11 @@ use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::Path;
 
-/// Read Newick trees from a reader.
+/// Reads every tree in the stream.
 ///
-/// The whole input is consumed before parsing, so only [`Read`] is required.
+/// The whole input is consumed before parsing, so only [`Read`] is required;
+/// the returned `Vec` holds one `Tree` per top-level Newick expression, in
+/// input order.
 pub fn from_reader<R: Read>(mut reader: R) -> anyhow::Result<Vec<Tree>> {
     let mut newick = String::new();
     reader
@@ -19,7 +21,7 @@ pub fn from_reader<R: Read>(mut reader: R) -> anyhow::Result<Vec<Tree>> {
     Ok(Tree::from_newick_multi(newick.as_str())?)
 }
 
-/// Read Newick trees from a file.
+/// Reads every tree in the file.
 ///
 /// # Example
 /// ```
@@ -27,7 +29,7 @@ pub fn from_reader<R: Read>(mut reader: R) -> anyhow::Result<Vec<Tree>> {
 /// let path = dir.path().join("tree.nwk");
 /// std::fs::write(&path, "((A:1,B:2):3,C:4);")?;
 ///
-/// let trees = necom::phylo::tree::io::from_file(&path)?;
+/// let trees = necom::phylo::tree::from_file(&path)?;
 /// assert_eq!(trees.len(), 1);
 /// assert_eq!(trees[0].get_leaves().len(), 3);
 /// # Ok::<(), anyhow::Error>(())

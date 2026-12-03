@@ -77,7 +77,7 @@ fn check_leaves_and_build_map(
         for name in tree.get_leaf_names() {
             let name =
                 name.ok_or_else(|| anyhow::anyhow!("tree contains an unnamed leaf"))?;
-            if !names.insert(name.clone()) {
+            if !names.insert(name.to_string()) {
                 anyhow::bail!("duplicate leaf name: {}", name);
             }
         }

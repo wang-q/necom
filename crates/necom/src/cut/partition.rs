@@ -1,14 +1,60 @@
 use std::collections::HashMap;
 use std::fmt::Write as _;
 
+use crate::clust::ClusterFormat;
 use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
+
+/// Identifier of one cluster in a partition.
+///
+/// [`ClusterId::UNASSIGNED`] (`0`) marks leaves that no cluster claimed. Any
+/// other value is a cluster label; [`Partition`] constructors keep labels dense
+/// in `1..=num_clusters()`, but that is a construction convention, not an
+/// invariant of this type: [`Partition::from_assignment`] accepts gaps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ClusterId(u32);
+
+impl ClusterId {
+    /// The id of a leaf that no cluster claimed.
+    pub const UNASSIGNED: ClusterId = ClusterId(0);
+
+    /// Builds an id from a raw number; `0` is [`ClusterId::UNASSIGNED`].
+    pub fn from_u32(raw: u32) -> Self {
+        ClusterId(raw)
+    }
+
+    /// Builds an id from a `usize`, erroring when it does not fit in `u32`.
+    ///
+    /// Partition constructors are dense in `1..=num_clusters()`, so this is the
+    /// one place where the `usize -> u32` narrowing happens.
+    pub fn from_usize(raw: usize) -> anyhow::Result<Self> {
+        let raw = u32::try_from(raw)
+            .map_err(|_| anyhow::anyhow!("cluster id {} does not fit in u32", raw))?;
+        Ok(ClusterId(raw))
+    }
+
+    /// Returns the raw number used in the long-format output.
+    pub fn as_u32(self) -> u32 {
+        self.0
+    }
+
+    /// Returns `true` when this leaf was not assigned to any cluster.
+    pub fn is_unassigned(self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl std::fmt::Display for ClusterId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
 
 /// Result of a cut operation.
 #[derive(Debug, Clone)]
 pub struct Partition {
     /// Map from Leaf NodeId to Cluster ID (1-based; `0` means unassigned).
-    pub(crate) assignment: HashMap<NodeId, usize>,
+    pub(crate) assignment: HashMap<NodeId, ClusterId>,
 }
 
 /// Two partitions are equal when they assign every leaf to the same cluster.
@@ -36,27 +82,41 @@ impl Partition {
 
     /// Build a partition from an assignment map.
     ///
-    /// Cluster ID 0 marks unassigned leaves and is not counted by
-    /// [`num_clusters`](Self::num_clusters).
-    pub fn from_assignment(assignment: HashMap<NodeId, usize>) -> Self {
+    /// Cluster ID [`ClusterId::UNASSIGNED`] marks unassigned leaves and is not
+    /// counted by [`num_clusters`](Self::num_clusters).
+    pub fn from_assignment(assignment: HashMap<NodeId, ClusterId>) -> Self {
         Self { assignment }
     }
 
+    /// Build a partition from raw 1-based cluster numbers.
+    ///
+    /// Cluster number `0` becomes [`ClusterId::UNASSIGNED`]; any number above
+    /// `u32::MAX` is an error rather than a silent wraparound.
+    pub(crate) fn from_raw_assignment(
+        assignment: HashMap<NodeId, usize>,
+    ) -> anyhow::Result<Self> {
+        let mut out = HashMap::with_capacity(assignment.len());
+        for (leaf, cid) in assignment {
+            out.insert(leaf, ClusterId::from_usize(cid)?);
+        }
+        Ok(Self { assignment: out })
+    }
+
     /// Read-only view of the leaf-to-cluster assignment.
-    pub fn assignment(&self) -> &HashMap<NodeId, usize> {
+    pub fn assignment(&self) -> &HashMap<NodeId, ClusterId> {
         &self.assignment
     }
 
     /// Number of distinct clusters in the assignment.
     ///
     /// Derived from the assignment on every call, so it cannot go stale.
-    /// Cluster `0` (unassigned leaves) is not counted.
+    /// [`ClusterId::UNASSIGNED`] (unassigned leaves) is not counted.
     pub fn num_clusters(&self) -> usize {
-        let mut ids: Vec<usize> = self
+        let mut ids: Vec<ClusterId> = self
             .assignment
             .values()
             .copied()
-            .filter(|&id| id > 0)
+            .filter(|id| !id.is_unassigned())
             .collect();
         ids.sort_unstable();
         ids.dedup();
@@ -65,10 +125,10 @@ impl Partition {
 
     /// Get members of each cluster.
     ///
-    /// Returns a map where keys are Cluster IDs and values are lists of Leaf
-    /// NodeIds. Keys are normally 1-based; a `0` key appears only when some
-    /// leaves were left unassigned.
-    pub fn clusters(&self) -> HashMap<usize, Vec<NodeId>> {
+    /// Returns a map where keys are cluster IDs and values are lists of Leaf
+    /// NodeIds. Keys are normally 1-based; a [`ClusterId::UNASSIGNED`] key
+    /// appears only when some leaves were left unassigned.
+    pub fn clusters(&self) -> HashMap<ClusterId, Vec<NodeId>> {
         let mut clusters = HashMap::new();
         for (&node_id, &cluster_id) in &self.assignment {
             clusters
@@ -85,7 +145,7 @@ impl Partition {
         let mut sizes = HashMap::new();
         for &cluster_id in self.assignment.values() {
             // Cluster 0 is reserved for unassigned leaves and is not a real cluster.
-            if cluster_id > 0 {
+            if !cluster_id.is_unassigned() {
                 *sizes.entry(cluster_id).or_insert(0) += 1;
             }
         }
@@ -223,12 +283,15 @@ pub fn partition_to_clusters(
     // "unassigned" semantics in the default output, each unassigned leaf is
     // emitted as its own singleton cluster rather than aggregated under an
     // arbitrary representative.
-    let mut unassigned: Vec<NodeId> = clusters_map.get(&0).cloned().unwrap_or_default();
+    let mut unassigned: Vec<NodeId> = clusters_map
+        .get(&ClusterId::UNASSIGNED)
+        .cloned()
+        .unwrap_or_default();
 
     let mut clusters: Vec<Cluster> =
         Vec::with_capacity(clusters_map.len() + unassigned.len().saturating_sub(1));
     for (&cid, members) in &clusters_map {
-        if cid == 0 {
+        if cid.is_unassigned() {
             continue;
         }
         let mut member_info: Vec<(NodeId, String)> = Vec::with_capacity(members.len());
@@ -286,17 +349,17 @@ pub fn partition_to_clusters(
 ///
 /// Unnamed leaves fall back to `Leaf_{id}`, matching [`partition_to_clusters`].
 /// Unlike that function, which emits unassigned leaves as singletons, cluster
-/// id `0` is skipped here: an unassigned sample must not be counted as a
-/// cluster member during evaluation. Because the result is keyed by leaf name,
-/// duplicate leaf names are an error rather than a silent overwrite. A cluster
-/// id that does not fit in `u32` is also an error.
+/// id [`ClusterId::UNASSIGNED`] is skipped here: an unassigned sample must not
+/// be counted as a cluster member during evaluation. Because the result is
+/// keyed by leaf name, duplicate leaf names are an error rather than a silent
+/// overwrite.
 pub fn partition_to_labels(
     partition: &Partition,
     tree: &Tree,
 ) -> anyhow::Result<HashMap<String, u32>> {
     // Walk in node-id order so the duplicate-name error names the same two
     // nodes on every run.
-    let mut entries: Vec<(NodeId, usize)> = partition
+    let mut entries: Vec<(NodeId, ClusterId)> = partition
         .assignment
         .iter()
         .map(|(&id, &cid)| (id, cid))
@@ -306,7 +369,7 @@ pub fn partition_to_labels(
     let mut labels: HashMap<String, u32> = HashMap::with_capacity(entries.len());
     let mut owners: HashMap<String, NodeId> = HashMap::with_capacity(entries.len());
     for (node_id, cluster_id) in entries {
-        if cluster_id == 0 {
+        if cluster_id.is_unassigned() {
             continue;
         }
         let node = tree
@@ -325,25 +388,25 @@ pub fn partition_to_labels(
             );
         }
         owners.insert(name.clone(), node_id);
-        let label = u32::try_from(cluster_id).map_err(|_| {
-            anyhow::anyhow!("cluster id {} does not fit in u32", cluster_id)
-        })?;
-        labels.insert(name, label);
+        labels.insert(name, cluster_id.as_u32());
     }
     Ok(labels)
 }
 
 /// Format clusters into output string.
-/// `format` must be "cluster" or "pair".
 ///
-/// Semantics mirror `format_flat_clusters`: in "cluster" format the
-/// representative (if any) is moved to the first column via remove+insert so
-/// the alphabetical order of the remaining members is preserved; clusters are
-/// always written even when no representative is selected.
-pub fn format_clusters(clusters: &[Cluster], format: &str) -> anyhow::Result<String> {
+/// Semantics mirror [`format_flat_clusters`](crate::clust::format_flat_clusters):
+/// in [`ClusterFormat::Cluster`] the representative (if any) is moved to the
+/// first column via remove+insert so the alphabetical order of the remaining
+/// members is preserved; clusters are always written even when no
+/// representative is selected.
+pub fn format_clusters(
+    clusters: &[Cluster],
+    format: ClusterFormat,
+) -> anyhow::Result<String> {
     let mut out = String::new();
     match format {
-        "cluster" => {
+        ClusterFormat::Cluster => {
             for c in clusters {
                 let mut names: Vec<&str> =
                     c.members.iter().map(|(_, n)| n.as_str()).collect();
@@ -362,7 +425,7 @@ pub fn format_clusters(clusters: &[Cluster], format: &str) -> anyhow::Result<Str
                 writeln!(out)?;
             }
         }
-        "pair" => {
+        ClusterFormat::Pair => {
             for c in clusters {
                 if let Some(rep_name) = c.rep_name() {
                     for (_, member_name) in &c.members {
@@ -371,7 +434,6 @@ pub fn format_clusters(clusters: &[Cluster], format: &str) -> anyhow::Result<Str
                 }
             }
         }
-        _ => anyhow::bail!("unsupported output format: {}", format),
     }
     Ok(out)
 }
@@ -384,14 +446,14 @@ pub fn format_scan_rows(
     group_label: &str,
 ) -> anyhow::Result<String> {
     let clusters_map = partition.clusters();
-    let mut cluster_ids: Vec<usize> = clusters_map.keys().copied().collect();
+    let mut cluster_ids: Vec<ClusterId> = clusters_map.keys().copied().collect();
     cluster_ids.sort();
 
     let mut out = String::new();
     let mut nonzero_label = 0usize;
     for &cid in &cluster_ids {
-        // Cluster 0 (unassigned) keeps label 0; real clusters are renumbered 1..N.
-        let cluster_label = if cid == 0 {
+        // Unassigned keeps label 0; real clusters are renumbered 1..N.
+        let cluster_label = if cid.is_unassigned() {
             0
         } else {
             nonzero_label += 1;
@@ -424,13 +486,18 @@ mod tests {
         Tree::from_newick(nwk).expect("valid newick")
     }
 
+    /// Shorthand for the raw cluster numbers these tests write by hand.
+    fn cid(n: u32) -> ClusterId {
+        ClusterId::from_u32(n)
+    }
+
     #[test]
     fn test_partition_to_labels_uses_names() {
         let tree = parse_tree("((A:1,B:1):1,C:1);");
         let mut part = Partition::new();
         for id in tree.get_leaves() {
             let name = tree.get_node(id).unwrap().name.clone().unwrap();
-            let cid = if name == "C" { 2 } else { 1 };
+            let cid = if name == "C" { cid(2) } else { cid(1) };
             part.assignment.insert(id, cid);
         }
 
@@ -452,8 +519,8 @@ mod tests {
         assert_eq!(unnamed.len(), 2);
 
         let mut part = Partition::new();
-        part.assignment.insert(unnamed[0], 1);
-        part.assignment.insert(unnamed[1], 0);
+        part.assignment.insert(unnamed[0], cid(1));
+        part.assignment.insert(unnamed[1], cid(0));
 
         let labels = partition_to_labels(&part, &tree).unwrap();
         assert_eq!(labels.len(), 1);
@@ -466,9 +533,9 @@ mod tests {
         let mut part = Partition::new();
         assert_eq!(part.stats(), (0, 0, 0, 0));
 
-        part.assignment.insert(0, 1);
-        part.assignment.insert(1, 1);
-        part.assignment.insert(2, 2);
+        part.assignment.insert(0, cid(1));
+        part.assignment.insert(1, cid(1));
+        part.assignment.insert(2, cid(2));
         assert_eq!(part.stats(), (2, 1, 1, 2));
     }
 
@@ -477,10 +544,10 @@ mod tests {
         // Cluster IDs 1, 3, 5 (non-contiguous). sizes.len() = 3, but a naive
         // max-id implementation would report 5.
         let mut part = Partition::new();
-        part.assignment.insert(0, 1);
-        part.assignment.insert(1, 1);
-        part.assignment.insert(2, 3);
-        part.assignment.insert(3, 5);
+        part.assignment.insert(0, cid(1));
+        part.assignment.insert(1, cid(1));
+        part.assignment.insert(2, cid(3));
+        part.assignment.insert(3, cid(5));
         // (num_clusters, singletons, non_singletons, max_size)
         // Cluster 1 has 2 members (non-singleton); clusters 3 and 5 have 1 each.
         assert_eq!(part.stats(), (3, 2, 1, 2));
@@ -491,11 +558,11 @@ mod tests {
     fn test_partition_get_stats_with_unassigned() {
         // Cluster 0 is reserved for unassigned leaves and must not be counted.
         let mut part = Partition::new();
-        part.assignment.insert(0, 0); // unassigned
-        part.assignment.insert(1, 0); // unassigned
-        part.assignment.insert(2, 1); // cluster 1 (size 1)
-        part.assignment.insert(3, 2); // cluster 2 (size 2)
-        part.assignment.insert(4, 2);
+        part.assignment.insert(0, cid(0)); // unassigned
+        part.assignment.insert(1, cid(0)); // unassigned
+        part.assignment.insert(2, cid(1)); // cluster 1 (size 1)
+        part.assignment.insert(3, cid(2)); // cluster 2 (size 2)
+        part.assignment.insert(4, cid(2));
         // 2 real clusters, 1 singleton, 1 non-singleton, max size 2.
         assert_eq!(part.stats(), (2, 1, 1, 2));
     }
@@ -503,10 +570,10 @@ mod tests {
     #[test]
     fn test_partition_from_assignment_recounts_clusters() {
         let mut assignment = HashMap::new();
-        assignment.insert(0, 1);
-        assignment.insert(1, 1);
-        assignment.insert(2, 3);
-        assignment.insert(3, 0); // unassigned
+        assignment.insert(0, cid(1));
+        assignment.insert(1, cid(1));
+        assignment.insert(2, cid(3));
+        assignment.insert(3, cid(0)); // unassigned
         let part = Partition::from_assignment(assignment);
         assert_eq!(part.assignment().len(), 4);
         // Cluster IDs 1 and 3 are real; 0 is unassigned and not counted.
@@ -555,23 +622,27 @@ mod tests {
         // Tree: ((A:1,B:1):1,C:1);
         // K=2 -> {A,B}, {C}.
         let tree = parse_tree("((A:1,B:1):1,C:1);");
-        let partition = crate::cut::simple::cut_k(&tree, 2).unwrap();
+        let partition = crate::cut::cut_k(&tree, 2).unwrap();
         let clusters = partition_to_clusters(&partition, &tree, RepMode::First);
         assert_eq!(clusters.len(), 2);
         assert_eq!(clusters[0].members.len(), 2); // {A,B} first by size
         assert_eq!(clusters[1].members.len(), 1); // {C}
 
-        let output = format_clusters(&clusters, "cluster").unwrap();
+        let output = format_clusters(&clusters, ClusterFormat::Cluster).unwrap();
         assert_eq!(output, "A\tB\nC\n");
 
-        let pair_output = format_clusters(&clusters, "pair").unwrap();
+        let pair_output = format_clusters(&clusters, ClusterFormat::Pair).unwrap();
         assert_eq!(pair_output, "A\tA\nA\tB\nC\tC\n");
     }
 
     #[test]
-    fn test_format_clusters_unsupported_format() {
+    fn test_format_clusters_empty_input() {
+        // No clusters is not an error: it just produces no output.
         let clusters = Vec::new();
-        assert!(format_clusters(&clusters, "unknown").is_err());
+        assert_eq!(
+            format_clusters(&clusters, ClusterFormat::Cluster).unwrap(),
+            ""
+        );
     }
 
     #[test]
@@ -589,7 +660,7 @@ mod tests {
             ],
             rep_index: Some(2),
         }];
-        let out = format_clusters(&clusters, "cluster").unwrap();
+        let out = format_clusters(&clusters, ClusterFormat::Cluster).unwrap();
         assert_eq!(out, "C\tA\tB\tD\n");
     }
 
@@ -605,7 +676,7 @@ mod tests {
             ],
             rep_index: None,
         }];
-        let out = format_clusters(&clusters, "cluster").unwrap();
+        let out = format_clusters(&clusters, ClusterFormat::Cluster).unwrap();
         assert_eq!(out, "A\tB\tC\n");
     }
 
@@ -618,10 +689,10 @@ mod tests {
         let b = tree.get_node_by_name("B").unwrap();
         let c = tree.get_node_by_name("C").unwrap();
         let d = tree.get_node_by_name("D").unwrap();
-        part.assignment.insert(a, 1);
-        part.assignment.insert(b, 1);
-        part.assignment.insert(c, 0);
-        part.assignment.insert(d, 0);
+        part.assignment.insert(a, cid(1));
+        part.assignment.insert(b, cid(1));
+        part.assignment.insert(c, cid(0));
+        part.assignment.insert(d, cid(0));
 
         let out = format_scan_rows(&part, &tree, "test=1").unwrap();
         let lines: Vec<&str> = out.lines().collect();
@@ -641,10 +712,10 @@ mod tests {
         let b = tree.get_node_by_name("B").unwrap();
         let c = tree.get_node_by_name("C").unwrap();
         let d = tree.get_node_by_name("D").unwrap();
-        part.assignment.insert(a, 1);
-        part.assignment.insert(b, 1);
-        part.assignment.insert(c, 0);
-        part.assignment.insert(d, 0);
+        part.assignment.insert(a, cid(1));
+        part.assignment.insert(b, cid(1));
+        part.assignment.insert(c, cid(0));
+        part.assignment.insert(d, cid(0));
 
         let clusters = partition_to_clusters(&part, &tree, RepMode::Root);
         assert_eq!(clusters.len(), 3, "expected {{A,B}}, {{C}}, {{D}}");
@@ -665,7 +736,7 @@ mod tests {
         let tree = parse_tree("((A:1,A:1):1,B:1);");
         let mut part = Partition::new();
         for id in tree.get_leaves() {
-            part.assignment.insert(id, 1);
+            part.assignment.insert(id, cid(1));
         }
 
         let err = partition_to_labels(&part, &tree)
@@ -679,7 +750,7 @@ mod tests {
         let tree = parse_tree("((A:1,B:1):1,C:1);");
         let mut assignment = std::collections::HashMap::new();
         for id in tree.get_leaves() {
-            assignment.insert(id, 1);
+            assignment.insert(id, cid(1));
         }
 
         let a = Partition::from_assignment(assignment.clone());
@@ -690,13 +761,13 @@ mod tests {
         // no cached value that can drift.
         let mut b = a.clone();
         let extra = tree.get_leaves()[0];
-        b.assignment.insert(extra, 7);
+        b.assignment.insert(extra, cid(7));
         assert_eq!(b.num_clusters(), 2);
         assert_ne!(a, b, "different assignments must not compare equal");
 
         // Cluster 0 is not a cluster.
         let mut unassigned = Partition::new();
-        unassigned.assignment.insert(0, 0);
+        unassigned.assignment.insert(0, cid(0));
         assert_eq!(unassigned.num_clusters(), 0);
     }
 }

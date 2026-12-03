@@ -35,11 +35,11 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     // parseable by downstream tools, matching `mat compare`'s convention.
     for i in 0..matrix.size() {
         for j in 0..=i {
-            let distance = matrix.get(i, j);
-            if distance.is_finite() {
-                writeln!(writer, "{}\t{}\t{}", names[j], names[i], distance)?;
-            } else {
-                writeln!(writer, "{}\t{}\tNA", names[j], names[i])?;
+            match matrix.get(i, j) {
+                Some(distance) if distance.is_finite() => {
+                    writeln!(writer, "{}\t{}\t{}", names[j], names[i], distance)?;
+                }
+                _ => writeln!(writer, "{}\t{}\tNA", names[j], names[i])?,
             }
         }
     }

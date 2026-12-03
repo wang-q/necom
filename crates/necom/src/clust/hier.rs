@@ -25,11 +25,12 @@ pub enum Linkage {
 }
 
 impl Linkage {
-    /// Returns true if the method operates on squared distances internally.
+    /// Whether the method operates on squared distances internally.
+    ///
     /// For Ward, Centroid, and Median, `linkage_inplace` squares the input
     /// distances once up front so Lance-Williams updates stay linear without
     /// per-step sqrt calls; merge distances are sqrt'd back before output.
-    pub fn is_euclidean_squared(&self) -> bool {
+    pub(crate) fn is_euclidean_squared(&self) -> bool {
         matches!(self, Linkage::Ward | Linkage::Centroid | Linkage::Median)
     }
 
@@ -120,7 +121,7 @@ where
     for i in 0..n {
         for j in (i + 1)..n {
             let idx = get_condensed_index(n, i, j);
-            data[idx] = matrix.get(i, j);
+            data[idx] = matrix.get_or(i, j);
         }
     }
     let mut condensed = CondensedMatrix::from_vec(n, data)?;
@@ -134,6 +135,12 @@ where
 /// The input matrix will be modified (distances updated during merging).
 pub fn linkage_inplace(mut matrix: CondensedMatrix, method: Linkage) -> Vec<Step> {
     linkage_core(&mut matrix, method, Algorithm::Auto)
+}
+
+/// Offset of `(row, col)` in a condensed upper-triangle buffer.
+#[inline]
+fn cell(size: usize, row: usize, col: usize) -> usize {
+    get_condensed_index(size, row.min(col), row.max(col))
 }
 
 fn linkage_core(
@@ -228,7 +235,7 @@ fn linkage_nn_chain(condensed: &mut CondensedMatrix, method: Linkage) -> Vec<Ste
             if i == k || !a {
                 continue;
             }
-            let d = condensed.get(k, i);
+            let d = condensed.data()[cell(n, k, i)];
             // Strict inequality < keeps the chain stable; when distances are equal
             // break ties deterministically by choosing the smaller index.
             if d < min_dist || (d == min_dist && i < nn) {
@@ -276,13 +283,13 @@ fn linkage_nn_chain(condensed: &mut CondensedMatrix, method: Linkage) -> Vec<Ste
                     continue;
                 }
 
-                let d_uk = condensed.get(u, j);
-                let d_vk = condensed.get(v, j);
+                let d_uk = condensed.data()[cell(n, u, j)];
+                let d_vk = condensed.data()[cell(n, v, j)];
 
                 let new_dist =
                     lance_williams(method, d_uk, d_vk, d_uv, size1, size2, size[j]);
 
-                condensed.set(u, j, new_dist);
+                condensed.data_mut()[cell(n, u, j)] = new_dist;
             }
 
             // Update state
@@ -476,7 +483,7 @@ fn linkage_primitive(condensed: &mut CondensedMatrix, method: Linkage) -> Vec<St
                 if !aj {
                     continue;
                 }
-                let d = condensed.get(i, j);
+                let d = condensed.data()[cell(n, i, j)];
                 if d < min_dist {
                     min_dist = d;
                     u = i;
@@ -518,14 +525,14 @@ fn linkage_primitive(condensed: &mut CondensedMatrix, method: Linkage) -> Vec<St
                 continue;
             }
 
-            let d_uk = condensed.get(u, j);
-            let d_vk = condensed.get(v, j);
+            let d_uk = condensed.data()[cell(n, u, j)];
+            let d_vk = condensed.data()[cell(n, v, j)];
             let d_uv = min_dist;
 
             let new_dist =
                 lance_williams(method, d_uk, d_vk, d_uv, size1, size2, size[j]);
 
-            condensed.set(u, j, new_dist);
+            condensed.data_mut()[cell(n, u, j)] = new_dist;
         }
 
         // 4. Update state
@@ -610,9 +617,9 @@ mod tests {
         // 2. Merge 3-2 (d=2.0).
 
         let mut m = create_test_matrix(3);
-        m.set(0, 1, 1.0);
-        m.set(0, 2, 4.0);
-        m.set(1, 2, 2.0);
+        m.set(0, 1, 1.0).unwrap();
+        m.set(0, 2, 4.0).unwrap();
+        m.set(1, 2, 2.0).unwrap();
 
         let steps = linkage(&m, Linkage::Single).unwrap();
 
@@ -644,9 +651,9 @@ mod tests {
         // 2. Merge 3-2 (d=4.0).
 
         let mut m = create_test_matrix(3);
-        m.set(0, 1, 1.0);
-        m.set(0, 2, 4.0);
-        m.set(1, 2, 2.0);
+        m.set(0, 1, 1.0).unwrap();
+        m.set(0, 2, 4.0).unwrap();
+        m.set(1, 2, 2.0).unwrap();
 
         let steps = linkage(&m, Linkage::Complete).unwrap();
 
@@ -667,9 +674,9 @@ mod tests {
         // 2. Merge 3-2 (d=3.0).
 
         let mut m = create_test_matrix(3);
-        m.set(0, 1, 1.0);
-        m.set(0, 2, 4.0);
-        m.set(1, 2, 2.0);
+        m.set(0, 1, 1.0).unwrap();
+        m.set(0, 2, 4.0).unwrap();
+        m.set(1, 2, 2.0).unwrap();
 
         let steps = linkage(&m, Linkage::Average).unwrap();
 
@@ -692,16 +699,16 @@ mod tests {
         // 3-4: 1
 
         let mut m = create_test_matrix(5);
-        m.set(0, 1, 10.0);
-        m.set(0, 2, 2.0);
-        m.set(0, 3, 8.0);
-        m.set(0, 4, 5.0);
-        m.set(1, 2, 9.0);
-        m.set(1, 3, 3.0);
-        m.set(1, 4, 7.0);
-        m.set(2, 3, 6.0);
-        m.set(2, 4, 4.0);
-        m.set(3, 4, 1.0); // min
+        m.set(0, 1, 10.0).unwrap();
+        m.set(0, 2, 2.0).unwrap();
+        m.set(0, 3, 8.0).unwrap();
+        m.set(0, 4, 5.0).unwrap();
+        m.set(1, 2, 9.0).unwrap();
+        m.set(1, 3, 3.0).unwrap();
+        m.set(1, 4, 7.0).unwrap();
+        m.set(2, 3, 6.0).unwrap();
+        m.set(2, 4, 4.0).unwrap();
+        m.set(3, 4, 1.0).unwrap(); // min
 
         // Test with reducible linkage methods. NN-chain and primitive produce
         // the same dendrogram, but not necessarily in the same merge order, so
@@ -741,7 +748,7 @@ mod tests {
         let mut m = create_test_matrix(5);
         for i in 0..5 {
             for j in (i + 1)..5 {
-                m.set(i, j, 1.0);
+                m.set(i, j, 1.0).unwrap();
             }
         }
 
@@ -766,7 +773,7 @@ mod tests {
 
         for i in 0..size {
             for j in (i + 1)..size {
-                m.set(i, j, rng());
+                m.set(i, j, rng()).unwrap();
             }
         }
         m
@@ -861,7 +868,7 @@ mod tests {
 
         // N=2
         let mut m2 = NamedMatrix::new(vec!["A".to_string(), "B".to_string()]).unwrap();
-        m2.set(0, 1, 0.5);
+        m2.set(0, 1, 0.5).unwrap();
         let steps = linkage(&m2, Linkage::Average).unwrap();
         assert_eq!(steps.len(), 1);
         assert_eq!(steps[0].distance, 0.5);
@@ -950,12 +957,12 @@ mod tests {
         // merge distances (inversions). Negative branch lengths from inversions
         // are clamped at 0.0 in `to_tree`.
         let mut m = create_test_matrix(4);
-        m.set(0, 1, 1.0);
-        m.set(2, 3, 1.0);
-        m.set(0, 2, 10.0);
-        m.set(0, 3, 5.0);
-        m.set(1, 2, 5.0);
-        m.set(1, 3, 10.0);
+        m.set(0, 1, 1.0).unwrap();
+        m.set(2, 3, 1.0).unwrap();
+        m.set(0, 2, 10.0).unwrap();
+        m.set(0, 3, 5.0).unwrap();
+        m.set(1, 2, 5.0).unwrap();
+        m.set(1, 3, 10.0).unwrap();
 
         let names: Vec<String> = (0..4).map(|i| format!("N{}", i)).collect();
 
@@ -1089,16 +1096,16 @@ mod tests {
         // coincide exactly here. For the general equivalence check, compare
         // sorted merge-distance spectra instead of step-by-step equality.
         let mut m = create_test_matrix(5);
-        m.set(0, 1, 1.0);
-        m.set(0, 2, 4.0);
-        m.set(0, 3, 5.0);
-        m.set(0, 4, 6.0);
-        m.set(1, 2, 2.0);
-        m.set(1, 3, 5.0);
-        m.set(1, 4, 6.0);
-        m.set(2, 3, 3.0);
-        m.set(2, 4, 6.0);
-        m.set(3, 4, 7.0);
+        m.set(0, 1, 1.0).unwrap();
+        m.set(0, 2, 4.0).unwrap();
+        m.set(0, 3, 5.0).unwrap();
+        m.set(0, 4, 6.0).unwrap();
+        m.set(1, 2, 2.0).unwrap();
+        m.set(1, 3, 5.0).unwrap();
+        m.set(1, 4, 6.0).unwrap();
+        m.set(2, 3, 3.0).unwrap();
+        m.set(2, 4, 6.0).unwrap();
+        m.set(3, 4, 7.0).unwrap();
 
         for method in [
             Linkage::Single,

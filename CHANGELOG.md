@@ -4,12 +4,14 @@
 
 ### Changed
 
-*   Unified the library's API style before the first release. `clust` and `cut`
-    now re-export their entry points at the module root (`necom::clust::linkage`,
-    `necom::cut::cut_k`, …), so callers no longer have to reach into
-    submodules; the submodule paths keep working. `clust::hier::Method` became
-    `Linkage`, so the linkage method and the tree-cut method no longer share one
-    name.
+*   Unified the library's API style before the first release. `clust`, `cut`,
+    `eval`, `pairmat`, and `phylo::tree` re-export their entry points at the
+    module root (`necom::clust::linkage`, `necom::cut::cut_k`,
+    `necom::phylo::tree::from_reader`, …) and their submodules are **private**,
+    so the root path is the only public one. `cut::scan` stays public: its
+    `ScanParams` / `run_scan` / `MAX_SCAN_STEPS` are the documented exception.
+    `clust::hier::Method` became `Linkage`, so the linkage method and the
+    tree-cut method no longer share one name.
 *   Renamed the cut entry points to one prefix: `cutree_dynamic_tree` →
     `cut_dynamic_tree`, `cutree_hybrid` → `cut_hybrid`, `cut_med_clade` →
     `cut_median_clade`. `Partition::get_clusters` / `get_stats` became
@@ -22,17 +24,20 @@
     element instead of dropping it, and `NamedMatrix::from_parts` rebuilds a
     matrix from those parts.
 *   `MatrixFormat` and `RepMode` implement `FromStr` and `Display` instead of
-    the ad-hoc `from_mode` / `parse` helpers. All four `FromStr`
-    implementations ignore case and share the `unknown <kind>: <value>` error
+    the ad-hoc `from_mode` / `parse` helpers. Every `FromStr`
+    implementation ignores case and shares the `unknown <kind>: <value>` error
     message. `eval::format` is private; its items are re-exported from `eval`.
 *   The option structs `DynamicTreeOptions`, `HybridOptions`, and `ScanParams`
     are `#[non_exhaustive]` and gained constructors (`new`), so adding a field
     stays a minor change. Their fields stay public, so an instance returned by
     `new` can still be adjusted field by field.
-*   `eval::evaluate` now returns `f64::NAN` for every metric when the two
-    partitions share no sample, instead of a table of `0.0` that is
-    indistinguishable from a chance-level result. Text output renders the
-    value as `NA`.
+*   `eval::evaluate` returns `Result<Metrics>` whose fields are `Option<f64>`:
+    `None` means "this metric is undefined for these inputs", never a
+    plausible-looking `0.0` or `NaN`. A partition pair that labels different
+    sample sets is an `Err` (a malformed question), while a degenerate geometry
+    (one cluster, coincident centroids, zero within-cluster scatter) is `None`.
+    Text output renders `None` as `NA`, and every metric function in `eval`
+    follows the same rule.
 *   `cut_inconsistent` rejects a `depth` below `2`: with a single level every
     inconsistency coefficient is zero, so the cut silently returned one
     cluster.
@@ -56,7 +61,7 @@
     were label-formatting tests, which now build their nodes by parsing Newick.
 *   Flat module layout in the library: its `src/libs/` directory is gone and
     every module is a direct child of the crate root, so
-    `necom::libs::clust::hier` is now `necom::clust::hier`. The library had
+    `necom::libs::clust::hier` is now `necom::clust`. The library had
     never been published, and the extra layer only made paths longer.
 *   Replaced the nightly-only `portable_simd` implementation in `linalg`
     with the `wide` crate, so `necom` builds on stable Rust 1.89+.
@@ -122,9 +127,55 @@
     non-monophyletic selection, or fewer than two selected leaves) instead of
     exiting silently with an empty result.
 *   `nwk stat --style col` separates consecutive trees with a blank line.
+*   `Partition::assignment` now maps `NodeId` to a `ClusterId` newtype instead
+    of a bare `usize`. The `usize` → `u32` narrowing happens once, when the
+    assignment is built, so the cluster count and the printed label can no
+    longer disagree.
+*   `Tree` getters that can legitimately find nothing return `Option`:
+    `get_height`, `diameter`, `diameter_weighted`, and `diameter_unweighted`
+    are `Option<f64>` instead of a sentinel `0.0` / `f64::NAN`. `get_leaf_names`
+    returns `Vec<Option<&str>>` (a leaf may be unnamed), `get_names` returns
+    `Vec<&str>` in document order, and `get_named_leaves` returns a `Vec<NodeId>`
+    instead of a `BTreeSet`. `get_leaves` is documented to return leaves in
+    document order.
+*   `Tree::set_node_name`, `set_node_property`, `set_node_length`, and
+    `remove_node` return `Result<()>`: a missing or deleted node id is an
+    error, not a silent no-op.
+*   `MatrixView::get` returns `Option<T>` — `None` means "this cell has no
+    value" (out of range, or a diagonal the storage does not keep). The new
+    `MatrixView::get_or` answers the other question, "what should the
+    algorithm use here", by falling back to the view's declared default.
+    `NamedMatrix` and `ScoringMatrix` implement the split; `CondensedMatrix`
+    keeps its inherent `get` / `set` and has no default of its own. All three
+    `set` methods return `Result<()>` and reject out-of-range writes.
+    `NamedMatrix::try_get` is gone and `NamedMatrix::index` (now
+    `Option<usize>`) lost its sentinel returns.
+*   Six public signatures collapsed into option structs or typed enums:
+    `Tree::strip_topology(&mut self, StripTopology)` (all four fields are
+    `keep_*`), `Tree::to_svg(&self, SvgOptions)`,
+    `pairmat::transform_matrix(&NamedMatrix, TransformSpec)`,
+    `clust::format_flat_clusters*` and `cut::format_clusters` take a
+    `ClusterFormat`, `linalg::vector_score(&[f32], &[f32], VectorScoreSpec)`,
+    and `Dbscan::perform_clustering` returns `&[Option<usize>]` instead of
+    `&Vec`. `ClusterFormat`, `TransformMethod`, `ScoreMode`, and
+    `ScoreConversion` replace stringly-typed arguments; the first three
+    implement `FromStr` and `Display`.
+*   The seven `linalg` kernels that take two slices assert
+    `a.len() == b.len()` in debug builds (`debug_assert_eq!`) and document
+    that release builds truncate to the shorter input. `vector_score` remains
+    the length-checked public entry point.
+*   `eval::c_index_score`, `eval::gamma_score`, and `eval::tau_score` return
+    `None` instead of `Some(0.0)` when the value is undefined: fewer than two
+    samples, an all-singleton or single-cluster partition, zero variance across
+    the distances, or a zero/NaN denominator. A genuine `0.0` still reaches the
+    caller. `necom eval partition` now prints `NA` in those cells where it
+    previously printed `0.000000`.
 
 ### Added
 
+*   `eval::evaluate_overlap` scores two partitions on the samples they share, so
+    partitions that label partly different sample sets can be compared without
+    narrowing the maps by hand. Partitions that share no sample are an `Err`.
 *   `Tree::set_node_length`, `Tree::detach_node`, and `Tree::to_forest` complete
     the tree-building surface: branch lengths can be set, a subtree can be
     detached, and the LaTeX forest rendering is available as a method like the
@@ -134,6 +185,9 @@
     the `HashMap<String, u32>` label map that `eval` consumes.
 *   `cut::Method` gained `LeafDistMax`, `LeafDistMin`, and `LeafDistAvg`, so
     the `--leaf-dist-*` semantics live in the library instead of the CLI.
+*   `phylo::read_taxonomy_from_path` loads a taxonomy TSV from a file, the
+    path-based counterpart to `read_taxonomy`. The two loader kinds now line
+    up with the `from_file` / `from_reader` split used elsewhere.
 
 ### Fixed
 

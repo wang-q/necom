@@ -3,7 +3,7 @@ use clap::{builder, Arg, ArgMatches, Command};
 use std::io::Write;
 
 use crate::cmd_necom::clust::dbscan::resolve_min_points;
-use necom::clust::scan_dbscan::{best_eps, cluster_at, eps_values, scan, EpsCriterion};
+use necom::clust::{best_eps, cluster_at, eps_values, scan, EpsCriterion};
 
 /// Build the `clust scan-dbscan` subcommand.
 pub fn make_subcommand() -> Command {
@@ -47,7 +47,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .get_one::<String>("infile")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
 
-    let opt_format = args.get_one::<String>("clust_format").unwrap();
+    let opt_format = crate::libs::args::cluster_format(args)?;
     let opt_rep = args.get_one::<String>("flat_rep").unwrap().as_str();
     let opt_same = *args.get_one::<f32>("same").unwrap();
     let opt_missing = *args.get_one::<f32>("missing").unwrap();
@@ -92,7 +92,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             .ok_or_else(|| anyhow::anyhow!("no epsilon value was scanned"))?;
 
         let mut clusters = cluster_at(&matrix, eps, opt_min_points)?;
-        let out = necom::clust::format::format_flat_clusters_with_rep(
+        let out = necom::clust::format_flat_clusters_with_rep(
             &mut clusters,
             &names,
             &matrix,
@@ -133,12 +133,11 @@ fn parse_eps_criterion(name: &str) -> anyhow::Result<EpsCriterion> {
     }
 }
 
-/// Format a metric value, emitting `NA` for non-finite values.
-fn format_metric(value: f64) -> String {
-    if value.is_finite() {
-        format!("{}", value)
-    } else {
-        "NA".to_string()
+/// Format a metric value, emitting `NA` when it has no value.
+fn format_metric(value: Option<f64>) -> String {
+    match value {
+        Some(v) if v.is_finite() => format!("{}", v),
+        _ => "NA".to_string(),
     }
 }
 

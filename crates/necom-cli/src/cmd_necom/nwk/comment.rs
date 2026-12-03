@@ -112,7 +112,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         for id in &ids {
             for (key, value) in properties {
                 if let Some(x) = value {
-                    tree.set_node_property(*id, key, x);
+                    tree.set_node_property(*id, key, x)?;
                 }
             }
         }

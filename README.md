@@ -143,7 +143,7 @@ necom pl condense --taxon crates/necom-cli/tests/pipeline/strains.taxon.tsv \
 ## Using it as a library
 
 ```rust
-use necom::clust::hier::{linkage_inplace, to_tree, Linkage};
+use necom::clust::{linkage_inplace, to_tree, Linkage};
 use necom::pairmat::CondensedMatrix;
 
 fn main() -> anyhow::Result<()> {

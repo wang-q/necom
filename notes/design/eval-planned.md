@@ -322,14 +322,14 @@ necom eval tree tree.nwk --dist matrix.phy --metrics cophenet > fit.tsv
 
 ## 5. 共享基础设施
 
-为避免重复实现，通用评估逻辑沉淀到 ``。以下路径均已核对代码现状：
+为避免重复实现，通用评估逻辑沉淀到 [`eval/`](../../crates/necom/src/eval/mod.rs)。以下路径均已核对代码现状：
 
 - **`eval/`**：分区级指标，三类共 23 个：
     - **外部指标**（[pairwise.rs](../../crates/necom/src/eval/pairwise.rs)，12 个）：ARI、AMI、Homogeneity、
       Completeness、V-Measure、FMI、NMI、MI、RI、Jaccard、Precision、Recall。
     - **距离矩阵指标**（[distance.rs](../../crates/necom/src/eval/distance.rs)，6 个已实现）：
       `silhouette_score`（[distance.rs](../../crates/necom/src/eval/distance.rs)）、`dunn_score`、
-      `c_index_score`、`gamma_score`、`tau_score`、距离矩阵版 `davies_bouldin_score`。
+      `c_index_score`、`gamma_score`、`tau_score`、距离矩阵版 `davies_bouldin_distance_score`。
     - **坐标指标**（[coordinates.rs](../../crates/necom/src/eval/coordinates.rs)，6 个）：
       `davies_bouldin_score`、`calinski_harabasz_score`、`pbm_score`、`ball_hall_score`、
       `xie_beni_score`、`wemmert_gancarski_score`。
@@ -339,6 +339,8 @@ necom eval tree tree.nwk --dist matrix.phy --metrics cophenet > fit.tsv
     - 已良好分层（`EvalTarget`/`DistanceMatrix`/`TreeDistance`/`run_single`/`run_batch`，
       见 [mod.rs](../../crates/necom/src/eval/mod.rs)）。`eval partition` 使用；`eval tree` 复用
       `silhouette_score` + `TreeDistance`。
+    - 表头与指标名列仍由库输出（`EXTERNAL_METRIC_NAMES` / `DISTANCE_METRIC_NAMES` /
+      `COORD_METRIC_NAMES` 与 `format_metrics_row`），属稳定输出契约，呈现层不可拆。
     - **缺失（需新增）**：Purity、Entropy（Phase 2）、Cophenetic 相关系数（Phase 1）。
 - **`phylo/cmp.rs`**：树拓扑比较（RF、WRF、KF）。`eval tree` 复用；`eval compare`
   已迁移为顶级命令。
@@ -466,7 +468,7 @@ necom eval tree tree.nwk --dist matrix.phy --metrics cophenet > fit.tsv
 - 提高评估功能的可发现性；
 - 与 `necom cut` 的独立地位保持一致；
 - 为未来 quartet 等扩展预留清晰的位置（但不预占命名空间）；
-- 通过 `` 层共享实现，避免指标重复开发。
+- 通过 `eval` 模块共享实现，避免指标重复开发。
 
 主要成本是迁移已存在的 `clust eval` 与 `nwk compare`，**两者均已完成**。本文档剩余内容聚焦
 `eval tree` 及后续候选方向（quartet），按需推进。`eval replicate` 已实现（见 §3.5）。

@@ -79,21 +79,21 @@ where
     /// # Example
     ///
     /// ```rust
-    /// # use necom::clust::dbscan::Dbscan;
+    /// # use necom::clust::Dbscan;
     /// # use necom::pairmat::ScoringMatrix;
     ///
     /// let mut dbscan = Dbscan::new(1, 2).unwrap();
     /// let mut m = ScoringMatrix::<i8>::with_size_and_defaults(5, 0, 100);
-    /// m.set(0, 1, 1);
-    /// m.set(0, 2, 9);
-    /// m.set(0, 3, 9);
-    /// m.set(0, 4, 9);
-    /// m.set(1, 2, 9);
-    /// m.set(1, 3, 9);
-    /// m.set(1, 4, 9);
-    /// m.set(2, 3, 1);
-    /// m.set(2, 4, 9);
-    /// m.set(3, 4, 9);
+    /// m.set(0, 1, 1).unwrap();
+    /// m.set(0, 2, 9).unwrap();
+    /// m.set(0, 3, 9).unwrap();
+    /// m.set(0, 4, 9).unwrap();
+    /// m.set(1, 2, 9).unwrap();
+    /// m.set(1, 3, 9).unwrap();
+    /// m.set(1, 4, 9).unwrap();
+    /// m.set(2, 3, 1).unwrap();
+    /// m.set(2, 4, 9).unwrap();
+    /// m.set(3, 4, 9).unwrap();
     ///
     /// let clustering = dbscan.perform_clustering(&m);
     ///
@@ -107,7 +107,7 @@ where
     /// In the above example, points `0` and `1` form a single cluster, points
     /// `2` and `3` form a different cluster, and point `4` does not belong to any
     /// cluster (it is a noise point).
-    pub fn perform_clustering<M>(&mut self, matrix: &M) -> &Vec<Option<usize>>
+    pub fn perform_clustering<M>(&mut self, matrix: &M) -> &[Option<usize>]
     where
         M: crate::pairmat::MatrixView<T>,
     {
@@ -128,7 +128,7 @@ where
             }
         }
 
-        self.clusters.as_ref()
+        &self.clusters
     }
 
     fn expand_cluster<M>(
@@ -161,7 +161,7 @@ where
     {
         let mut neighbors = VecDeque::new();
         for other_point in 0..matrix.size() {
-            let dist = matrix.get(point, other_point);
+            let dist = matrix.get_or(point, other_point);
             if dist <= self.eps {
                 neighbors.push_back(other_point);
             }
@@ -245,16 +245,16 @@ mod tests {
         let mut dbscan = Dbscan::new(1, 2).unwrap();
         let mut m =
             crate::pairmat::ScoringMatrix::<i8>::with_size_and_defaults(5, 0, 100);
-        m.set(0, 1, 1);
-        m.set(0, 2, 9);
-        m.set(0, 3, 9);
-        m.set(0, 4, 9);
-        m.set(1, 2, 9);
-        m.set(1, 3, 9);
-        m.set(1, 4, 9);
-        m.set(2, 3, 1);
-        m.set(2, 4, 9);
-        m.set(3, 4, 9);
+        m.set(0, 1, 1).unwrap();
+        m.set(0, 2, 9).unwrap();
+        m.set(0, 3, 9).unwrap();
+        m.set(0, 4, 9).unwrap();
+        m.set(1, 2, 9).unwrap();
+        m.set(1, 3, 9).unwrap();
+        m.set(1, 4, 9).unwrap();
+        m.set(2, 3, 1).unwrap();
+        m.set(2, 4, 9).unwrap();
+        m.set(3, 4, 9).unwrap();
 
         let clustering = dbscan.perform_clustering(&m);
 
@@ -285,9 +285,9 @@ mod tests {
         let mut dbscan = Dbscan::new(1, 3).unwrap();
         let mut m =
             crate::pairmat::ScoringMatrix::<i8>::with_size_and_defaults(3, 0, 100);
-        m.set(0, 1, 1);
-        m.set(0, 2, 2);
-        m.set(1, 2, 1);
+        m.set(0, 1, 1).unwrap();
+        m.set(0, 2, 2).unwrap();
+        m.set(1, 2, 1).unwrap();
 
         let clustering = dbscan.perform_clustering(&m);
 
@@ -315,9 +315,9 @@ mod tests {
         let mut dbscan = Dbscan::new(1.5_f32, 3).unwrap();
         let mut m =
             crate::pairmat::ScoringMatrix::<f32>::with_size_and_defaults(3, 0.0, 100.0);
-        m.set(0, 1, 1.0);
-        m.set(0, 2, 2.0);
-        m.set(1, 2, 1.0);
+        m.set(0, 1, 1.0).unwrap();
+        m.set(0, 2, 2.0).unwrap();
+        m.set(1, 2, 1.0).unwrap();
 
         let clustering = dbscan.perform_clustering(&m);
         assert!(
@@ -330,9 +330,9 @@ mod tests {
         let mut dbscan2 = Dbscan::new(1.5_f32, 3).unwrap();
         let mut m2 =
             crate::pairmat::ScoringMatrix::<f32>::with_size_and_defaults(3, 2.0, 100.0);
-        m2.set(0, 1, 1.0);
-        m2.set(0, 2, 2.0);
-        m2.set(1, 2, 1.0);
+        m2.set(0, 1, 1.0).unwrap();
+        m2.set(0, 2, 2.0).unwrap();
+        m2.set(1, 2, 1.0).unwrap();
 
         let clustering2 = dbscan2.perform_clustering(&m2);
         assert!(
@@ -351,16 +351,16 @@ mod tests {
         let mut m =
             crate::pairmat::ScoringMatrix::<f32>::with_size_and_defaults(5, 0.0, 100.0);
         // Pairwise distances all > eps.
-        m.set(0, 1, 1.0);
-        m.set(0, 2, 1.0);
-        m.set(0, 3, 1.0);
-        m.set(0, 4, 1.0);
-        m.set(1, 2, 1.0);
-        m.set(1, 3, 1.0);
-        m.set(1, 4, 1.0);
-        m.set(2, 3, 1.0);
-        m.set(2, 4, 1.0);
-        m.set(3, 4, 1.0);
+        m.set(0, 1, 1.0).unwrap();
+        m.set(0, 2, 1.0).unwrap();
+        m.set(0, 3, 1.0).unwrap();
+        m.set(0, 4, 1.0).unwrap();
+        m.set(1, 2, 1.0).unwrap();
+        m.set(1, 3, 1.0).unwrap();
+        m.set(1, 4, 1.0).unwrap();
+        m.set(2, 3, 1.0).unwrap();
+        m.set(2, 4, 1.0).unwrap();
+        m.set(3, 4, 1.0).unwrap();
 
         dbscan.perform_clustering(&m);
         let clusters = dbscan.results_cluster();
@@ -385,8 +385,8 @@ mod tests {
         let mut dbscan = Dbscan::new(1.5_f32, 2).unwrap();
         let mut m =
             crate::pairmat::ScoringMatrix::<f32>::with_size_and_defaults(4, 0.0, 10.0);
-        m.set(0, 1, 1.0);
-        m.set(2, 3, 1.0);
+        m.set(0, 1, 1.0).unwrap();
+        m.set(2, 3, 1.0).unwrap();
 
         dbscan.perform_clustering(&m);
         let clusters = dbscan.results_cluster();

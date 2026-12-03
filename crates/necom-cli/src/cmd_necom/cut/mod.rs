@@ -1,5 +1,6 @@
 use anyhow::{Context, Result};
 use clap::{ArgMatches, Command};
+use necom::clust::ClusterFormat;
 use necom::cut::{
     self as cut, CutSpec, DynamicTreeOptions, HybridOptions, Method, RepMode,
 };
@@ -175,8 +176,8 @@ pub fn load_tree(args: &ArgMatches) -> Result<Tree> {
 pub struct OutputOptions<'a> {
     /// Output filename (`stdout` for screen).
     pub outfile: &'a str,
-    /// Output format (`cluster` or `pair`).
-    pub format: &'a str,
+    /// Output layout.
+    pub format: ClusterFormat,
     /// Representative selection mode.
     pub rep_mode: RepMode,
 }
@@ -185,7 +186,7 @@ impl<'a> OutputOptions<'a> {
     /// Extract output options from parsed arguments.
     pub fn from_args(args: &'a ArgMatches) -> Result<Self> {
         let outfile = crate::libs::args::get_outfile(args);
-        let format = args.get_one::<String>("clust_format").unwrap();
+        let format = crate::libs::args::cluster_format(args)?;
         let rep_method = args.get_one::<String>("rep").unwrap().as_str();
         let rep_mode = rep_method.parse::<RepMode>()?;
         Ok(Self {

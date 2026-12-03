@@ -52,7 +52,9 @@ pub const COORD_METRIC_NAMES: &[&str] = &[
 ];
 
 /// External metric values from a Metrics struct, in EXTERNAL_METRIC_NAMES order.
-pub fn external_metric_values(m: &Metrics) -> Vec<f64> {
+///
+/// A metric that was not computed is `None`; see [`format_metrics_row`].
+pub fn external_metric_values(m: &Metrics) -> Vec<Option<f64>> {
     vec![
         m.ari,
         m.ami,
@@ -70,10 +72,12 @@ pub fn external_metric_values(m: &Metrics) -> Vec<f64> {
 }
 
 /// Distance-based metric values, in DISTANCE_METRIC_NAMES order.
+///
+/// A metric that cannot be computed is `None`; see [`format_metrics_row`].
 pub fn distance_metric_values(
     partition: &LabelMap,
     dist_mat: &dyn DistanceMatrix,
-) -> Vec<f64> {
+) -> Vec<Option<f64>> {
     vec![
         silhouette_score(partition, dist_mat),
         dunn_score(partition, dist_mat),
@@ -85,7 +89,12 @@ pub fn distance_metric_values(
 }
 
 /// Coordinate-based metric values, in COORD_METRIC_NAMES order.
-pub fn coord_metric_values(partition: &LabelMap, coords: &Coordinates) -> Vec<f64> {
+///
+/// A metric that cannot be computed is `None`; see [`format_metrics_row`].
+pub fn coord_metric_values(
+    partition: &LabelMap,
+    coords: &Coordinates,
+) -> Vec<Option<f64>> {
     vec![
         davies_bouldin_score(partition, coords),
         calinski_harabasz_score(partition, coords),
@@ -96,25 +105,26 @@ pub fn coord_metric_values(partition: &LabelMap, coords: &Coordinates) -> Vec<f6
     ]
 }
 
-/// Format a slice of f64 values as tab-separated `{:.6}` strings.
+/// Format a slice of optional values as tab-separated `{:.6}` strings.
 ///
-/// Non-finite values (`NaN`, `+Infinity`, `-Infinity`) are emitted as `NA`
-/// so that downstream TSV consumers (pandas, awk, R) can parse the column
-/// without encountering bare `NaN`/`inf` literals. The metrics functions in
-/// this module return `f64` (not `Result`), and signal degenerate inputs
-/// (e.g., single-cluster silhouette, zero within-cluster variance in CH)
-/// via `NaN` or `Infinity`; this formatter normalizes them to `NA`.
-pub fn format_metrics_row(values: &[f64]) -> String {
+/// `None` is emitted as `NA`, as is a non-finite value (`NaN`, `+Infinity`,
+/// `-Infinity`). The metrics in this module report "no value" as `None`, so the
+/// main path only ever sees `None`; the `is_finite` guard stays because the
+/// matrix-comparison path (`necom mat compare`) can still produce `Inf` for a
+/// degenerate ratio. Either way downstream TSV consumers (pandas, awk, R) never
+/// see bare `NaN`/`inf` literals.
+pub fn format_metrics_row(values: &[Option<f64>]) -> String {
     let mut out = String::with_capacity(values.len() * 16);
     for (i, v) in values.iter().enumerate() {
         if i > 0 {
             out.push('\t');
         }
-        if v.is_finite() {
+        match v {
             // Writing to a String never fails; ignore the Result.
-            let _ = write!(out, "{:.6}", v);
-        } else {
-            out.push_str("NA");
+            Some(v) if v.is_finite() => {
+                let _ = write!(out, "{:.6}", v);
+            }
+            _ => out.push_str("NA"),
         }
     }
     out
@@ -126,26 +136,32 @@ mod tests {
 
     #[test]
     fn test_format_metrics_row_basic() {
-        let values = vec![1.0, 2.5, 4.5678];
+        let values = vec![Some(1.0), Some(2.5), Some(4.5678)];
         assert_eq!(format_metrics_row(&values), "1.000000\t2.500000\t4.567800");
     }
 
     #[test]
     fn test_format_metrics_row_empty() {
-        let values: Vec<f64> = vec![];
+        let values: Vec<Option<f64>> = vec![];
         assert_eq!(format_metrics_row(&values), "");
     }
 
     #[test]
     fn test_format_metrics_row_negative_and_large() {
-        let values = vec![-0.1234567, 1e9 + 0.5];
+        let values = vec![Some(-0.1234567), Some(1e9 + 0.5)];
         assert_eq!(format_metrics_row(&values), "-0.123457\t1000000000.500000");
     }
 
     #[test]
-    fn test_format_metrics_row_nan_inf() {
-        let values = vec![f64::NAN, f64::INFINITY, 1.5, f64::NEG_INFINITY];
-        assert_eq!(format_metrics_row(&values), "NA\tNA\t1.500000\tNA");
+    fn test_format_metrics_row_none_and_non_finite() {
+        let values = vec![
+            None,
+            Some(f64::NAN),
+            Some(1.5),
+            Some(f64::INFINITY),
+            Some(f64::NEG_INFINITY),
+        ];
+        assert_eq!(format_metrics_row(&values), "NA\tNA\t1.500000\tNA\tNA");
     }
 
     #[test]
@@ -153,7 +169,7 @@ mod tests {
         // Rust's `{:.6}` preserves the sign of -0.0, emitting "-0.000000".
         // This is harmless for downstream TSV consumers (awk/pandas treat
         // -0.0 == 0.0 numerically) and consistent with C printf behavior.
-        let values = vec![-0.0, 0.0];
+        let values = vec![Some(-0.0), Some(0.0)];
         assert_eq!(format_metrics_row(&values), "-0.000000\t0.000000");
     }
 }

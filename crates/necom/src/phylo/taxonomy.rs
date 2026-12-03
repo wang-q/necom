@@ -1,7 +1,9 @@
 //! Taxonomy TSV parsing for tree condensation pipelines.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::BufRead;
+use std::fs::File;
+use std::io::{BufRead, BufReader};
+use std::path::Path;
 
 use super::parser::newick_safe;
 
@@ -84,6 +86,22 @@ pub fn read_taxonomy<R: BufRead>(
     })
 }
 
+/// Reads a taxonomy TSV from a file, filtering to `leaf_names`.
+///
+/// Path-based counterpart to [`read_taxonomy`], mirroring the
+/// `from_file` / `from_reader` split used by the other loaders. The path is
+/// always a real file; standard input stays an explicit choice of the caller.
+pub fn read_taxonomy_from_path<P: AsRef<Path>>(
+    infile: P,
+    ranks: &[usize],
+    leaf_names: &BTreeSet<String>,
+) -> anyhow::Result<TaxonomyTable> {
+    let infile = infile.as_ref();
+    let reader = BufReader::new(File::open(infile)?);
+    read_taxonomy(reader, ranks, leaf_names)
+        .map_err(|e| anyhow::anyhow!("failed to parse '{}': {}", infile.display(), e))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -129,6 +147,24 @@ mod tests {
         );
         // taxon_map should have all three leaves.
         assert_eq!(table.taxon_map.len(), 3);
+    }
+
+    #[test]
+    fn test_read_taxonomy_from_path_matches_reader() -> anyhow::Result<()> {
+        use std::io::Write;
+
+        let tsv = "A\tsp1\tgen1\nB\tsp1\tgen1\nC\tsp2\tgen2\n";
+        let leaves = leaf_set(&["A", "B", "C"]);
+
+        let mut tmp = tempfile::NamedTempFile::new()?;
+        tmp.write_all(tsv.as_bytes())?;
+
+        let from_path = read_taxonomy_from_path(tmp.path(), &[2], &leaves)?;
+        let from_reader = read_taxonomy(Cursor::new(tsv), &[2], &leaves)?;
+
+        assert_eq!(from_path.taxon_map, from_reader.taxon_map);
+        assert_eq!(from_path.all_groups, from_reader.all_groups);
+        Ok(())
     }
 
     #[test]

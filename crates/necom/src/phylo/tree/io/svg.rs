@@ -38,14 +38,52 @@ fn map_color(name: &str) -> &str {
     }
 }
 
+/// Canvas and spacing parameters for [`to_svg`].
+///
+/// The three fields used to be consecutive bare `f64` arguments, so callers
+/// could swap `height` and `vskip` without the compiler noticing. Naming them
+/// makes the call site self-describing.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct SvgOptions {
+    /// Vertical scale. `0.0` selects tier-based cladogram mode; a positive
+    /// value scales branches to that height.
+    pub height: f64,
+    /// Vertical spacing between adjacent leaves, in pixels.
+    pub vskip: f64,
+    /// Canvas width, in pixels.
+    pub width: f64,
+}
+
+impl Default for SvgOptions {
+    fn default() -> Self {
+        Self {
+            height: 0.0,
+            vskip: 30.0,
+            width: 750.0,
+        }
+    }
+}
+
+impl SvgOptions {
+    /// Creates options for the given `height`, with default spacing and width.
+    pub fn new(height: f64) -> Self {
+        Self {
+            height,
+            ..Self::default()
+        }
+    }
+}
+
 /// Serialize tree to SVG format.
-pub fn to_svg(tree: &Tree, height: f64, vskip: f64, width: f64) -> String {
+pub fn to_svg(tree: &Tree, opts: SvgOptions) -> String {
     let root = match tree.get_root() {
         Some(r) => r,
         None => return String::new(),
     };
 
-    let positions = compute_svg_positions(tree, root, height, vskip, width);
+    let positions =
+        compute_svg_positions(tree, root, opts.height, opts.vskip, opts.width);
 
     // Calculate bounding box
     let mut max_x = 0.0_f64;
@@ -341,9 +379,9 @@ pub fn to_svg(tree: &Tree, height: f64, vskip: f64, width: f64) -> String {
     // Scale bar (phylogram mode only). It is aligned with the right edge of
     // the image (with a small margin), matching the placement in the LaTeX
     // Forest template where the bar is drawn just inside the bounding box.
-    if height > 0.0 {
-        let (scale, _) = compute_scale_bar(height);
-        let scale_px = scale * (max_x / height);
+    if opts.height > 0.0 {
+        let (scale, _) = compute_scale_bar(opts.height);
+        let scale_px = scale * (max_x / opts.height);
 
         let right_margin = 20.0;
         let bar_x_end = svg_width - right_margin;
@@ -622,7 +660,14 @@ mod tests {
     #[test]
     fn test_to_svg_escapes_special_chars() {
         let tree = Tree::from_newick("('A<B&C\"D');").unwrap();
-        let svg = to_svg(&tree, 0.0, 20.0, 800.0);
+        let svg = to_svg(
+            &tree,
+            SvgOptions {
+                height: 0.0,
+                vskip: 20.0,
+                width: 800.0,
+            },
+        );
         assert!(svg.contains("A&lt;B&amp;C&quot;D"));
         assert!(!svg.contains("A<B"));
     }
@@ -630,7 +675,14 @@ mod tests {
     #[test]
     fn svg_has_white_background() {
         let tree = Tree::from_newick("(A,B);").unwrap();
-        let svg = to_svg(&tree, 0.0, 20.0, 800.0);
+        let svg = to_svg(
+            &tree,
+            SvgOptions {
+                height: 0.0,
+                vskip: 20.0,
+                width: 800.0,
+            },
+        );
         assert!(
             svg.contains(r#"<rect x="0" y="0""#),
             "expected white background rect, got: {}",
@@ -656,7 +708,14 @@ mod tests {
             node.add_property("color", "red");
         }
 
-        let svg = to_svg(&tree, 0.0, 20.0, 800.0);
+        let svg = to_svg(
+            &tree,
+            SvgOptions {
+                height: 0.0,
+                vskip: 20.0,
+                width: 800.0,
+            },
+        );
         // Named colors are mapped to their LaTeX template RGB equivalents.
         assert!(
             svg.contains(r#"fill="rgb(188,36,46)""#),
@@ -678,7 +737,14 @@ mod tests {
             node.add_property("dot", "blue");
         }
 
-        let svg = to_svg(&tree, 0.0, 20.0, 800.0);
+        let svg = to_svg(
+            &tree,
+            SvgOptions {
+                height: 0.0,
+                vskip: 20.0,
+                width: 800.0,
+            },
+        );
         assert!(
             svg.contains(r#"fill="rgb(0,103,149)""#),
             "expected mapped blue color, got: {}",
@@ -701,7 +767,14 @@ mod tests {
             node.add_property("bar", "purple");
         }
 
-        let svg = to_svg(&tree, 0.0, 20.0, 800.0);
+        let svg = to_svg(
+            &tree,
+            SvgOptions {
+                height: 0.0,
+                vskip: 20.0,
+                width: 800.0,
+            },
+        );
         assert!(
             svg.contains(r#"stroke="rgb(160,90,150)""#),
             "expected mapped purple color, got: {}",
@@ -726,7 +799,14 @@ mod tests {
             node.add_property("rec", "LemonChiffon");
         }
 
-        let svg = to_svg(&tree, 0.0, 20.0, 800.0);
+        let svg = to_svg(
+            &tree,
+            SvgOptions {
+                height: 0.0,
+                vskip: 20.0,
+                width: 800.0,
+            },
+        );
         assert!(svg.contains("<rect"), "expected rect for rec, got: {}", svg);
         assert!(
             svg.contains(r#"fill="rgb(251,248,204)""#),
@@ -748,7 +828,14 @@ mod tests {
             node.add_property("tri", "green");
         }
 
-        let svg = to_svg(&tree, 0.0, 20.0, 800.0);
+        let svg = to_svg(
+            &tree,
+            SvgOptions {
+                height: 0.0,
+                vskip: 20.0,
+                width: 800.0,
+            },
+        );
         assert!(
             svg.contains("<polygon"),
             "expected polygon for tri, got: {}",
@@ -775,7 +862,14 @@ mod tests {
             node.add_property("T", "9606");
         }
 
-        let svg = to_svg(&tree, 0.0, 20.0, 800.0);
+        let svg = to_svg(
+            &tree,
+            SvgOptions {
+                height: 0.0,
+                vskip: 20.0,
+                width: 800.0,
+            },
+        );
         assert!(
             svg.contains("class=\"comment-text\""),
             "expected comment text element, got: {}",
@@ -801,7 +895,14 @@ mod tests {
             node.add_property("color", "#FF0000");
         }
 
-        let svg = to_svg(&tree, 0.0, 20.0, 800.0);
+        let svg = to_svg(
+            &tree,
+            SvgOptions {
+                height: 0.0,
+                vskip: 20.0,
+                width: 800.0,
+            },
+        );
         assert!(
             svg.contains(r##"fill="#FF0000""##),
             "expected escaped color value, got: {}",
@@ -821,7 +922,14 @@ mod tests {
             node.name = Some("Root".to_string());
         }
 
-        let svg = to_svg(&tree, 0.0, 20.0, 800.0);
+        let svg = to_svg(
+            &tree,
+            SvgOptions {
+                height: 0.0,
+                vskip: 20.0,
+                width: 800.0,
+            },
+        );
         assert!(
             svg.contains("<circle"),
             "expected dot for internal named node, got: {}",

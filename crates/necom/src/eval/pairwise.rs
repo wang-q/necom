@@ -1,5 +1,5 @@
 use super::LabelMap;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 /// Pairwise clustering evaluation metrics.
 ///
@@ -7,80 +7,135 @@ use std::collections::{HashMap, HashSet};
 /// breaking downstream code. Build one with [`Metrics::default`] and assign the
 /// fields you need; struct literals are not available to other crates.
 ///
-/// When the two partitions share no sample, [`evaluate`] fills every field with
-/// `f64::NAN`. Because `NaN != NaN`, two such results never compare equal under
-/// the derived `PartialEq`; check each field with `is_nan()` instead.
+/// A metric that was not computed is `None`; the text output renders those as
+/// `NA`. Because `Option<f64>` compares structurally, two results computed from
+/// the same input are equal under the derived `PartialEq` — which `NaN` fields
+/// could never be.
 #[derive(Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub struct Metrics {
     /// Adjusted Rand Index
-    pub ari: f64,
+    pub ari: Option<f64>,
     /// Adjusted Mutual Information
-    pub ami: f64,
+    pub ami: Option<f64>,
     /// Homogeneity (each cluster contains only members of a single class)
-    pub homogeneity: f64,
+    pub homogeneity: Option<f64>,
     /// Completeness (all members of a given class are assigned to the same cluster)
-    pub completeness: f64,
+    pub completeness: Option<f64>,
     /// V-Measure (harmonic mean of homogeneity and completeness)
-    pub v_measure: f64,
+    pub v_measure: Option<f64>,
     /// Fowlkes-Mallows Index (geometric mean of precision and recall)
-    pub fmi: f64,
+    pub fmi: Option<f64>,
     /// Normalized Mutual Information
-    pub nmi: f64,
+    pub nmi: Option<f64>,
     /// Mutual Information
-    pub mi: f64,
+    pub mi: Option<f64>,
     /// Rand Index
-    pub ri: f64,
+    pub ri: Option<f64>,
     /// Jaccard Index
-    pub jaccard: f64,
+    pub jaccard: Option<f64>,
     /// Precision (Pair-wise)
-    pub precision: f64,
+    pub precision: Option<f64>,
     /// Recall (Pair-wise)
-    pub recall: f64,
+    pub recall: Option<f64>,
 }
 
-/// Evaluates two partitions and returns pairwise metrics.
+/// Evaluates two partitions that must label exactly the same samples.
 ///
 /// `p1` is treated as the candidate/predicted clustering and `p2` as the
 /// reference/true clustering. This matters for asymmetric metrics such as
 /// homogeneity and completeness.
 ///
-/// Only samples present in both partitions are considered; callers that need
-/// strict sample-set matching should validate the inputs before calling this
-/// function (e.g., `necom eval partition` bails on mismatched sample sets).
+/// # Errors
 ///
-/// When the two partitions share no sample, every metric is `f64::NAN`
-/// (rendered as `NA`), never a misleading `0.0`.
-pub fn evaluate(p1: &LabelMap, p2: &LabelMap) -> Metrics {
-    // 1. Find intersection of keys
-    let keys1: HashSet<_> = p1.keys().collect();
-    let keys2: HashSet<_> = p2.keys().collect();
-    let common_keys: Vec<&String> = keys1.intersection(&keys2).cloned().collect();
+/// Returns an error when the two partitions do not label exactly the same
+/// sample set: that is an input mismatch, not a metric that cannot be computed.
+/// Use [`evaluate_overlap`] to evaluate over the samples both partitions share.
+pub fn evaluate(p1: &LabelMap, p2: &LabelMap) -> anyhow::Result<Metrics> {
+    let mut only1: Vec<&str> = p1
+        .keys()
+        .filter(|k| !p2.contains_key(*k))
+        .map(String::as_str)
+        .collect();
+    let mut only2: Vec<&str> = p2
+        .keys()
+        .filter(|k| !p1.contains_key(*k))
+        .map(String::as_str)
+        .collect();
 
-    let n = common_keys.len();
-    if n == 0 {
-        return Metrics {
-            ari: f64::NAN,
-            ami: f64::NAN,
-            homogeneity: f64::NAN,
-            completeness: f64::NAN,
-            v_measure: f64::NAN,
-            fmi: f64::NAN,
-            nmi: f64::NAN,
-            mi: f64::NAN,
-            ri: f64::NAN,
-            jaccard: f64::NAN,
-            precision: f64::NAN,
-            recall: f64::NAN,
-        };
+    if !only1.is_empty() || !only2.is_empty() {
+        // HashMap iteration order is unspecified; sort so the message is stable.
+        only1.sort_unstable();
+        only2.sort_unstable();
+        let mut parts = Vec::new();
+        if !only1.is_empty() {
+            parts.push(format!(
+                "{} only in p1 ({})",
+                only1.len(),
+                sample_list(&only1)
+            ));
+        }
+        if !only2.is_empty() {
+            parts.push(format!(
+                "{} only in p2 ({})",
+                only2.len(),
+                sample_list(&only2)
+            ));
+        }
+        anyhow::bail!("sample sets differ: {}", parts.join("; "));
     }
 
-    // 2. Map labels to 0..A and 0..B
-    // We need contiguous integers for the contingency table
-    let (labels1, n_clusters_1) = normalize_labels(p1, &common_keys);
-    let (labels2, n_clusters_2) = normalize_labels(p2, &common_keys);
+    let keys: Vec<&String> = p1.keys().collect();
+    evaluate_on(p1, p2, &keys)
+}
 
-    // 3. Build Contingency Table
+/// Evaluates two partitions over the samples they share.
+///
+/// # Errors
+///
+/// Returns an error when the two partitions share no sample at all: "no common
+/// samples" is an input problem, not a metric that cannot be computed.
+pub fn evaluate_overlap(p1: &LabelMap, p2: &LabelMap) -> anyhow::Result<Metrics> {
+    let keys: Vec<&String> = p1.keys().filter(|k| p2.contains_key(*k)).collect();
+    if keys.is_empty() {
+        anyhow::bail!("partitions share no samples: nothing to evaluate");
+    }
+    evaluate_on(p1, p2, &keys)
+}
+
+/// Formats up to three sample names for an error message.
+fn sample_list(names: &[&str]) -> String {
+    const MAX: usize = 3;
+    let mut out = names
+        .iter()
+        .take(MAX)
+        .map(|n| format!("'{n}'"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    if names.len() > MAX {
+        out.push_str(&format!(", and {} more", names.len() - MAX));
+    }
+    out
+}
+
+/// Computes every metric over `common_keys`, which must be present in both
+/// partitions.
+fn evaluate_on(
+    p1: &LabelMap,
+    p2: &LabelMap,
+    common_keys: &[&String],
+) -> anyhow::Result<Metrics> {
+    let n = common_keys.len();
+    if n == 0 {
+        anyhow::bail!("no samples to evaluate");
+    }
+
+    // 1. Map labels to 0..A and 0..B
+    // We need contiguous integers for the contingency table
+    let (labels1, n_clusters_1) = normalize_labels(p1, common_keys)?;
+    let (labels2, n_clusters_2) = normalize_labels(p2, common_keys)?;
+
+    // 2. Build Contingency Table
     // Map (u32, u32) -> count
     let mut table: HashMap<(u32, u32), usize> = HashMap::new();
     let mut a_counts: Vec<usize> = vec![0; n_clusters_1];
@@ -94,10 +149,10 @@ pub fn evaluate(p1: &LabelMap, p2: &LabelMap) -> Metrics {
         b_counts[v as usize] += 1;
     }
 
-    // 4. Calculate Concordance Matrix
+    // 3. Calculate Concordance Matrix
     let concordance = ConcordanceMatrix::calculate(&table, &a_counts, &b_counts, n);
 
-    // 5. Calculate Metrics
+    // 4. Calculate Metrics
     let ari = calculate_ari_from_concordance(&concordance);
     let (homogeneity, completeness, v_measure, mi, nmi) =
         calculate_v_measure_and_mi(&table, &a_counts, &b_counts, n);
@@ -110,20 +165,20 @@ pub fn evaluate(p1: &LabelMap, p2: &LabelMap) -> Metrics {
     let recall = concordance.recall();
     let fmi = concordance.fowlkes_mallows_index();
 
-    Metrics {
-        ari,
-        ami,
-        homogeneity,
-        completeness,
-        v_measure,
-        fmi,
-        nmi,
-        mi,
-        ri,
-        jaccard,
-        precision,
-        recall,
-    }
+    Ok(Metrics {
+        ari: Some(ari),
+        ami: Some(ami),
+        homogeneity: Some(homogeneity),
+        completeness: Some(completeness),
+        v_measure: Some(v_measure),
+        fmi: Some(fmi),
+        nmi: Some(nmi),
+        mi: Some(mi),
+        ri: Some(ri),
+        jaccard: Some(jaccard),
+        precision: Some(precision),
+        recall: Some(recall),
+    })
 }
 
 struct ConcordanceMatrix {
@@ -250,13 +305,18 @@ fn calculate_ari_from_concordance(c: &ConcordanceMatrix) -> f64 {
     (index - expected_index) / (max_index - expected_index)
 }
 
-fn normalize_labels(p: &LabelMap, keys: &[&String]) -> (Vec<u32>, usize) {
+fn normalize_labels(
+    p: &LabelMap,
+    keys: &[&String],
+) -> anyhow::Result<(Vec<u32>, usize)> {
     let mut label_map = HashMap::new();
     let mut new_labels = Vec::with_capacity(keys.len());
     let mut next_id = 0;
 
     for key in keys {
-        let original_label = p.get(*key).unwrap();
+        let Some(original_label) = p.get(*key) else {
+            anyhow::bail!("sample '{key}' is missing from this partition");
+        };
         let id = *label_map.entry(original_label).or_insert_with(|| {
             let id = next_id;
             next_id += 1;
@@ -264,7 +324,7 @@ fn normalize_labels(p: &LabelMap, keys: &[&String]) -> (Vec<u32>, usize) {
         });
         new_labels.push(id);
     }
-    (new_labels, next_id as usize)
+    Ok((new_labels, next_id as usize))
 }
 
 fn calculate_v_measure_and_mi(

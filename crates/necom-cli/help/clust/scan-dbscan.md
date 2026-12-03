@@ -26,7 +26,7 @@ Notes:
     * `first`: alphabetically first member.
 * In `cluster` format, the representative is placed first; in `pair` format, it is the first column.
 * Noise points (points not assigned to any density cluster) are emitted as single-member clusters.
-* Metrics are computed on the emitted partition, where each noise point forms its own singleton cluster. Non-finite metric values are emitted as `NA`.
+* Metrics are computed on the emitted partition, where each noise point forms its own singleton cluster. A metric that cannot be computed (e.g. silhouette or Davies-Bouldin when `eps` leaves a single cluster) is emitted as `NA`. Under `--opt-eps silhouette` such a row ranks last, so a real score always wins.
 * Silhouette and Davies-Bouldin are computed using the distance-matrix definitions from `necom eval partition --matrix`. See `docs/eval-partition.md` for detailed metric definitions.
 * Performance: scanning costs `steps × O(N²)`. Reduce the range or step count for large matrices.
 

@@ -24,10 +24,14 @@ pub fn make_subcommand() -> Command {
 
 /// Execute the topo command.
 pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
-    let is_bl = args.get_flag("bl");
-    let is_comment = args.get_flag("comment");
-    let skip_internal = args.get_flag("internal");
-    let skip_leaf = args.get_flag("leaf");
+    // Every `StripTopology` field is a `keep_*` flag, while the CLI flags are
+    // phrased as "skip", so `--internal` / `--leaf` invert here — once, in one
+    // place, instead of at the call site of a four-boolean function.
+    let mut opts = necom::phylo::tree::StripTopology::default();
+    opts.keep_length = args.get_flag("bl");
+    opts.keep_comment = args.get_flag("comment");
+    opts.keep_internal_labels = !args.get_flag("internal");
+    opts.keep_leaf_labels = !args.get_flag("leaf");
 
     let infile = args
         .get_one::<String>("infile")
@@ -39,7 +43,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .with_context(|| format!("Failed to open writer for {}", outfile))?;
 
     for mut tree in trees {
-        tree.strip_topology(is_bl, is_comment, skip_internal, skip_leaf);
+        tree.strip_topology(opts);
 
         let out_string = tree.to_newick();
         writer.write_fmt(format_args!("{}\n", out_string))?;

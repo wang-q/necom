@@ -152,7 +152,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 
 - **依赖声明**：`[workspace.dependencies]` 只是版本表，条目要经 `foo.workspace = true` 才进入某个 crate 的依赖图。只有**两个以上 crate 都声明**的依赖放这里（如 `anyhow`、`log`、`tempfile`），只被一个 crate 用的直接写在该 crate 的 `[dependencies]` 里——否则读依赖要翻两个文件。改完用 `cargo tree -p <crate> --depth 1` 复核归属。
 - **`crates/necom/`** — 核心算法库。
-  - **`src/lib.rs`** — 库入口，声明 `pub mod clust / cut / eval / feature / linalg / pairmat / phylo;`。下游直接 `use necom::clust::hier::...`。
+  - **`src/lib.rs`** — 库入口，声明 `pub mod clust / cut / eval / feature / linalg / pairmat / phylo;`。下游直接 `use necom::clust::...`。`clust` / `cut` / `eval` / `pairmat` / `phylo::tree` 的**子模块私有**，公开符号只在根 re-export（`cut::scan` 是唯一例外，按模块 doc 声明保留深路径）。
   - **`src/` 下的模块** — 库的全部实现，没有中间层目录；新增模块要同时加进 `lib.rs` 的 `pub mod` 列表与 crate 文档的模块表：
     - **`clust/`** — 聚类与建树。`hier.rs`（NN-chain 层次聚类）、`dbscan.rs`、`mcl.rs`、`k_medoids.rs` + `medoid.rs`、`nj.rs`、`upgma.rs`、`format.rs`；`mod.rs` 里的 `connected_components` 实现 `cc`。
     - **`cut/`** — 树切分。`method.rs`（`Method` 与名称表）、`simple.rs`、`dynamic.rs`、`hybrid.rs`、`scan.rs`、`inconsistent.rs`、`clade.rs`、`link.rs`、`partition.rs`（分区表示与输出）。

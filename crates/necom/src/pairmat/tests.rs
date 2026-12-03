@@ -1,6 +1,7 @@
 use super::condensed::{get_condensed_index, CondensedMatrix};
 use super::named::NamedMatrix;
 use super::scoring::ScoringMatrix;
+use super::transform::{TransformMethod, TransformSpec};
 
 #[test]
 fn test_condensed_matrix_indexing() {
@@ -23,16 +24,16 @@ fn test_condensed_matrix_indexing() {
 #[test]
 fn test_condensed_matrix_rw() {
     let mut m = CondensedMatrix::new(3);
-    m.set(0, 1, 1.0);
-    m.set(2, 0, 2.0); // set (0,2) via swap
-    m.set(1, 2, 3.0);
+    m.set(0, 1, 1.0).unwrap();
+    m.set(2, 0, 2.0).unwrap(); // set (0,2) via swap
+    m.set(1, 2, 3.0).unwrap();
 
-    assert_eq!(m.get(0, 1), 1.0);
-    assert_eq!(m.get(1, 0), 1.0);
-    assert_eq!(m.get(0, 2), 2.0);
-    assert_eq!(m.get(2, 0), 2.0);
-    assert_eq!(m.get(1, 2), 3.0);
-    assert_eq!(m.get(0, 0), 0.0);
+    assert_eq!(m.get(0, 1), Some(1.0));
+    assert_eq!(m.get(1, 0), Some(1.0));
+    assert_eq!(m.get(0, 2), Some(2.0));
+    assert_eq!(m.get(2, 0), Some(2.0));
+    assert_eq!(m.get(1, 2), Some(3.0));
+    assert_eq!(m.get(0, 0), Some(0.0));
 
     // Test underlying data access
     let data = m.data();
@@ -47,9 +48,9 @@ fn test_condensed_matrix_rw() {
 fn test_condensed_matrix_from_vec() {
     let data = vec![1.0, 2.0, 3.0];
     let m = CondensedMatrix::from_vec(3, data).unwrap();
-    assert_eq!(m.get(0, 1), 1.0);
-    assert_eq!(m.get(0, 2), 2.0);
-    assert_eq!(m.get(1, 2), 3.0);
+    assert_eq!(m.get(0, 1), Some(1.0));
+    assert_eq!(m.get(0, 2), Some(2.0));
+    assert_eq!(m.get(1, 2), Some(3.0));
 }
 
 #[test]
@@ -63,21 +64,28 @@ fn test_condensed_matrix_from_vec_invalid_len() {
 #[test]
 fn test_scoring_matrix_basic() {
     let mut m = ScoringMatrix::with_defaults(0.0, -1.0);
-    m.set(0, 1, 5.0);
-    m.set(2, 1, 10.0);
+    m.set(0, 1, 5.0).unwrap();
+    m.set(2, 1, 10.0).unwrap();
 
     // Check set values (symmetric)
-    assert_eq!(m.get(0, 1), 5.0);
-    assert_eq!(m.get(1, 0), 5.0);
-    assert_eq!(m.get(1, 2), 10.0);
+    assert_eq!(m.get(0, 1), Some(5.0));
+    assert_eq!(m.get(1, 0), Some(5.0));
+    assert_eq!(m.get(1, 2), Some(10.0));
+
+    // Nothing was stored on the diagonal or at (0, 2): `get` says so, and
+    // `get_or` supplies the configured defaults.
+    assert_eq!(m.get(0, 0), None);
+    assert_eq!(m.get(3, 3), None);
+    assert_eq!(m.get(0, 2), None);
+    assert_eq!(m.get(3, 4), None);
 
     // Check diagonal default
-    assert_eq!(m.get(0, 0), 0.0);
-    assert_eq!(m.get(3, 3), 0.0);
+    assert_eq!(m.get_or(0, 0), 0.0);
+    assert_eq!(m.get_or(3, 3), 0.0);
 
     // Check missing default
-    assert_eq!(m.get(0, 2), -1.0);
-    assert_eq!(m.get(3, 4), -1.0);
+    assert_eq!(m.get_or(0, 2), -1.0);
+    assert_eq!(m.get_or(3, 4), -1.0);
 }
 
 #[test]
@@ -85,25 +93,25 @@ fn test_named_matrix_basic() {
     let names = vec!["A".to_string(), "B".to_string()];
     let mut m = NamedMatrix::new(names).unwrap();
 
-    m.set(0, 1, 0.5);
-    assert_eq!(m.get(0, 1), 0.5);
-    assert_eq!(m.get(1, 0), 0.5);
-    assert_eq!(m.get(0, 0), 0.0);
+    m.set(0, 1, 0.5).unwrap();
+    assert_eq!(m.get(0, 1), Some(0.5));
+    assert_eq!(m.get(1, 0), Some(0.5));
+    assert_eq!(m.get(0, 0), Some(0.0));
 
     assert_eq!(m.get_by_name("A", "B"), Some(0.5));
 }
 
 #[test]
-fn test_named_matrix_try_get_rejects_out_of_bounds() {
+fn test_named_matrix_get_reports_missing_cells() {
     let names = vec!["A".to_string(), "B".to_string()];
     let mut m = NamedMatrix::new(names).unwrap();
-    m.set(0, 1, 0.5);
+    m.set(0, 1, 0.5).unwrap();
 
-    assert_eq!(m.try_get(0, 1), Some(0.5));
-    assert_eq!(m.try_get(1, 0), Some(0.5));
-    assert_eq!(m.try_get(0, 0), Some(0.0));
-    assert_eq!(m.try_get(2, 0), None);
-    assert_eq!(m.try_get(0, 2), None);
+    assert_eq!(m.get(0, 1), Some(0.5));
+    assert_eq!(m.get(1, 0), Some(0.5));
+    assert_eq!(m.get(0, 0), Some(0.0)); // implicit diagonal
+    assert_eq!(m.get(2, 0), None);
+    assert_eq!(m.get(0, 2), None);
 }
 
 #[test]
@@ -118,9 +126,9 @@ fn test_named_matrix_indexing() {
     // (0,1) -> 0
     // (0,2) -> 1
     // (1,2) -> 2
-    assert_eq!(m.index(0, 1), 0);
-    assert_eq!(m.index(0, 2), 1);
-    assert_eq!(m.index(1, 2), 2);
+    assert_eq!(m.index(0, 1), Some(0));
+    assert_eq!(m.index(0, 2), Some(1));
+    assert_eq!(m.index(1, 2), Some(2));
 }
 
 #[test]
@@ -135,9 +143,9 @@ fn test_set_diags_wrong_length() {
 fn test_named_matrix_from_parts_roundtrip() {
     let names = vec!["A".to_string(), "B".to_string(), "C".to_string()];
     let mut m = NamedMatrix::new(names).unwrap();
-    m.set(0, 1, 0.25);
-    m.set(0, 2, 0.5);
-    m.set(1, 2, 0.75);
+    m.set(0, 1, 0.25).unwrap();
+    m.set(0, 2, 0.5).unwrap();
+    m.set(1, 2, 0.75).unwrap();
     m.set_diags(vec![1.0, 2.0, 3.0]).unwrap();
 
     let (names, matrix, diags) = m.into_parts();
@@ -149,18 +157,18 @@ fn test_named_matrix_from_parts_roundtrip() {
     let rebuilt_names: Vec<&str> =
         rebuilt.get_names().iter().map(|s| s.as_str()).collect();
     assert_eq!(rebuilt_names, vec!["A", "B", "C"]);
-    assert_eq!(rebuilt.get(0, 1), 0.25);
-    assert_eq!(rebuilt.get(0, 2), 0.5);
-    assert_eq!(rebuilt.get(1, 2), 0.75);
-    assert_eq!(rebuilt.get(0, 0), 1.0);
-    assert_eq!(rebuilt.get(1, 1), 2.0);
-    assert_eq!(rebuilt.get(2, 2), 3.0);
+    assert_eq!(rebuilt.get(0, 1), Some(0.25));
+    assert_eq!(rebuilt.get(0, 2), Some(0.5));
+    assert_eq!(rebuilt.get(1, 2), Some(0.75));
+    assert_eq!(rebuilt.get(0, 0), Some(1.0));
+    assert_eq!(rebuilt.get(1, 1), Some(2.0));
+    assert_eq!(rebuilt.get(2, 2), Some(3.0));
 
     // A second round trip is stable.
     let (names2, matrix2, diags2) = rebuilt.into_parts();
     let twice = NamedMatrix::from_parts(names2, matrix2, diags2).unwrap();
     assert_eq!(twice.get_index("B"), Some(1));
-    assert_eq!(twice.get(1, 1), 2.0);
+    assert_eq!(twice.get(1, 1), Some(2.0));
 }
 
 #[test]
@@ -221,7 +229,7 @@ fn test_from_relaxed_phylip_utf8_bom_header() {
 
     let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
     assert_eq!(matrix.size(), 2);
-    assert!((matrix.get(0, 1) - 0.1).abs() < 1e-6);
+    assert!((matrix.get(0, 1).unwrap() - 0.1).abs() < 1e-6);
     assert_eq!(
         matrix
             .get_names()
@@ -263,11 +271,12 @@ fn test_transform_log_non_positive() {
 
     let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
     let transformed =
-        super::transform_matrix(&matrix, "log", 1.0, 1.0, 0.0, false).unwrap();
+        super::transform_matrix(&matrix, TransformSpec::new(TransformMethod::Log))
+            .unwrap();
 
-    assert_eq!(transformed.get(0, 1), f32::INFINITY);
-    assert_eq!(transformed.get(0, 0), 0.0);
-    assert_eq!(transformed.get(1, 1), 0.0);
+    assert_eq!(transformed.get(0, 1), Some(f32::INFINITY));
+    assert_eq!(transformed.get(0, 0), Some(0.0));
+    assert_eq!(transformed.get(1, 1), Some(0.0));
 }
 
 #[test]
@@ -282,12 +291,13 @@ fn test_transform_log_nan_propagated() {
 
     let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
     let transformed =
-        super::transform_matrix(&matrix, "log", 1.0, 1.0, 0.0, false).unwrap();
+        super::transform_matrix(&matrix, TransformSpec::new(TransformMethod::Log))
+            .unwrap();
 
     // NaN input must be propagated, not converted to Inf or 0.
-    assert!(transformed.get(0, 0).is_nan());
-    assert!(transformed.get(0, 1).is_nan());
-    assert!(transformed.get(1, 1).is_nan());
+    assert!(transformed.get(0, 0).unwrap().is_nan());
+    assert!(transformed.get(0, 1).unwrap().is_nan());
+    assert!(transformed.get(1, 1).unwrap().is_nan());
 }
 
 #[test]
@@ -302,21 +312,24 @@ fn test_transform_normalize_warns_non_finite_diags() {
     writeln!(tmp, "C 0.5 0.5 1.0").unwrap();
 
     let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
-    let transformed =
-        super::transform_matrix(&matrix, "linear", 1.0, 1.0, 0.0, true).unwrap();
+    let transformed = super::transform_matrix(
+        &matrix,
+        TransformSpec::new(TransformMethod::Linear).with_normalize(true),
+    )
+    .unwrap();
 
     // Non-finite diagonals are treated as zero: off-diagonals involving A or B
     // are zeroed, while C-C remains normalized to 1.0.
-    assert_eq!(transformed.get(0, 1), 0.0);
-    assert_eq!(transformed.get(0, 2), 0.0);
-    assert_eq!(transformed.get(1, 2), 0.0);
-    assert_eq!(transformed.get(2, 2), 1.0);
+    assert_eq!(transformed.get(0, 1), Some(0.0));
+    assert_eq!(transformed.get(0, 2), Some(0.0));
+    assert_eq!(transformed.get(1, 2), Some(0.0));
+    assert_eq!(transformed.get(2, 2), Some(1.0));
     // Diagonals of A (Inf) and B (NaN) must also be treated as zero before the
     // linear op, producing offset (0.0 * scale + offset = 0.0 with scale=1.0,
     // offset=0.0). Previously the Inf diagonal was normalized to 1.0, yielding
     // 1.0 — contradicting the "treating them as zero" warning.
-    assert_eq!(transformed.get(0, 0), 0.0);
-    assert_eq!(transformed.get(1, 1), 0.0);
+    assert_eq!(transformed.get(0, 0), Some(0.0));
+    assert_eq!(transformed.get(1, 1), Some(0.0));
 }
 
 #[test]
@@ -330,11 +343,12 @@ fn test_transform_sqrt_negative() {
 
     let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
     let transformed =
-        super::transform_matrix(&matrix, "sqrt", 1.0, 1.0, 0.0, false).unwrap();
+        super::transform_matrix(&matrix, TransformSpec::new(TransformMethod::Sqrt))
+            .unwrap();
 
-    assert!(transformed.get(0, 1).is_nan());
-    assert!(transformed.get(0, 0).is_nan());
-    assert!(transformed.get(1, 1).is_nan());
+    assert!(transformed.get(0, 1).unwrap().is_nan());
+    assert!(transformed.get(0, 0).unwrap().is_nan());
+    assert!(transformed.get(1, 1).unwrap().is_nan());
 }
 
 #[test]
@@ -382,13 +396,14 @@ fn test_transform_inv_linear_diagonal() {
 
     let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
     let transformed =
-        super::transform_matrix(&matrix, "inv-linear", 1.0, 1.0, 0.0, false).unwrap();
+        super::transform_matrix(&matrix, TransformSpec::new(TransformMethod::InvLinear))
+            .unwrap();
 
     // Off-diagonal: 1.0 - 0.5 = 0.5
-    assert_eq!(transformed.get(0, 1), 0.5);
+    assert_eq!(transformed.get(0, 1), Some(0.5));
     // Diagonal should stay 0 for a valid distance matrix
-    assert_eq!(transformed.get(0, 0), 0.0);
-    assert_eq!(transformed.get(1, 1), 0.0);
+    assert_eq!(transformed.get(0, 0), Some(0.0));
+    assert_eq!(transformed.get(1, 1), Some(0.0));
 }
 
 #[test]
@@ -635,14 +650,19 @@ fn test_transform_linear() {
 
     let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
     // val = val * scale + offset; scale=2.0, offset=1.0
-    let transformed =
-        super::transform_matrix(&matrix, "linear", 1.0, 2.0, 1.0, false).unwrap();
+    let transformed = super::transform_matrix(
+        &matrix,
+        TransformSpec::new(TransformMethod::Linear)
+            .with_scale(2.0)
+            .with_offset(1.0),
+    )
+    .unwrap();
 
     // Off-diagonal: 0.5 * 2.0 + 1.0 = 2.0
-    assert_eq!(transformed.get(0, 1), 2.0);
+    assert_eq!(transformed.get(0, 1), Some(2.0));
     // Diagonal: 1.0 * 2.0 + 1.0 = 3.0
-    assert_eq!(transformed.get(0, 0), 3.0);
-    assert_eq!(transformed.get(1, 1), 3.0);
+    assert_eq!(transformed.get(0, 0), Some(3.0));
+    assert_eq!(transformed.get(1, 1), Some(3.0));
 }
 
 #[test]
@@ -657,13 +677,14 @@ fn test_transform_exp() {
 
     let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
     let transformed =
-        super::transform_matrix(&matrix, "exp", 1.0, 1.0, 0.0, false).unwrap();
+        super::transform_matrix(&matrix, TransformSpec::new(TransformMethod::Exp))
+            .unwrap();
 
     // Off-diagonal: exp(-0.5)
-    assert!((transformed.get(0, 1) - (-0.5f32).exp()).abs() < 1e-6);
+    assert!((transformed.get(0, 1).unwrap() - (-0.5f32).exp()).abs() < 1e-6);
     // Diagonal: exp(-0.0) = 1.0
-    assert_eq!(transformed.get(0, 0), 1.0);
-    assert_eq!(transformed.get(1, 1), 1.0);
+    assert_eq!(transformed.get(0, 0), Some(1.0));
+    assert_eq!(transformed.get(1, 1), Some(1.0));
 }
 
 #[test]
@@ -678,13 +699,14 @@ fn test_transform_square() {
 
     let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
     let transformed =
-        super::transform_matrix(&matrix, "square", 1.0, 1.0, 0.0, false).unwrap();
+        super::transform_matrix(&matrix, TransformSpec::new(TransformMethod::Square))
+            .unwrap();
 
     // Off-diagonal: 0.5 * 0.5 = 0.25
-    assert_eq!(transformed.get(0, 1), 0.25);
+    assert_eq!(transformed.get(0, 1), Some(0.25));
     // Diagonal: 2.0 * 2.0 = 4.0
-    assert_eq!(transformed.get(0, 0), 4.0);
-    assert_eq!(transformed.get(1, 1), 4.0);
+    assert_eq!(transformed.get(0, 0), Some(4.0));
+    assert_eq!(transformed.get(1, 1), Some(4.0));
 }
 
 #[test]
@@ -702,21 +724,27 @@ fn test_transform_normalize_with_linear() {
 
     let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
     // normalize then linear with scale=2.0, offset=1.0
-    let transformed =
-        super::transform_matrix(&matrix, "linear", 1.0, 2.0, 1.0, true).unwrap();
+    let transformed = super::transform_matrix(
+        &matrix,
+        TransformSpec::new(TransformMethod::Linear)
+            .with_scale(2.0)
+            .with_offset(1.0)
+            .with_normalize(true),
+    )
+    .unwrap();
 
     // A-B: 6.0 / sqrt(4*9) = 6.0/6.0 = 1.0 -> 1.0*2.0+1.0 = 3.0
-    assert_eq!(transformed.get(0, 1), 3.0);
+    assert_eq!(transformed.get(0, 1), Some(3.0));
     // A-C: d_C = 0.0 -> branch sets val = 0.0 -> 0.0*2.0+1.0 = 1.0
-    assert_eq!(transformed.get(0, 2), 1.0);
+    assert_eq!(transformed.get(0, 2), Some(1.0));
     // B-C: 5.0 / sqrt(9*0.0) -> d_C = 0.0 branch -> val = 0.0 -> 1.0
-    assert_eq!(transformed.get(1, 2), 1.0);
+    assert_eq!(transformed.get(1, 2), Some(1.0));
     // Diagonal: A: d=4.0>1e-9 -> 1.0 -> 3.0
-    assert_eq!(transformed.get(0, 0), 3.0);
+    assert_eq!(transformed.get(0, 0), Some(3.0));
     // Diagonal: B: d=9.0>1e-9 -> 1.0 -> 3.0
-    assert_eq!(transformed.get(1, 1), 3.0);
+    assert_eq!(transformed.get(1, 1), Some(3.0));
     // Diagonal: C: d=0.0 -> 0.0 -> 0.0*2.0+1.0 = 1.0
-    assert_eq!(transformed.get(2, 2), 1.0);
+    assert_eq!(transformed.get(2, 2), Some(1.0));
 }
 
 #[test]
@@ -735,15 +763,21 @@ fn test_transform_normalize_negative_diags() {
 
     let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
     // normalize then linear with scale=2.0, offset=1.0
-    let transformed =
-        super::transform_matrix(&matrix, "linear", 1.0, 2.0, 1.0, true).unwrap();
+    let transformed = super::transform_matrix(
+        &matrix,
+        TransformSpec::new(TransformMethod::Linear)
+            .with_scale(2.0)
+            .with_offset(1.0)
+            .with_normalize(true),
+    )
+    .unwrap();
 
     // Both diagonals are negative, so d_i <= 1e-9 triggers the zero branch:
     // off-diag val = 0.0 -> 0.0*2.0+1.0 = 1.0
-    assert_eq!(transformed.get(0, 1), 1.0);
+    assert_eq!(transformed.get(0, 1), Some(1.0));
     // Diagonals: d <= 1e-9 -> 0.0 -> 0.0*2.0+1.0 = 1.0
-    assert_eq!(transformed.get(0, 0), 1.0);
-    assert_eq!(transformed.get(1, 1), 1.0);
+    assert_eq!(transformed.get(0, 0), Some(1.0));
+    assert_eq!(transformed.get(1, 1), Some(1.0));
 }
 
 #[test]
@@ -774,7 +808,7 @@ fn test_empty_matrix_boundary() {
 fn test_write_subset_precision() {
     let names = vec!["A".to_string(), "B".to_string()];
     let mut m = NamedMatrix::new(names).unwrap();
-    m.set(0, 1, 0.5);
+    m.set(0, 1, 0.5).unwrap();
 
     let mut buf = Vec::new();
     super::output::write_subset(
@@ -792,9 +826,9 @@ fn test_write_subset_precision() {
 fn test_write_subset_deduplicates_names() {
     let names = vec!["A".to_string(), "B".to_string(), "C".to_string()];
     let mut m = NamedMatrix::new(names).unwrap();
-    m.set(0, 1, 0.5);
-    m.set(0, 2, 0.6);
-    m.set(1, 2, 0.7);
+    m.set(0, 1, 0.5).unwrap();
+    m.set(0, 2, 0.6).unwrap();
+    m.set(1, 2, 0.7).unwrap();
 
     // Duplicate names should be kept once (first occurrence) and not produce
     // duplicate rows/columns in the output.
@@ -819,7 +853,7 @@ fn test_write_subset_deduplicates_names() {
 fn test_write_phylip_strict_name_truncation_bytes() {
     let names = vec!["αβγδεζηθικλ".to_string(), "B".to_string()];
     let mut m = NamedMatrix::new(names).unwrap();
-    m.set(0, 1, 0.5);
+    m.set(0, 1, 0.5).unwrap();
 
     let mut buf = Vec::new();
     super::output::write_phylip_matrix(
@@ -846,7 +880,7 @@ fn test_write_phylip_strict_name_truncation_bytes() {
 fn test_write_phylip_strict_rejects_truncation_collision() {
     let names = vec!["AAAAAAAAAA_1".to_string(), "AAAAAAAAAA_2".to_string()];
     let mut m = NamedMatrix::new(names).unwrap();
-    m.set(0, 1, 0.5);
+    m.set(0, 1, 0.5).unwrap();
 
     let mut buf = Vec::new();
     let err = super::output::write_phylip_matrix(
@@ -864,7 +898,7 @@ fn test_write_phylip_strict_rejects_truncation_collision() {
 fn test_write_phylip_strict_allows_unique_prefixes() {
     let names = vec!["AAAAAAAAAA".to_string(), "BBBBBBBBBB".to_string()];
     let mut m = NamedMatrix::new(names).unwrap();
-    m.set(0, 1, 0.5);
+    m.set(0, 1, 0.5).unwrap();
 
     let mut buf = Vec::new();
     super::output::write_phylip_matrix(
@@ -895,7 +929,7 @@ fn test_single_element_matrix_boundary() {
     assert_eq!(matrix.get_names(), vec!["A"]);
 
     // No off-diagonal elements; get(0,0) returns the stored diagonal.
-    assert_eq!(matrix.get(0, 0), 0.0);
+    assert_eq!(matrix.get(0, 0), Some(0.0));
 
     // write_phylip_matrix Full: "1\nA\t0.000000\n"
     let mut buf = Vec::new();
@@ -940,62 +974,63 @@ fn test_phylip_no_header_size_mismatch() {
 #[test]
 fn test_scoring_matrix_set_infers_size() {
     let mut m = ScoringMatrix::with_defaults(0.0, -1.0);
-    m.set(2, 5, 7.0);
+    m.set(2, 5, 7.0).unwrap();
 
     // Size should be inferred from max_index + 1.
     assert_eq!(m.size(), 6);
-    assert_eq!(m.get(2, 5), 7.0);
-    assert_eq!(m.get(5, 2), 7.0);
+    assert_eq!(m.get(2, 5), Some(7.0));
+    assert_eq!(m.get(5, 2), Some(7.0));
 }
 
 #[test]
-fn test_scoring_matrix_set_out_of_bounds_silently_ignored() {
-    // Out-of-bounds writes on a fixed-size matrix are silently ignored,
-    // matching NamedMatrix::set behavior.
+fn test_scoring_matrix_set_out_of_bounds_is_rejected() {
+    // Out-of-bounds writes on a fixed-size matrix are an error rather than a
+    // silent no-op, so a caller cannot believe a write landed.
     let mut m = ScoringMatrix::with_size_and_defaults(3, 0.0, -1.0);
-    m.set(5, 0, 1.0);
-    m.set(0, 5, 2.0);
-    m.set(5, 5, 3.0);
+    assert!(m.set(5, 0, 1.0).is_err());
+    assert!(m.set(0, 5, 2.0).is_err());
+    assert!(m.set(5, 5, 3.0).is_err());
 
     // Size and existing entries are unchanged.
     assert_eq!(m.size(), 3);
-    assert_eq!(m.get(0, 0), 0.0); // same default
-    assert_eq!(m.get(0, 1), -1.0); // missing default
+    assert_eq!(m.get(0, 0), None);
+    assert_eq!(m.get_or(0, 0), 0.0); // same default
+    assert_eq!(m.get_or(0, 1), -1.0); // missing default
 }
 
 #[test]
 fn test_condensed_matrix_out_of_bounds() {
     let mut m = CondensedMatrix::new(3);
-    m.set(0, 1, 0.5);
+    m.set(0, 1, 0.5).unwrap();
 
-    // Out-of-bounds reads return 0.0 instead of panicking.
-    assert_eq!(m.get(0, 5), 0.0);
-    assert_eq!(m.get(5, 0), 0.0);
-    assert_eq!(m.get(5, 5), 0.0);
+    // Out-of-bounds reads report "no value" instead of returning 0.0.
+    assert_eq!(m.get(0, 5), None);
+    assert_eq!(m.get(5, 0), None);
+    assert_eq!(m.get(5, 5), None);
 
-    // Out-of-bounds writes are silently ignored.
-    m.set(0, 5, 9.0);
-    m.set(5, 0, 9.0);
-    m.set(5, 5, 9.0);
-    assert_eq!(m.get(0, 1), 0.5);
+    // Out-of-bounds writes are rejected, so a caller cannot silently lose one.
+    assert!(m.set(0, 5, 9.0).is_err());
+    assert!(m.set(5, 0, 9.0).is_err());
+    assert!(m.set(5, 5, 9.0).is_err());
+    assert_eq!(m.get(0, 1), Some(0.5));
 }
 
 #[test]
 fn test_named_matrix_out_of_bounds() {
     let names = vec!["A".to_string(), "B".to_string()];
     let mut m = NamedMatrix::new(names).unwrap();
-    m.set(0, 1, 0.5);
+    m.set(0, 1, 0.5).unwrap();
 
-    // Out-of-bounds reads return 0.0 instead of panicking.
-    assert_eq!(m.get(0, 5), 0.0);
-    assert_eq!(m.get(5, 0), 0.0);
-    assert_eq!(m.get(5, 5), 0.0);
+    // Out-of-bounds reads report "no value" instead of returning 0.0.
+    assert_eq!(m.get(0, 5), None);
+    assert_eq!(m.get(5, 0), None);
+    assert_eq!(m.get(5, 5), None);
 
-    // Out-of-bounds writes are silently ignored.
-    m.set(0, 5, 9.0);
-    m.set(5, 0, 9.0);
-    m.set(5, 5, 9.0);
-    assert_eq!(m.get(0, 1), 0.5);
+    // Out-of-bounds writes are rejected.
+    assert!(m.set(0, 5, 9.0).is_err());
+    assert!(m.set(5, 0, 9.0).is_err());
+    assert!(m.set(5, 5, 9.0).is_err());
+    assert_eq!(m.get(0, 1), Some(0.5));
 }
 
 #[test]
@@ -1045,9 +1080,12 @@ fn test_scoring_matrix_from_pair_scores_crlf() {
         vec!["A".to_string(), "B".to_string(), "C".to_string()]
     );
     // A=0, B=1, C=2 based on insertion order.
-    assert_eq!(matrix.get(0, 1), 0.1);
-    assert_eq!(matrix.get(1, 2), 0.2);
-    assert_eq!(matrix.get(0, 2), -1.0);
+    assert_eq!(matrix.get(0, 1), Some(0.1));
+    assert_eq!(matrix.get(1, 2), Some(0.2));
+    // Not present in the input: nothing stored, so `get` is None and the
+    // configured `missing` default comes from `get_or`.
+    assert_eq!(matrix.get(0, 2), None);
+    assert_eq!(matrix.get_or(0, 2), -1.0);
 }
 
 #[test]
@@ -1062,7 +1100,7 @@ fn test_scoring_matrix_from_pair_scores_empty_name() {
         ScoringMatrix::from_pair_scores(tmp.path().to_str().unwrap(), 0.0, -1.0)
             .unwrap();
     assert_eq!(names, vec!["A".to_string(), "C".to_string()]);
-    assert_eq!(matrix.get(0, 1), 0.3);
+    assert_eq!(matrix.get(0, 1), Some(0.3));
 }
 
 #[test]
@@ -1078,7 +1116,7 @@ fn test_scoring_matrix_from_pair_scores_duplicate_nan_no_warn() {
     let (matrix, _names) =
         ScoringMatrix::from_pair_scores(tmp.path().to_str().unwrap(), 0.0, -1.0)
             .unwrap();
-    assert!(matrix.get(0, 1).is_nan());
+    assert!(matrix.get(0, 1).unwrap().is_nan());
 }
 
 #[test]
@@ -1183,10 +1221,10 @@ fn test_scipy_squareform_roundtrip() {
     // Round-trip: every (i, j) pair maps back to data[condensed_index(n, i, j)].
     for i in 0..n {
         // Diagonal is zero by contract.
-        assert_eq!(m.get(i, i), 0.0);
+        assert_eq!(m.get(i, i), Some(0.0));
         for j in (i + 1)..n {
             let idx = get_condensed_index(n, i, j);
-            assert_eq!(m.get(i, j), data[idx]);
+            assert_eq!(m.get(i, j), Some(data[idx]));
             // Symmetric access: get(j, i) must equal get(i, j).
             assert_eq!(m.get(j, i), m.get(i, j));
         }

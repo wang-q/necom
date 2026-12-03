@@ -11,7 +11,7 @@ the unified entry point for assessing result quality, support, and consistency.
   or convert formats.
 - **Strict validation**: External evaluation requires matching sample sets; internal evaluation
   requires every partition sample to be present in the supplied matrix, tree, or coordinate file.
-  This prevents silent sample dropping and misleading `NaN` metrics.
+  This prevents silent sample dropping and metrics computed over the wrong sample set.
 - **Shared implementation**: Metrics are implemented once in `eval` and reused across
   commands (e.g., `silhouette_score` is used by both `eval partition --matrix/--tree` and the
   planned `eval tree`).
@@ -47,8 +47,8 @@ multiple partitions from parameter scans.
 
 Input validation is strict: empty partitions are rejected, external evaluation requires matching
 sample sets, and internal evaluation requires every partition sample to be present in the supplied
-matrix, tree, or coordinate file. These checks prevent silent sample dropping and misleading `NaN`
-metrics.
+matrix, tree, or coordinate file. These checks prevent silent sample dropping and metrics computed
+over the wrong sample set.
 
 See [`docs/eval-partition.md`](eval-partition.md) for detailed metric definitions and the selection
 guide.

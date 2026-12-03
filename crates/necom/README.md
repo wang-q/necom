@@ -24,13 +24,13 @@ All fallible functions return `anyhow::Result`.
 ## Example
 
 ```rust
-use necom::clust::hier::{linkage_inplace, to_tree, Method};
+use necom::clust::{linkage_inplace, to_tree, Linkage};
 use necom::pairmat::CondensedMatrix;
 
 fn main() -> anyhow::Result<()> {
     // Condensed upper triangle: d(A,B) = 1, d(A,C) = 4, d(B,C) = 4.
     let matrix = CondensedMatrix::from_vec(3, vec![1.0, 4.0, 4.0])?;
-    let steps = linkage_inplace(matrix, Method::Average);
+    let steps = linkage_inplace(matrix, Linkage::Average);
 
     let names: Vec<String> = ["A", "B", "C"].iter().map(|s| s.to_string()).collect();
     let tree = to_tree(&steps, &names)?;

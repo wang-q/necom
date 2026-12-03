@@ -3,24 +3,21 @@
 //! Provides flat clustering (`cc`, `dbscan`, `k_medoids`, `mcl`) and
 //! tree-building (`hier`, `nj`, `upgma`).
 //!
-//! Every main entry point is re-exported here; the `pub mod` paths below stay
-//! available but `necom::clust::foo` is the canonical spelling.
+//! Every public symbol is re-exported here and the submodules are private, so
+//! `necom::clust::foo` is the only public path.
 
-pub mod dbscan;
-pub mod format;
-/// Hierarchical (agglomerative) clustering with NN-chain acceleration.
-pub mod hier;
-pub mod k_medoids;
-pub mod mcl;
-pub mod medoid;
-/// Neighbor-joining tree construction.
-pub mod nj;
-pub mod scan_dbscan;
-/// UPGMA (average-linkage) tree construction.
-pub mod upgma;
+mod dbscan;
+mod format;
+mod hier;
+mod k_medoids;
+mod mcl;
+mod medoid;
+mod nj;
+mod scan_dbscan;
+mod upgma;
 
 pub use dbscan::Dbscan;
-pub use format::{format_flat_clusters, format_flat_clusters_with_rep};
+pub use format::{format_flat_clusters, format_flat_clusters_with_rep, ClusterFormat};
 pub use hier::{
     linkage, linkage_inplace, linkage_with_algo, to_tree, Algorithm, Linkage, Step,
 };

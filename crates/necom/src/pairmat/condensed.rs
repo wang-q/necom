@@ -13,13 +13,13 @@
 /// ```
 /// # use necom::pairmat::CondensedMatrix;
 /// let mut m = CondensedMatrix::new(3);
-/// m.set(0, 1, 0.5);
-/// m.set(0, 2, 0.8);
-/// m.set(1, 2, 0.3);
+/// m.set(0, 1, 0.5).unwrap();
+/// m.set(0, 2, 0.8).unwrap();
+/// m.set(1, 2, 0.3).unwrap();
 ///
-/// assert_eq!(m.get(0, 1), 0.5);
-/// assert_eq!(m.get(1, 0), 0.5); // Symmetric
-/// assert_eq!(m.get(0, 0), 0.0); // Diagonal is always 0
+/// assert_eq!(m.get(0, 1), Some(0.5));
+/// assert_eq!(m.get(1, 0), Some(0.5)); // Symmetric
+/// assert_eq!(m.get(0, 0), Some(0.0)); // Diagonal is always 0
 /// ```
 #[derive(Debug, Clone)]
 pub struct CondensedMatrix {
@@ -65,39 +65,55 @@ impl CondensedMatrix {
     }
 
     /// Get the underlying data vector as a mutable slice.
-    pub fn data_mut(&mut self) -> &mut [f32] {
+    ///
+    /// Crate-internal: `set` is the only supported way for callers to write a
+    /// cell, and it is the only place that can report a rejected write.
+    pub(crate) fn data_mut(&mut self) -> &mut [f32] {
         &mut self.data
     }
 
-    /// Get value at (row, col).
-    /// Returns 0.0 if row == col or if either index is out of bounds.
-    pub fn get(&self, row: usize, col: usize) -> f32 {
+    /// Get the value at `(row, col)`.
+    ///
+    /// Returns `None` when either index is out of bounds. The diagonal is not
+    /// stored but is mathematically part of the matrix, so `get(i, i)` is
+    /// `Some(0.0)`.
+    pub fn get(&self, row: usize, col: usize) -> Option<f32> {
         if row >= self.size || col >= self.size {
-            return 0.0;
+            return None;
         }
         if row == col {
-            0.0
-        } else if row < col {
-            self.data[get_condensed_index(self.size, row, col)]
+            Some(0.0)
         } else {
-            self.data[get_condensed_index(self.size, col, row)]
+            let idx = get_condensed_index(self.size, row.min(col), row.max(col));
+            Some(self.data[idx])
         }
     }
 
-    /// Set value at (row, col).
-    /// Does nothing if row == col or if either index is out of bounds.
-    pub fn set(&mut self, row: usize, col: usize, value: f32) {
+    /// Set the value at `(row, col)`.
+    ///
+    /// # Errors
+    ///
+    /// Bails when either index is out of bounds, and when `row == col`: this
+    /// type has no diagonal storage, so a silent no-op would lose the write.
+    pub fn set(&mut self, row: usize, col: usize, value: f32) -> anyhow::Result<()> {
         if row >= self.size || col >= self.size {
-            return;
+            anyhow::bail!(
+                "index ({}, {}) out of bounds for a {}x{} matrix",
+                row,
+                col,
+                self.size,
+                self.size
+            );
         }
-        if row != col {
-            let idx = if row < col {
-                get_condensed_index(self.size, row, col)
-            } else {
-                get_condensed_index(self.size, col, row)
-            };
-            self.data[idx] = value;
+        if row == col {
+            anyhow::bail!(
+                "CondensedMatrix does not store a diagonal; use NamedMatrix if \
+                 per-row diagonal values are needed"
+            );
         }
+        let idx = get_condensed_index(self.size, row.min(col), row.max(col));
+        self.data[idx] = value;
+        Ok(())
     }
 }
 
@@ -105,7 +121,7 @@ impl CondensedMatrix {
 ///
 /// Based on formula: k = N*row - row*(row+1)/2 + col - row - 1
 #[inline]
-pub fn get_condensed_index(size: usize, row: usize, col: usize) -> usize {
+pub(crate) fn get_condensed_index(size: usize, row: usize, col: usize) -> usize {
     debug_assert!(row < col);
     debug_assert!(col < size);
     size * row - (row * (row + 1)) / 2 + col - row - 1

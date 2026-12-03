@@ -148,7 +148,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             if !names.is_empty() {
                 let leaf_name_vec = tree.get_leaf_names();
                 let leaf_names: HashSet<&str> =
-                    leaf_name_vec.iter().filter_map(|n| n.as_deref()).collect();
+                    leaf_name_vec.iter().filter_map(|n| *n).collect();
                 let missing: Vec<&str> = names
                     .iter()
                     .map(|s| s.as_str())

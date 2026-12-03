@@ -1,4 +1,8 @@
 //! Phylogenetic tree library: Newick parsing, manipulation, comparison, and I/O.
+//!
+//! [`Tree`] is reachable both as `phylo::Tree` and as `phylo::tree::Tree`; the
+//! re-exported `phylo::Tree` is the canonical path, and the `tree` submodule is
+//! kept public for the operations that hang off it.
 
 /// Tree comparison algorithms.
 pub mod cmp;
@@ -28,6 +32,6 @@ pub use parser::newick_safe;
 /// One side of a bipartition, keyed by leaf index.
 pub use split::Split;
 /// Taxonomy table parser and type.
-pub use taxonomy::{read_taxonomy, TaxonomyTable};
+pub use taxonomy::{read_taxonomy, read_taxonomy_from_path, TaxonomyTable};
 /// Arena-based phylogenetic tree.
 pub use tree::Tree;

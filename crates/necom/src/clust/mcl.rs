@@ -10,7 +10,7 @@
 //! # Example
 //!
 //! ```rust
-//! use necom::clust::mcl::Mcl;
+//! use necom::clust::Mcl;
 //! use necom::pairmat::ScoringMatrix;
 //!
 //! // Create a matrix for 4 nodes (A, B, C, D)
@@ -206,7 +206,7 @@ impl SparseMat {
         #[allow(clippy::needless_range_loop)]
         for i in 0..size {
             for j in 0..size {
-                let val = matrix.get(i, j) as f64;
+                let val = matrix.get_or(i, j) as f64;
                 // MCL assumes non-negative similarities; drop negatives and
                 // float noise below the sparse threshold to keep the matrix
                 // sparse without affecting clustering quality.
@@ -313,16 +313,16 @@ mod tests {
         let mut sm = ScoringMatrix::<f32>::with_size_and_defaults(5, 1.0, 0.0);
 
         // Clique 1: 0, 1, 2
-        sm.set(0, 1, 1.0);
-        sm.set(1, 0, 1.0);
-        sm.set(0, 2, 1.0);
-        sm.set(2, 0, 1.0);
-        sm.set(1, 2, 1.0);
-        sm.set(2, 1, 1.0);
+        sm.set(0, 1, 1.0).unwrap();
+        sm.set(1, 0, 1.0).unwrap();
+        sm.set(0, 2, 1.0).unwrap();
+        sm.set(2, 0, 1.0).unwrap();
+        sm.set(1, 2, 1.0).unwrap();
+        sm.set(2, 1, 1.0).unwrap();
 
         // Clique 2: 3, 4
-        sm.set(3, 4, 1.0);
-        sm.set(4, 3, 1.0);
+        sm.set(3, 4, 1.0).unwrap();
+        sm.set(4, 3, 1.0).unwrap();
 
         let mcl = Mcl::new(2.0).unwrap();
         let clusters = mcl.perform_clustering(&sm);
@@ -380,10 +380,10 @@ mod tests {
         // 4 nodes: positive edge 0-1, negative edge 2-3.
         // Negative similarities must be ignored, so 2 and 3 should not cluster together.
         let mut sm = ScoringMatrix::<f32>::with_size_and_defaults(4, 1.0, 0.0);
-        sm.set(0, 1, 1.0);
-        sm.set(1, 0, 1.0);
-        sm.set(2, 3, -5.0);
-        sm.set(3, 2, -5.0);
+        sm.set(0, 1, 1.0).unwrap();
+        sm.set(1, 0, 1.0).unwrap();
+        sm.set(2, 3, -5.0).unwrap();
+        sm.set(3, 2, -5.0).unwrap();
 
         let mcl = Mcl::new(2.0).unwrap();
         let clusters = mcl.perform_clustering(&sm);

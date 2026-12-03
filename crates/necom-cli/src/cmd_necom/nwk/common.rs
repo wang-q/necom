@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use anyhow::bail;
 use clap::ArgMatches;
 use necom::phylo::node::{Node, NodeId};
-use necom::phylo::tree::io::escape_nhx_value;
+use necom::phylo::tree::escape_nhx_value;
 use necom::phylo::tree::stat::duplicate_names;
 use necom::phylo::tree::Tree;
 use regex::RegexBuilder;
@@ -263,7 +263,7 @@ pub(crate) fn match_nodes_and_lca(
 pub(crate) fn display_height(tree: &Tree, use_branch_length: bool) -> f64 {
     if use_branch_length {
         tree.get_root()
-            .map(|r| tree.get_height(r, true))
+            .and_then(|r| tree.get_height(r, true))
             .unwrap_or(0.0)
     } else {
         0.0

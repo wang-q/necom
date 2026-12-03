@@ -45,6 +45,17 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let is_sim = args.get_flag("sim");
     let is_dis = args.get_flag("dis");
 
+    // `--sim` / `--dis` are independent switches, not alternatives: help text
+    // documents that both may be given, applying similarity then dissimilarity.
+    let conversion = match (is_sim, is_dis) {
+        (false, false) => linalg::ScoreConversion::None,
+        (true, false) => linalg::ScoreConversion::DistanceToSimilarity,
+        (false, true) => linalg::ScoreConversion::SimilarityToDissimilarity,
+        (true, true) => linalg::ScoreConversion::DistanceToDissimilarity,
+    };
+    let mut spec = linalg::VectorScoreSpec::new(opt_mode.parse()?);
+    spec.conversion = conversion;
+
     let opt_parallel = *args
         .get_one::<usize>("parallel")
         .context("missing required argument: parallel")?;
@@ -77,7 +88,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let errors_clone = errors.clone();
 
     par::par_run_pairs(&entries1, &entries2, &sender, &pool, |e1, e2, buf| {
-        match linalg::vector_score(e1.list(), e2.list(), opt_mode, is_sim, is_dis) {
+        match linalg::vector_score(e1.list(), e2.list(), spec) {
             Ok(score) => {
                 let _ = writeln!(buf, "{}\t{}\t{:.6}", e1.name(), e2.name(), score);
             }

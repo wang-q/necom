@@ -14,7 +14,7 @@ pub fn cut_single_linkage(tree: &Tree, threshold: f64) -> Result<Partition> {
     let root = tree
         .get_root()
         .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
-    let mut part = Partition::new();
+    let mut assignment: HashMap<crate::phylo::node::NodeId, usize> = HashMap::new();
     let mut next_cluster_id = 0; // Starts from 0, incremented before use
 
     // Map NodeId -> ClusterId
@@ -33,7 +33,7 @@ pub fn cut_single_linkage(tree: &Tree, threshold: f64) -> Result<Partition> {
             .ok_or_else(|| anyhow::anyhow!("node {} not found", u))?;
 
         if node.children.is_empty() {
-            part.assignment.insert(u, cid);
+            assignment.insert(u, cid);
         } else {
             for &v in &node.children {
                 let child_node = tree
@@ -67,7 +67,7 @@ pub fn cut_single_linkage(tree: &Tree, threshold: f64) -> Result<Partition> {
     // Sort old IDs before renumbering so the mapping is deterministic
     // (HashMap iteration order is random, which would otherwise make the
     // cluster_label assignment in `format_scan_rows` nondeterministic).
-    let mut old_ids: Vec<usize> = part.assignment.values().copied().collect();
+    let mut old_ids: Vec<usize> = assignment.values().copied().collect();
     old_ids.sort_unstable();
     old_ids.dedup();
 
@@ -77,16 +77,17 @@ pub fn cut_single_linkage(tree: &Tree, threshold: f64) -> Result<Partition> {
         .map(|(i, old_id)| (old_id, i + 1))
         .collect();
 
-    for val in part.assignment.values_mut() {
+    for val in assignment.values_mut() {
         *val = old_to_new[val];
     }
 
-    Ok(part)
+    Partition::from_raw_assignment(assignment)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cut::ClusterId;
     use crate::phylo::tree::Tree;
     use std::collections::HashMap;
 
@@ -95,7 +96,7 @@ mod tests {
     }
 
     fn cluster_names(part: &Partition, tree: &Tree) -> Vec<Vec<String>> {
-        let mut groups: HashMap<usize, Vec<String>> = HashMap::new();
+        let mut groups: HashMap<ClusterId, Vec<String>> = HashMap::new();
         for (&leaf_id, &cid) in &part.assignment {
             let name = tree
                 .get_node(leaf_id)
@@ -172,7 +173,7 @@ mod tests {
                     run,
                     leaf,
                     cid,
-                    part.assignment.get(leaf).unwrap_or(&0),
+                    part.assignment.get(leaf).unwrap_or(&ClusterId::UNASSIGNED),
                 );
             }
             assert_eq!(
@@ -193,10 +194,19 @@ mod tests {
         let tree = parse_tree("((A:0.3,B:0.3):0.1,(C:0.3,D:0.3):0.1);");
         let part = cut_single_linkage(&tree, 0.2).unwrap();
 
-        let mut ids: Vec<usize> = part.assignment.values().copied().collect();
+        let mut ids: Vec<ClusterId> = part.assignment.values().copied().collect();
         ids.sort_unstable();
         ids.dedup();
-        assert_eq!(ids, vec![1, 2, 3, 4], "cluster IDs must be contiguous 1..4");
+        assert_eq!(
+            ids,
+            vec![
+                ClusterId::from_u32(1),
+                ClusterId::from_u32(2),
+                ClusterId::from_u32(3),
+                ClusterId::from_u32(4)
+            ],
+            "cluster IDs must be contiguous 1..4"
+        );
         assert_eq!(part.num_clusters(), 4);
     }
 }

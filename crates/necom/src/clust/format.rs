@@ -10,18 +10,60 @@ use std::fmt::Write as _;
 
 use crate::pairmat::MatrixView;
 
+/// Output layout for a clustering result.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ClusterFormat {
+    /// One line per cluster, members separated by tabs. The representative, when
+    /// one is selected, is moved to the first column.
+    Cluster,
+    /// One `representative<TAB>member` line per member.
+    Pair,
+}
+
+impl ClusterFormat {
+    /// Every format, in the order the command line lists them.
+    pub const ALL: [ClusterFormat; 2] = [ClusterFormat::Cluster, ClusterFormat::Pair];
+
+    /// Canonical name, as accepted on the command line.
+    pub fn name(self) -> &'static str {
+        match self {
+            ClusterFormat::Cluster => "cluster",
+            ClusterFormat::Pair => "pair",
+        }
+    }
+}
+
+impl std::str::FromStr for ClusterFormat {
+    type Err = anyhow::Error;
+
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s.to_lowercase().as_str() {
+            "cluster" => Ok(ClusterFormat::Cluster),
+            "pair" => Ok(ClusterFormat::Pair),
+            _ => anyhow::bail!("unknown clustering output format: {}", s),
+        }
+    }
+}
+
+impl std::fmt::Display for ClusterFormat {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
 /// Sort and format flat clustering results (indices into `names`).
 ///
 /// Members within each cluster are sorted alphabetically by name; clusters
 /// are sorted by size (descending) then by first member name. Empty clusters
 /// are silently dropped. `rep_fn` selects the representative index for each
-/// cluster. For "pair" format, returning `None` skips that cluster. For
-/// "cluster" format, the representative is placed in the first column if one
-/// is returned.
+/// cluster. For [`ClusterFormat::Pair`], returning `None` skips that cluster.
+/// For [`ClusterFormat::Cluster`], the representative is placed in the first
+/// column if one is returned.
 pub fn format_flat_clusters<F>(
     clusters: &mut Vec<Vec<usize>>,
     names: &[String],
-    format: &str,
+    format: ClusterFormat,
     rep_fn: F,
 ) -> anyhow::Result<String>
 where
@@ -46,7 +88,7 @@ where
     let mut out = String::with_capacity(total_members * 16);
 
     match format {
-        "cluster" => {
+        ClusterFormat::Cluster => {
             for c in clusters {
                 let rep_idx = rep_fn(c);
                 let mut members: Vec<&str> =
@@ -69,7 +111,7 @@ where
                 writeln!(out)?;
             }
         }
-        "pair" => {
+        ClusterFormat::Pair => {
             for c in clusters.iter() {
                 if let Some(rep_idx) = rep_fn(c) {
                     let rep_name = &names[rep_idx];
@@ -79,7 +121,6 @@ where
                 }
             }
         }
-        _ => anyhow::bail!("unsupported output format: {}", format),
     }
     Ok(out)
 }
@@ -88,7 +129,7 @@ where
 ///
 /// Wrapper around [`format_flat_clusters`] that picks the representative
 /// strategy from `rep`: `"first"` uses the alphabetically-first member (after
-/// sorting); any other value uses [`find_medoid`](crate::clust::medoid::find_medoid).
+/// sorting); any other value uses [`find_medoid`](crate::clust::find_medoid).
 /// `find_max` is forwarded to `find_medoid` (`true` for similarity matrices,
 /// `false` for distance matrices).
 pub fn format_flat_clusters_with_rep<M>(
@@ -97,7 +138,7 @@ pub fn format_flat_clusters_with_rep<M>(
     matrix: &M,
     rep: &str,
     find_max: bool,
-    format: &str,
+    format: ClusterFormat,
 ) -> anyhow::Result<String>
 where
     M: MatrixView,
@@ -105,7 +146,7 @@ where
     match rep {
         "first" => format_flat_clusters(clusters, names, format, |c| c.first().copied()),
         _ => format_flat_clusters(clusters, names, format, |c| {
-            crate::clust::medoid::find_medoid(matrix, c, find_max)
+            crate::clust::find_medoid(matrix, c, find_max)
         }),
     }
 }
@@ -121,10 +162,11 @@ mod tests {
         let mut clusters = vec![vec![2, 1, 0]];
         let names = vec!["A".to_string(), "B".to_string(), "C".to_string()];
 
-        let out = format_flat_clusters(&mut clusters, &names, "cluster", |c| {
-            c.iter().find(|&&idx| idx == 2).copied()
-        })
-        .unwrap();
+        let out =
+            format_flat_clusters(&mut clusters, &names, ClusterFormat::Cluster, |c| {
+                c.iter().find(|&&idx| idx == 2).copied()
+            })
+            .unwrap();
 
         assert_eq!(out, "C\tA\tB\n");
     }
@@ -135,19 +177,31 @@ mod tests {
         let names = vec!["A".to_string(), "B".to_string()];
 
         let out =
-            format_flat_clusters(&mut clusters, &names, "pair", |c| c.first().copied())
-                .unwrap();
+            format_flat_clusters(&mut clusters, &names, ClusterFormat::Pair, |c| {
+                c.first().copied()
+            })
+            .unwrap();
 
         assert_eq!(out, "A\tA\nA\tB\n");
     }
 
     #[test]
-    fn test_format_flat_clusters_unsupported_format() {
-        let mut clusters = Vec::new();
-        let names = Vec::new();
-        assert!(
-            format_flat_clusters(&mut clusters, &names, "unknown", |_| None).is_err()
+    fn test_cluster_format_from_str_and_display() {
+        // The format is a closed set now, so an unknown name fails at parse
+        // time instead of halfway through writing output.
+        assert_eq!(
+            "cluster".parse::<ClusterFormat>().unwrap(),
+            ClusterFormat::Cluster
         );
+        assert_eq!(
+            "PAIR".parse::<ClusterFormat>().unwrap(),
+            ClusterFormat::Pair
+        );
+        assert!("unknown".parse::<ClusterFormat>().is_err());
+
+        assert_eq!(ClusterFormat::Cluster.to_string(), "cluster");
+        assert_eq!(ClusterFormat::Pair.to_string(), "pair");
+        assert_eq!(ClusterFormat::ALL.len(), 2);
     }
 
     #[test]
@@ -163,14 +217,20 @@ mod tests {
         ];
 
         let out =
-            format_flat_clusters(&mut clusters, &names, "cluster", |_| None).unwrap();
+            format_flat_clusters(&mut clusters, &names, ClusterFormat::Cluster, |_| {
+                None
+            })
+            .unwrap();
         // Larger cluster (C,D,E) first, then smaller (A,B).
         assert_eq!(out, "C\tD\tE\nA\tB\n");
 
         // Two clusters of equal size: order by first member name ascending.
         let mut clusters = vec![vec![2, 3], vec![0, 1]];
         let out =
-            format_flat_clusters(&mut clusters, &names, "cluster", |_| None).unwrap();
+            format_flat_clusters(&mut clusters, &names, ClusterFormat::Cluster, |_| {
+                None
+            })
+            .unwrap();
         // After member sort: cluster [2,3] -> [C,D], cluster [0,1] -> [A,B].
         // Equal size, so order by first member name: A < C, so [A,B] comes first.
         assert_eq!(out, "A\tB\nC\tD\n");
@@ -183,7 +243,10 @@ mod tests {
         let names = vec!["A".to_string(), "B".to_string(), "C".to_string()];
 
         let out =
-            format_flat_clusters(&mut clusters, &names, "cluster", |_| None).unwrap();
+            format_flat_clusters(&mut clusters, &names, ClusterFormat::Cluster, |_| {
+                None
+            })
+            .unwrap();
         // Members sorted alphabetically: A, B, C (no representative promoted).
         assert_eq!(out, "A\tB\tC\n");
     }
@@ -200,14 +263,15 @@ mod tests {
         ];
 
         // Return Some only for the second cluster ([2,3] -> C,D after sort).
-        let out = format_flat_clusters(&mut clusters, &names, "pair", |c| {
-            if c.contains(&2) {
-                Some(c[0])
-            } else {
-                None
-            }
-        })
-        .unwrap();
+        let out =
+            format_flat_clusters(&mut clusters, &names, ClusterFormat::Pair, |c| {
+                if c.contains(&2) {
+                    Some(c[0])
+                } else {
+                    None
+                }
+            })
+            .unwrap();
         // Only the second cluster is emitted; first is skipped.
         assert_eq!(out, "C\tC\nC\tD\n");
     }
@@ -225,7 +289,10 @@ mod tests {
         ];
 
         let out =
-            format_flat_clusters(&mut clusters, &names, "cluster", |_| None).unwrap();
+            format_flat_clusters(&mut clusters, &names, ClusterFormat::Cluster, |_| {
+                None
+            })
+            .unwrap();
 
         // After dropping empties and sorting: [A,C] (A first) then [B,D] (B first).
         assert_eq!(out, "A\tC\nB\tD\n");

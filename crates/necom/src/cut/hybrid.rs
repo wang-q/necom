@@ -1,5 +1,5 @@
 use super::Partition;
-use crate::pairmat::NamedMatrix;
+use crate::pairmat::{MatrixView, NamedMatrix};
 use crate::phylo::tree::stat::compute_node_heights;
 use crate::phylo::tree::traversal::postorder;
 use crate::phylo::tree::Tree;
@@ -295,7 +295,7 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Partiti
     }
 
     // 5. Initial Assignment & Medoid Calculation
-    let mut assignment = HashMap::new();
+    let mut assignment: HashMap<crate::phylo::node::NodeId, usize> = HashMap::new();
     let mut medoids: HashMap<usize, usize> = HashMap::new(); // ClusterID -> MedoidIdx
     let mut medoid_node_ids: HashMap<usize, usize> = HashMap::new(); // ClusterID -> NodeId (for LCA check)
 
@@ -317,7 +317,7 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Partiti
             let mut total_dist = 0.0;
             for &other in members {
                 if candidate != other {
-                    total_dist += matrix.get(candidate, other) as f64;
+                    total_dist += matrix.get_or(candidate, other) as f64;
                 }
             }
             if total_dist < min_total_dist {
@@ -369,7 +369,7 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Partiti
                     };
                     let mut total_dist = 0.0;
                     for &m in members {
-                        total_dist += matrix.get(m, medoid_idx) as f64;
+                        total_dist += matrix.get_or(m, medoid_idx) as f64;
                     }
                     let avg_dist = total_dist / members.len() as f64;
 
@@ -435,7 +435,7 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Partiti
                     Some(&m) => m,
                     None => continue,
                 };
-                let d = matrix.get(idx, medoid_idx) as f64;
+                let d = matrix.get_or(idx, medoid_idx) as f64;
 
                 if d < min_dist {
                     // Check dendro constraint
@@ -471,7 +471,7 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Partiti
         assignment.entry(node_id).or_insert(0);
     }
 
-    Ok(Partition::from_assignment(assignment))
+    Partition::from_raw_assignment(assignment)
 }
 
 fn calculate_core_scatter(
@@ -490,7 +490,7 @@ fn calculate_core_scatter(
         let mut sum = 0.0;
         for &j in members {
             if i != j {
-                sum += matrix.get(i, j) as f64;
+                sum += matrix.get_or(i, j) as f64;
             }
         }
         point_avg_dists.push((sum / (n - 1).max(1) as f64, i));
@@ -516,7 +516,7 @@ fn calculate_core_scatter(
     let mut count = 0;
     for i in 0..core_members.len() {
         for j in (i + 1)..core_members.len() {
-            core_sum += matrix.get(core_members[i], core_members[j]) as f64;
+            core_sum += matrix.get_or(core_members[i], core_members[j]) as f64;
             count += 1;
         }
     }

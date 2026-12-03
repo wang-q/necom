@@ -1,33 +1,25 @@
 //! Cut trees into flat partitions.
 //!
 //! The public cut entry points, cluster types, and option structs are
-//! re-exported here; the `pub mod` paths below stay available but
-//! `necom::cut::foo` is the canonical spelling. `cut::scan::ScanParams`,
-//! `cut::scan::run_scan`, and `cut::scan::MAX_SCAN_STEPS` are the exceptions:
-//! they remain reachable only through the `scan` module.
+//! re-exported here and the submodules are private, so `necom::cut::foo` is
+//! the only public path. `cut::scan::ScanParams`, `cut::scan::run_scan`, and
+//! `cut::scan::MAX_SCAN_STEPS` are the documented exception: they remain
+//! reachable only through the `scan` module.
 
 use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
 use anyhow::Result;
 use std::collections::HashMap;
 
-/// Clade-size cut strategies (maximum, average, and median clade size).
-pub mod clade;
-/// cutreeDynamic-style dynamic tree cutting.
-pub mod dynamic;
-/// Hybrid dynamic cutting with a PAM reassignment stage.
-pub mod hybrid;
-/// Inconsistency-based edge cutting.
-pub mod inconsistent;
-/// Single-linkage edge cutting for dendrograms.
-pub mod link;
-/// Cut strategies and typed dispatch values.
-pub mod method;
-/// Partition representation, representative selection, and output formatting.
-pub mod partition;
+mod clade;
+mod dynamic;
+mod hybrid;
+mod inconsistent;
+mod link;
+mod method;
+mod partition;
 pub mod scan;
-/// Simple threshold cuts: K, height, root distance, clade, and leaf-distance methods.
-pub mod simple;
+mod simple;
 
 pub use clade::{cut_avg_clade, cut_max_clade, cut_median_clade, cut_sum_branch};
 pub use dynamic::{cut_dynamic_tree, DynamicTreeOptions};
@@ -37,7 +29,7 @@ pub use link::cut_single_linkage;
 pub use method::Method;
 pub use partition::{
     find_representative, format_clusters, format_scan_rows, partition_to_clusters,
-    partition_to_labels, Cluster, Partition, RepMode,
+    partition_to_labels, Cluster, ClusterId, Partition, RepMode,
 };
 pub use simple::{cut_height, cut_k, cut_root_dist};
 
@@ -283,18 +275,18 @@ pub(crate) fn assign_clusters(
     tree: &Tree,
     cluster_roots: Vec<NodeId>,
 ) -> Result<Partition> {
-    let mut part = Partition::new();
+    let mut assignment: HashMap<NodeId, usize> = HashMap::new();
     let mut cluster_id = 0;
 
     for root in cluster_roots {
         cluster_id += 1;
         let leaves = crate::phylo::tree::stat::get_leaves(tree, root);
         for leaf in leaves {
-            part.assignment.insert(leaf, cluster_id);
+            assignment.insert(leaf, cluster_id);
         }
     }
 
-    Ok(part)
+    Partition::from_raw_assignment(assignment)
 }
 
 /// Branch length used to mask low-support edges.

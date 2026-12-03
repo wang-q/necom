@@ -183,12 +183,21 @@ pub fn output_format_arg() -> Arg {
     Arg::new("clust_format")
         .long("format")
         .action(ArgAction::Set)
-        .value_parser([
-            builder::PossibleValue::new("cluster"),
-            builder::PossibleValue::new("pair"),
-        ])
+        .value_parser(
+            necom::clust::ClusterFormat::ALL
+                .iter()
+                .map(|f| builder::PossibleValue::new(f.name()))
+                .collect::<Vec<_>>(),
+        )
         .default_value("cluster")
         .help("Output format for clustering results")
+}
+
+/// Read `--format` as a [`ClusterFormat`](necom::clust::ClusterFormat).
+pub fn cluster_format(args: &ArgMatches) -> anyhow::Result<necom::clust::ClusterFormat> {
+    args.get_one::<String>("clust_format")
+        .ok_or_else(|| anyhow::anyhow!("missing argument: clust_format"))?
+        .parse()
 }
 
 /// Standard `--same` argument. `default` varies by algorithm (mcl=1.0, dbscan/k-medoids=0.0).

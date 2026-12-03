@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
 
-use super::NamedMatrix;
+use super::{MatrixView, NamedMatrix};
 
 /// PHYLIP matrix output format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,8 +109,8 @@ pub fn write_phylip_matrix<W: Write>(
                 for j in 0..size {
                     writer.write_all(b"\t")?;
                     match precision {
-                        Some(p) => write!(writer, "{:.1$}", m.get(i, j), p)?,
-                        None => write!(writer, "{}", m.get(i, j))?,
+                        Some(p) => write!(writer, "{:.1$}", m.get_or(i, j), p)?,
+                        None => write!(writer, "{}", m.get_or(i, j))?,
                     }
                 }
             }
@@ -119,8 +119,8 @@ pub fn write_phylip_matrix<W: Write>(
                 for j in 0..i {
                     writer.write_all(b"\t")?;
                     match precision {
-                        Some(p) => write!(writer, "{:.1$}", m.get(i, j), p)?,
-                        None => write!(writer, "{}", m.get(i, j))?,
+                        Some(p) => write!(writer, "{:.1$}", m.get_or(i, j), p)?,
+                        None => write!(writer, "{}", m.get_or(i, j))?,
                     }
                 }
             }
@@ -132,7 +132,7 @@ pub fn write_phylip_matrix<W: Write>(
                     writer.write_all(b" ")?;
                 }
                 for j in 0..size {
-                    write!(writer, " {:.6}", m.get(i, j))?;
+                    write!(writer, " {:.6}", m.get_or(i, j))?;
                 }
             }
         }
@@ -181,7 +181,7 @@ pub fn write_subset<W: Write>(
         write!(writer, "{}", all_names[i])?;
         for &j in &indices {
             writer.write_all(b"\t")?;
-            write_value(writer, m.get(i, j))?;
+            write_value(writer, m.get_or(i, j))?;
         }
         writeln!(writer)?;
     }
@@ -233,8 +233,8 @@ pub fn extract_common_lower_triangle(
 
     for (i, &(i1, i2)) in indices.iter().enumerate() {
         for &(j1, j2) in indices.iter().take(i) {
-            values1.push(m1.get(i1, j1));
-            values2.push(m2.get(i2, j2));
+            values1.push(m1.get_or(i1, j1));
+            values2.push(m2.get_or(i2, j2));
         }
     }
 

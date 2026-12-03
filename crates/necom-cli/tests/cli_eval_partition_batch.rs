@@ -75,10 +75,10 @@ D 1.0 1.0 0.2 0.0
 
     // Output:
     // Group\tsilhouette\tdunn\tc_index\tgamma\ttau\tdavies_bouldin
-    // height=0\t0.000000\t...\t...
+    // height=0\t0.000000\tNA\t...      (4 singletons: s(i)=0 by convention)
     // height=0.2\t0.800000\t...\t...
     // height=0.4\t0.800000\t...\t...
-    // height=0.6\t0.000000\t...\t...
+    // height=0.6\tNA\tNA\t...          (single cluster: metrics undefined)
 
     let lines: Vec<&str> = stdout_eval.lines().collect();
     // Parse output
@@ -94,20 +94,23 @@ D 1.0 1.0 0.2 0.0
     for line in &lines[1..] {
         let parts: Vec<&str> = line.split('\t').collect();
         let group = parts[0];
-        let sil: f64 = parts[1].parse()?;
+        let sil = parts[1];
 
         // Parse group "height=val"
         let val_str = group.strip_prefix("height=").unwrap();
         let val: f64 = val_str.parse()?;
 
-        if (val - 0.0).abs() < 1e-6 {
-            assert!((sil - 0.0).abs() < 1e-6);
-        } else if (val - 0.2).abs() < 1e-6 || (val - 0.4).abs() < 1e-6 {
-            assert!((sil - 0.8).abs() < 1e-6);
-        } else if (val - 0.6).abs() < 1e-6 {
-            assert!((sil - 0.0).abs() < 1e-6);
+        if (val - 0.6).abs() < 1e-6 {
+            // Cutting above the root leaves one cluster: there is no "nearest
+            // other cluster", so the cell is NA instead of a fabricated 0.0.
+            assert_eq!(sil, "NA", "single cluster must not report a number: {line}");
         } else {
-            panic!("unexpected height {} in line: {}", val, line);
+            let sil: f64 = sil.parse()?;
+            let expected = if (val - 0.0).abs() < 1e-6 { 0.0 } else { 0.8 };
+            assert!(
+                (sil - expected).abs() < 1e-6,
+                "expected silhouette {expected} at height {val}, got {sil}"
+            );
         }
     }
 

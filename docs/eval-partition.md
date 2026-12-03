@@ -59,9 +59,14 @@ clustering results from any source.
   `ball_hall`, `xie_beni`, `wemmert_gancarski`.
 - **Batch mode** (`--input-format long`): one row per `Group`, with the `Group` column preserved as
   the first column.
-- Non-finite metric values (`NaN`, `+Infinity`, or `-Infinity`) are emitted as `NA` to keep the TSV
-  parseable. This occurs in degenerate cases such as Calinski-Harabasz when clusters are perfectly
-  compact and well-separated, or Xie-Beni when two centroids coincide.
+- A metric that cannot be computed is emitted as `NA`, never as an invented number. This covers
+  degenerate cases such as a partition with fewer than two clusters (`silhouette`, `dunn`,
+  `davies_bouldin`, `calinski_harabasz`, `pbm`, `xie_beni`, `wemmert_gancarski` all need a second
+  cluster to compare against), fewer than two samples or zero variance in the distances (which
+  leaves `c_index`, `gamma`, and `tau` undefined), zero within-cluster scatter, or two coincident
+  centroids/medoids.
+  The library reports these as "no value"; non-finite values arriving from other paths (e.g.
+  `necom mat compare`) are rendered as `NA` for the same reason, keeping the TSV parseable.
 
 ## Core Metrics
 
@@ -184,8 +189,8 @@ geometry/statistics of the data).
         - Negative: sample may be mis-clustered.
     - **Implementation note**: Following scikit-learn's convention, samples in singleton
       clusters contribute $s(i) = 0$ to the average (but are still counted in the divisor $N$).
-      The score is `0.0` when there are fewer than 2 clusters or when every sample is its own
-      cluster.
+      The score is `NA` when there are fewer than 2 clusters (there is no second cluster to
+      compare against), and `0.0` when every sample is its own cluster.
     - **Advantages**: Intuitive; balances cohesion and separation.
     - **Disadvantages**: High computational complexity ($O(N^2)$); requires optimization for
       large-scale data.
@@ -202,7 +207,7 @@ geometry/statistics of the data).
     - **Principle**: Compares the sum of within-cluster distances with the sum of the smallest
       $N_W$ distances in the entire dataset ($N_W$ is the number of within-cluster pairs).
     - **Range**: `[0, 1]`. **Smaller is better**.
-    - **Boundary cases**: Returns `0.0` when there are fewer than 2 samples, when there are no
+    - **Boundary cases**: Returns `NA` when there are fewer than 2 samples, when there are no
       within-cluster pairs (all singletons), when all pairs are within-cluster (single cluster),
       or when all pairwise distances are equal (zero variance in the denominator).
     - **Disadvantages**: High computational complexity ($O(N^2 \log N)$), requiring sorting of all
@@ -214,14 +219,14 @@ geometry/statistics of the data).
       compatibility.
     - **Range**: `[-1, 1]`. **Larger is better** (Y=1 means different clusters; larger Gamma means
       between-cluster distances exceed within-cluster distances more strongly).
-    - **Boundary cases**: Returns `0.0` when there are fewer than 2 samples, or when the distance
+    - **Boundary cases**: Returns `NA` when there are fewer than 2 samples, or when the distance
       matrix or the clustering matrix has zero variance (degenerate cases such as all-equal
       distances or a single-cluster partition).
 - **Kendall's Tau**
     - **Principle**: Rank correlation coefficient between the distance matrix and the clustering
       matrix.
     - **Range**: `[-1, 1]`. **Larger is better**.
-    - **Boundary cases**: Returns `0.0` when there are fewer than 2 samples, or when the
+    - **Boundary cases**: Returns `NA` when there are fewer than 2 samples, or when the
       denominator is zero (degenerate cases with no usable pair comparisons).
 - **Davies-Bouldin Index (DBI)**
     - **Principle**: Same idea as the coordinate version, but uses **medoids** (cluster members
@@ -229,8 +234,9 @@ geometry/statistics of the data).
       coordinates are not available. `scatter_i` is the average distance from cluster members to
       the medoid, and inter-cluster distance is the distance between medoids.
     - **Range**: `[0, +∞)`. **Smaller is better**.
-    - **Boundary cases**: If two medoids coincide and at least one cluster has non-zero scatter,
-      the similarity is undefined; a large finite proxy (`1e10`) is used so the TSV remains parseable.
+    - **Boundary cases**: Fewer than two clusters (there is nothing to separate), a distance missing
+      from the matrix, or two coincident medoids with non-zero scatter (the ratio diverges) all make
+      the index undefined, and the cell is emitted as `NA`.
 
 #### 2.2 Coordinate-Based
 
@@ -241,29 +247,25 @@ geometry/statistics of the data).
       / centroid distance), then takes the mean of each cluster's worst (largest) similarity.
     - **Range**: `[0, +∞)`. **Smaller is better**.
     - **Boundary cases**: If two cluster centroids coincide and at least one has non-zero scatter,
-      the similarity is undefined (infinite). The implementation substitutes a large finite
-      proxy (`1e10`) so the TSV remains parseable.
+      the similarity is undefined (infinite) and the index is reported as `NA`. Coincident
+      centroids with zero scatter in both clusters keep the ratio at a well-defined `0`.
     - **Advantages**: Faster than Silhouette.
     - **Applicable**: Evaluating centroid-based clustering algorithms.
 - **Calinski-Harabasz Index (CH)**
     - **Principle**: Ratio of between-cluster dispersion (BGSS) to within-cluster dispersion (WGSS).
     - **Range**: `[0, +∞)`. **Larger is better**.
     - **Advantages**: Fast to compute.
-    - **Boundary cases**:
-        - If every point is identical (WGSS == 0 and BGSS == 0), the input is degenerate and the
-          score is `0.0`.
-        - If clusters are perfectly compact and well-separated (WGSS == 0 but BGSS > 0), the score
-          is infinite and is reported as `NA` to keep the TSV parseable.
+    - **Boundary cases**: The score is `NA` whenever the within-cluster dispersion is zero
+      (WGSS == 0). With BGSS > 0 the clusters are perfectly compact and the ratio diverges; with
+      BGSS == 0 as well every point is identical, so the input is degenerate. Neither case has a
+      reportable value.
 - **PBM Index**
     - **Principle**: Composite index based on total dispersion, within-cluster dispersion, and
       maximum centroid distance.
     - **Range**: `[0, +∞)`. **Larger is better**.
-    - **Boundary cases**:
-        - If within-cluster dispersion is zero while total dispersion is positive (perfectly
-          compact clusters), the score is infinite and is reported as `NA` to keep the TSV
-          parseable.
-        - If both within-cluster and total dispersion are zero (all points coincide with the
-          global centroid — degenerate input), the score is `0.0`.
+    - **Boundary cases**: The score is `NA` whenever the within-cluster dispersion is zero. With
+      positive total dispersion the ratio diverges; with every point on the global centroid the
+      input is degenerate. Neither case has a reportable value.
 - **Ball-Hall Index**
     - **Principle**: Mean of average within-cluster dispersions.
     - **Range**: `[0, +∞)`. **Smaller is better** (more compact).

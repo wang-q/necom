@@ -1,5 +1,5 @@
 use criterion::{black_box, criterion_group, criterion_main, BenchmarkId, Criterion};
-use necom::clust::hier::{linkage_with_algo, Algorithm, Linkage};
+use necom::clust::{linkage_with_algo, Algorithm, Linkage};
 use necom::pairmat::NamedMatrix;
 use rand::Rng;
 
@@ -12,7 +12,7 @@ fn create_random_matrix(size: usize) -> NamedMatrix {
     for i in 0..size {
         for j in (i + 1)..size {
             let val: f32 = rng.random();
-            matrix.set(i, j, val);
+            matrix.set(i, j, val).unwrap();
         }
     }
     matrix

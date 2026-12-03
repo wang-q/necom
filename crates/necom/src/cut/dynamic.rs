@@ -55,17 +55,10 @@ pub fn cut_dynamic_tree(
     };
 
     // 1. Build Height Sequence
-    // Leaves must follow the dendrogram left-to-right order, which matches a
-    // preorder traversal. `tree.get_leaves()` returns a stack-based order and
-    // would break the contiguous-segment assumption of dynamic tree cut.
-    let leaves: Vec<NodeId> = crate::phylo::tree::traversal::preorder(tree, root)
-        .into_iter()
-        .filter(|&id| {
-            tree.get_node(id)
-                .map(|n| n.children.is_empty())
-                .unwrap_or(false)
-        })
-        .collect();
+    // Leaves follow the dendrogram left-to-right order, which is what
+    // `Tree::get_leaves` returns; the contiguous-segment logic below relies on
+    // it.
+    let leaves: Vec<NodeId> = crate::phylo::tree::stat::get_leaves(tree, root);
 
     if leaves.is_empty() {
         return Ok(Partition::new());
@@ -202,7 +195,7 @@ pub fn cut_dynamic_tree(
         }
     }
 
-    Ok(Partition::from_assignment(final_partition))
+    Partition::from_raw_assignment(final_partition)
 }
 
 // --- Helpers ---

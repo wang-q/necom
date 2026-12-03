@@ -21,7 +21,7 @@ pub use newick::{
     to_newick_with_format,
 };
 /// Serialize a tree to SVG format.
-pub use svg::to_svg;
+pub use svg::{to_svg, SvgOptions};
 /// Compute a scale bar for tree visualizations.
 pub use util::compute_scale_bar;
 /// Format raw text for display (underscores become spaces).

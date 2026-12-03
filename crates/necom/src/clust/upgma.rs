@@ -1,4 +1,4 @@
-use crate::pairmat::NamedMatrix;
+use crate::pairmat::{MatrixView, NamedMatrix};
 use crate::phylo::tree::Tree;
 use anyhow::Result;
 
@@ -50,7 +50,7 @@ pub fn upgma(matrix: &NamedMatrix) -> Result<Tree> {
 
     for i in 0..n {
         for j in (i + 1)..n {
-            let d = matrix.get(i, j) as f64;
+            let d = matrix.get_or(i, j) as f64;
             let id1 = active_nodes[i];
             let id2 = active_nodes[j];
             dists.insert((id1.min(id2), id1.max(id2)), d);
@@ -262,7 +262,7 @@ C 4 4 0
     #[test]
     fn test_upgma_two() {
         let mut mat = NamedMatrix::new(vec!["A".to_string(), "B".to_string()]).unwrap();
-        mat.set(0, 1, 2.0);
+        mat.set(0, 1, 2.0).unwrap();
 
         let tree = upgma(&mat).unwrap();
         let root = tree.get_root().unwrap();

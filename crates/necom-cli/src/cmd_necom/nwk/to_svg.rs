@@ -66,7 +66,10 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let has_bl = necom::phylo::tree::stat::has_branch_lengths(&tree);
     let height = super::common::display_height(&tree, has_bl);
 
-    let out_string = necom::phylo::tree::io::to_svg(&tree, height, vskip, width);
+    let mut opts = necom::phylo::tree::SvgOptions::new(height);
+    opts.vskip = vskip;
+    opts.width = width;
+    let out_string = necom::phylo::tree::to_svg(&tree, opts);
 
     let outfile = crate::libs::args::get_outfile(args);
     let mut writer = crate::libs::io::writer(outfile)

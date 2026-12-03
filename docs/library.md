@@ -32,8 +32,8 @@ Everything lives directly under `necom::`.
 
 | Module | Contents |
 | --- | --- |
-| `clust` | `hier`, `dbscan`, `scan_dbscan`, `k_medoids`, `mcl`, `nj`, `upgma`, `connected_components` |
-| `cut` | Tree-to-partition strategies (`k`, `height`, `root_dist`, clade metrics, `single_linkage`) |
+| `clust` | `Dbscan`, `KMedoids`, `Mcl`, `linkage` / `linkage_inplace` / `to_tree`, `nj`, `upgma`, `scan`, `connected_components` |
+| `cut` | `Method`, `CutSpec`, `cut` / `dispatch_cut`, the `cut_*` strategies, `Partition` / `Cluster` |
 | `eval` | External metrics (`evaluate`, `Metrics`), distance metrics, coordinate metrics |
 | `pairmat` | `CondensedMatrix`, `NamedMatrix`, `MatrixView`, `ScoringMatrix` |
 | `phylo` | `Tree`, `Node`, Newick I/O, comparisons, rendering |
@@ -55,7 +55,7 @@ fn main() -> anyhow::Result<()> {
     println!("{} nodes", tree.len()); // 5
 
     let root = tree.get_root().unwrap();
-    println!("{:?}", tree.get_leaf_names()); // [Some("C"), Some("B"), Some("A")]
+    println!("{:?}", tree.get_leaf_names()); // [Some("A"), Some("B"), Some("C")]
 
     let a = tree.get_node_by_name("A").unwrap();
     let c = tree.get_node_by_name("C").unwrap();
@@ -90,7 +90,7 @@ for tree in &trees {
 `linkage_inplace()` consumes a `CondensedMatrix`, avoiding an extra allocation.
 
 ```rust
-use necom::clust::hier::{linkage_inplace, to_tree, Linkage};
+use necom::clust::{linkage_inplace, to_tree, Linkage};
 use necom::pairmat::CondensedMatrix;
 
 fn main() -> anyhow::Result<()> {
@@ -112,7 +112,7 @@ To start from a file instead of a vector, read a PHYLIP matrix with
 `NamedMatrix::from_relaxed_phylip()` and split it with `into_parts()`:
 
 ```rust
-use necom::clust::hier::{linkage_inplace, to_tree, Linkage};
+use necom::clust::{linkage_inplace, to_tree, Linkage};
 use necom::pairmat::NamedMatrix;
 
 fn main() -> anyhow::Result<()> {
@@ -147,7 +147,7 @@ fn main() -> anyhow::Result<()> {
     for (cluster_id, members) in clusters {
         let names: Vec<String> = members
             .iter()
-            .filter_map(|&id| tree.get_node(id).and_then(|n| n.name.clone()))
+            .filter_map(|&id| tree.get_node(id).and_then(|n| n.name().map(str::to_string)))
             .collect();
         println!("{}: {}", cluster_id, names.join(", "));
     }
@@ -177,7 +177,7 @@ twelve external metrics at once.
 ```rust
 use necom::eval::{evaluate, LabelMap};
 
-fn main() {
+fn main() -> anyhow::Result<()> {
     let mut truth = LabelMap::new();
     truth.insert("A".to_string(), 0);
     truth.insert("B".to_string(), 0);
@@ -188,10 +188,26 @@ fn main() {
     observed.insert("B".to_string(), 0);
     observed.insert("C".to_string(), 1);
 
-    let metrics = evaluate(&observed, &truth);
-    println!("ARI {:.3}  AMI {:.3}  V-measure {:.3}", metrics.ari, metrics.ami, metrics.v_measure);
+    let metrics = evaluate(&observed, &truth)?;
+
+    // Every metric is `Option<f64>`: `None` means "undefined for these inputs".
+    let show = |v: Option<f64>| match v {
+        Some(x) => format!("{x:.3}"),
+        None => "NA".to_string(),
+    };
+    println!(
+        "ARI {}  AMI {}  V-measure {}",
+        show(metrics.ari),
+        show(metrics.ami),
+        show(metrics.v_measure),
+    );
+    Ok(())
 }
 ```
+
+If the two partitions label partly different sample sets, `evaluate` is an `Err` rather than
+silently scoring the intersection. Use `evaluate_overlap` to score the shared samples on purpose;
+it is an `Err` when the two partitions share nothing at all.
 
 Distance-based and coordinate-based metrics are separate entry points
 (`silhouette_score`, `davies_bouldin_distance_score`, `calinski_harabasz_score`, …); see the `eval` module
@@ -202,22 +218,27 @@ docs for the exact input types.
 * **`NodeId` is not stable across `compact()`.** Nodes are removed lazily; `Tree::compact()`
   renumbers every surviving node, invalidating any `NodeId` you already hold. `algo::prune_nodes()`
   and friends compact internally, so re-query by name afterwards.
-* **Leaf order is traversal order, not file order.** `get_leaves()` and `get_leaf_names()` use an
-  explicit-stack DFS, so leaves come back depth-first with sibling order reversed — for
-  `((A,B),C)` you get `C, B, A`. Sort explicitly if you need a stable order.
+* **Leaf order is document order.** `get_leaves()`, `get_leaf_names()`, `get_names()`, and
+  `get_named_leaves()` all return nodes left to right as written in the Newick string, so
+  `((A,B),C)` gives `A, B, C`.
+* **Matrix reads can say "no value".** `get()` returns `Option`: `None` means the index is out of
+  bounds or nothing was stored. Algorithms read `get_or()`, which applies the implementation's
+  declared default (`ScoringMatrix`'s `same` / `missing`, or `0.0` for `NamedMatrix`). Writes go
+  through `set()`, which returns `Result` instead of dropping an out-of-bounds write.
 * **Matrix distances are `f32`, tree branch lengths are `f64`.** `CondensedMatrix` stores `f32`;
   `Node::length` and all tree distance queries use `f64`.
 * **`Node::set_length()` normalises bad input.** Zero, negative, `NaN`, and infinite lengths are
   stored as `None`; `Node::finite_length()` reports them as `0.0`.
 * **Rendering has two layers.** Convenience methods live on `Tree` (`to_newick`,
   `to_newick_with_format`, `to_newick_subtree`, `to_dot`, `to_svg`, `to_forest`); the same
-  functions are exposed as free functions under `phylo::tree::io`. `to_forest` returns a
+  functions are exposed as free functions under `phylo::tree`. `to_forest` returns a
   `Result` because a negative `height` is rejected; `0.0` selects cladogram mode.
 * **No feature flags, and no thread pool.** Every algorithm runs on the calling thread, so the
   library has no `rayon` dependency. Parallelise across inputs in your own code if you need to; the
   CLI's writer-thread + rayon helper stays in `necom-cli`.
-* **Output formatting is not your concern.** The `format` submodules in `clust` and `eval`
-  produce the exact text that the CLI prints; reuse them if you want identical output.
+* **Output formatting is not your concern.** `clust` re-exports `format_flat_clusters` /
+  `format_flat_clusters_with_rep` and `cut` re-exports `format_clusters`; they produce the exact
+  text that the CLI prints, so reuse them if you want identical output.
 
 ## Related documentation
 

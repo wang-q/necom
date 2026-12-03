@@ -3,7 +3,8 @@ use crate::phylo::node::NodeId;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 
-/// Get IDs of all leaves in subtree rooted at `id`.
+/// Get IDs of all leaves in subtree rooted at `id`, in document order
+/// (left to right in the Newick string).
 pub fn get_leaves(tree: &Tree, id: NodeId) -> Vec<NodeId> {
     let mut leaves = Vec::new();
     let mut stack = vec![id];
@@ -13,7 +14,8 @@ pub fn get_leaves(tree: &Tree, id: NodeId) -> Vec<NodeId> {
             if node.children.is_empty() {
                 leaves.push(curr);
             } else {
-                for &child in &node.children {
+                // Push in reverse so the stack pops children in document order.
+                for &child in node.children.iter().rev() {
                     stack.push(child);
                 }
             }
@@ -22,20 +24,22 @@ pub fn get_leaves(tree: &Tree, id: NodeId) -> Vec<NodeId> {
     leaves
 }
 
-/// Get names of all leaves in subtree.
-pub fn get_leaf_names(tree: &Tree, id: NodeId) -> Vec<Option<String>> {
+/// Get names of all leaves in subtree, in document order.
+pub fn get_leaf_names(tree: &Tree, id: NodeId) -> Vec<Option<&str>> {
     get_leaves(tree, id)
         .into_iter()
-        .map(|leaf_id| tree.get_node(leaf_id).and_then(|n| n.name.clone()))
+        .map(|leaf_id| tree.get_node(leaf_id).and_then(|n| n.name.as_deref()))
         .collect()
 }
 
-/// Return all node names in the tree.
-pub fn get_names(tree: &Tree) -> Vec<String> {
-    tree.nodes
-        .iter()
-        .filter(|n| !n.deleted)
-        .filter_map(|n| n.name.clone())
+/// Return all node names in the tree, in document order.
+pub fn get_names(tree: &Tree) -> Vec<&str> {
+    let Some(root) = tree.get_root() else {
+        return Vec::new();
+    };
+    super::traversal::preorder(tree, root)
+        .into_iter()
+        .filter_map(|id| tree.get_node(id).and_then(|n| n.name.as_deref()))
         .collect()
 }
 
@@ -153,7 +157,9 @@ pub fn has_branch_lengths(tree: &Tree) -> bool {
 }
 
 /// Calculate diameter (longest path between any two nodes).
-pub fn diameter(tree: &Tree, weighted: bool) -> f64 {
+///
+/// `None` for an empty tree.
+pub fn diameter(tree: &Tree, weighted: bool) -> Option<f64> {
     #[derive(Clone, Copy)]
     struct Dist(f64);
 
@@ -177,10 +183,7 @@ pub fn diameter(tree: &Tree, weighted: bool) -> f64 {
         }
     }
 
-    let root = match tree.get_root() {
-        Some(r) => r,
-        None => return 0.0,
-    };
+    let root = tree.get_root()?;
 
     let get_furthest = |start: NodeId| -> (NodeId, f64) {
         let mut dist = HashMap::new();
@@ -235,7 +238,7 @@ pub fn diameter(tree: &Tree, weighted: bool) -> f64 {
 
     let (node_a, _) = get_furthest(root);
     let (_, diam) = get_furthest(node_a);
-    diam
+    Some(diam)
 }
 
 /// Compute height of each node (max distance to a leaf in its subtree).
@@ -577,7 +580,7 @@ mod tests {
         // ((A,B),(C,D)) - unweighted diameter is 4 edges between any two leaves
         // across the root (e.g., A to C).
         let tree = Tree::from_newick("((A,B),(C,D));").unwrap();
-        assert_eq!(diameter(&tree, false), 4.0);
+        assert_eq!(diameter(&tree, false), Some(4.0));
     }
 
     #[test]
@@ -586,7 +589,7 @@ mod tests {
         // BFS would prefer the node discovered first, but the true weighted
         // diameter is the longest root-to-leaf path sum: B -> root -> D = 0.9.
         let tree = Tree::from_newick("((A:0.1,B:0.5):0.2,(C:0.1,D:0.1):0.1);").unwrap();
-        let diam = diameter(&tree, true);
+        let diam = diameter(&tree, true).expect("non-empty tree");
         assert!(
             (diam - 0.9).abs() < 1e-9,
             "expected diameter 0.9, got {}",

@@ -6,10 +6,6 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
-/// Large finite proxy for infinity used when inter-centroid distance is zero
-/// in Davies-Bouldin (avoids division by zero while keeping finite arithmetic).
-const DB_INFINITY_PROXY: f64 = 1e10;
-
 /// Penalty applied in Wemmert-Gancarski when a point coincides with another
 /// centroid (inter-cluster distance collapses to zero).
 const WG_COINCIDENT_PENALTY: f64 = 10.0;
@@ -135,20 +131,25 @@ impl Coordinates {
 /// where similarity is the ratio of within-cluster distances to between-cluster distances.
 ///
 /// The minimum score is zero, with lower values indicating better clustering.
-pub fn davies_bouldin_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
+///
+/// Returns `None` when the score cannot be reported: when a partition sample is
+/// missing from `coords`, when there are fewer than two clusters (the index is
+/// undefined), or when two cluster centroids coincide while their scatter is
+/// non-zero (the ratio diverges).
+pub fn davies_bouldin_score(partition: &LabelMap, coords: &Coordinates) -> Option<f64> {
     // 1. Group items by cluster
     let mut clusters: HashMap<u32, Vec<&String>> = HashMap::new();
     for (item, &cluster_id) in partition {
         if !coords.data.contains_key(item) {
-            return f64::NAN;
+            return None;
         }
         clusters.entry(cluster_id).or_default().push(item);
     }
 
     let n_clusters = clusters.len();
     if n_clusters < 2 {
-        // DB Index is undefined for < 2 clusters. Return 0.0 for consistency.
-        return 0.0;
+        // The index is undefined for fewer than two clusters.
+        return None;
     }
 
     // 2. Calculate Centroids and Scatter (Average Intra-cluster Distance)
@@ -168,10 +169,7 @@ pub fn davies_bouldin_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
         // Calculate Centroid
         let mut centroid = vec![0.0; coords.dim];
         for item in members {
-            let vec = match coords.data.get(*item) {
-                Some(v) => v,
-                None => return f64::NAN,
-            };
+            let vec = coords.data.get(*item)?;
             for (d, val) in vec.iter().enumerate() {
                 centroid[d] += val;
             }
@@ -183,10 +181,7 @@ pub fn davies_bouldin_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
         // Calculate Scatter (Average distance to centroid)
         let mut sum_dist = 0.0;
         for item in members {
-            let vec = match coords.data.get(*item) {
-                Some(v) => v,
-                None => return f64::NAN,
-            };
+            let vec = coords.data.get(*item)?;
             sum_dist += euclidean_dist(vec, &centroid);
         }
         let scatter = sum_dist / n_members as f64;
@@ -210,13 +205,14 @@ pub fn davies_bouldin_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
 
             let dist_centroids = euclidean_dist(&stat_i.centroid, &stat_j.centroid);
 
-            // If centroids overlap perfectly, R_ij is undefined (infinity).
-            // We use a large number proxy if scatter > 0, or 0.0 if scatter is also 0.
+            // If centroids overlap perfectly, R_ij diverges unless both
+            // clusters are also perfectly compact (scatter zero), in which case
+            // the ratio is a well-defined 0.
             let r_ij = if dist_centroids == 0.0 {
                 if stat_i.scatter + stat_j.scatter == 0.0 {
                     0.0
                 } else {
-                    DB_INFINITY_PROXY
+                    return None;
                 }
             } else {
                 (stat_i.scatter + stat_j.scatter) / dist_centroids
@@ -229,7 +225,7 @@ pub fn davies_bouldin_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
         total_db += max_r;
     }
 
-    total_db / stats.len() as f64
+    Some(total_db / stats.len() as f64)
 }
 
 /// Calculate Calinski-Harabasz Index
@@ -245,18 +241,20 @@ pub fn davies_bouldin_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
 ///
 /// Higher values indicate better clustering.
 ///
-/// Degenerate cases:
-/// - If both WGSS and BGSS are zero (all points identical), returns `0.0`.
-/// - If WGSS is zero but BGSS is positive (perfectly compact, separated
-///   clusters), the score is unbounded and `f64::INFINITY` is returned,
-///   which the output formatter renders as `NA`.
-pub fn calinski_harabasz_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
+/// Returns `None` when the score cannot be reported: when a partition sample is
+/// missing from `coords`, when there are fewer than two clusters or not enough
+/// samples, or when the within-group scatter is zero (all points coincide with
+/// their centroid), which makes the ratio divergent or undefined.
+pub fn calinski_harabasz_score(
+    partition: &LabelMap,
+    coords: &Coordinates,
+) -> Option<f64> {
     // 1. Group items by cluster
     let mut clusters: HashMap<u32, Vec<&String>> = HashMap::new();
     let mut all_items = Vec::new();
     for (item, &cluster_id) in partition {
         if !coords.data.contains_key(item) {
-            return f64::NAN;
+            return None;
         }
         clusters.entry(cluster_id).or_default().push(item);
         all_items.push(item);
@@ -266,16 +264,13 @@ pub fn calinski_harabasz_score(partition: &LabelMap, coords: &Coordinates) -> f6
     let n_samples = all_items.len();
 
     if n_clusters < 2 || n_samples <= n_clusters {
-        return 0.0;
+        return None;
     }
 
     // 2. Calculate Global Centroid
     let mut global_centroid = vec![0.0; coords.dim];
     for item in &all_items {
-        let vec = coords
-            .data
-            .get(*item)
-            .expect("partition samples verified above");
+        let vec = coords.data.get(*item)?;
         for (d, val) in vec.iter().enumerate() {
             global_centroid[d] += val;
         }
@@ -297,10 +292,7 @@ pub fn calinski_harabasz_score(partition: &LabelMap, coords: &Coordinates) -> f6
         // Cluster Centroid
         let mut cluster_centroid = vec![0.0; coords.dim];
         for item in members {
-            let vec = match coords.data.get(*item) {
-                Some(v) => v,
-                None => return f64::NAN,
-            };
+            let vec = coords.data.get(*item)?;
             for (d, val) in vec.iter().enumerate() {
                 cluster_centroid[d] += val;
             }
@@ -315,29 +307,20 @@ pub fn calinski_harabasz_score(partition: &LabelMap, coords: &Coordinates) -> f6
 
         // WGSS contribution: sum ||x - C_k||^2
         for item in members {
-            let vec = match coords.data.get(*item) {
-                Some(v) => v,
-                None => return f64::NAN,
-            };
+            let vec = coords.data.get(*item)?;
             wgss += euclidean_dist(vec, &cluster_centroid).powi(2);
         }
     }
 
     if wgss == 0.0 {
-        if bgss == 0.0 {
-            // All points coincide with both their cluster centroids and the
-            // global centroid (e.g., all points identical). This is a
-            // degenerate input, not a "perfect" clustering — return 0.0 for
-            // consistency with other degenerate cases.
-            0.0
-        } else {
-            // Clusters are perfectly compact (zero within-cluster scatter)
-            // but have distinct centroids. The CH score is unbounded above.
-            f64::INFINITY
-        }
+        // Zero within-group scatter makes the ratio divergent (separated
+        // clusters) or undefined (all points identical). Neither is reportable.
+        None
     } else {
-        (bgss / (n_clusters as f64 - 1.0))
-            / (wgss / (n_samples as f64 - n_clusters as f64))
+        Some(
+            (bgss / (n_clusters as f64 - 1.0))
+                / (wgss / (n_samples as f64 - n_clusters as f64)),
+        )
     }
 }
 
@@ -352,13 +335,17 @@ pub fn calinski_harabasz_score(partition: &LabelMap, coords: &Coordinates) -> f6
 /// - D_B: Max distance between cluster centroids
 ///
 /// Higher values indicate better clustering.
-pub fn pbm_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
+///
+/// Returns `None` when the score cannot be reported: when a partition sample is
+/// missing from `coords`, when there are fewer than two clusters or not enough
+/// samples, or when the within-cluster scatter is zero (the ratio diverges).
+pub fn pbm_score(partition: &LabelMap, coords: &Coordinates) -> Option<f64> {
     // 1. Group items by cluster
     let mut clusters: HashMap<u32, Vec<&String>> = HashMap::new();
     let mut all_items = Vec::new();
     for (item, &cluster_id) in partition {
         if !coords.data.contains_key(item) {
-            return f64::NAN;
+            return None;
         }
         clusters.entry(cluster_id).or_default().push(item);
         all_items.push(item);
@@ -368,16 +355,13 @@ pub fn pbm_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
     let n_samples = all_items.len();
 
     if k < 2 || n_samples <= k {
-        return 0.0;
+        return None;
     }
 
     // 2. Calculate Global Centroid
     let mut global_centroid = vec![0.0; coords.dim];
     for item in &all_items {
-        let vec = coords
-            .data
-            .get(*item)
-            .expect("partition samples verified above");
+        let vec = coords.data.get(*item)?;
         for (d, val) in vec.iter().enumerate() {
             global_centroid[d] += val;
         }
@@ -389,10 +373,7 @@ pub fn pbm_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
     // 3. Calculate E_T (Total Scatter)
     let mut e_t = 0.0;
     for item in &all_items {
-        let vec = coords
-            .data
-            .get(*item)
-            .expect("partition samples verified above");
+        let vec = coords.data.get(*item)?;
         e_t += euclidean_dist(vec, &global_centroid);
     }
 
@@ -409,10 +390,7 @@ pub fn pbm_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
         // Cluster Centroid
         let mut cluster_centroid = vec![0.0; coords.dim];
         for item in members {
-            let vec = match coords.data.get(*item) {
-                Some(v) => v,
-                None => return f64::NAN,
-            };
+            let vec = coords.data.get(*item)?;
             for (d, val) in vec.iter().enumerate() {
                 cluster_centroid[d] += val;
             }
@@ -423,10 +401,7 @@ pub fn pbm_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
 
         // E_W contribution
         for item in members {
-            let vec = match coords.data.get(*item) {
-                Some(v) => v,
-                None => return f64::NAN,
-            };
+            let vec = coords.data.get(*item)?;
             e_w += euclidean_dist(vec, &cluster_centroid);
         }
 
@@ -434,7 +409,8 @@ pub fn pbm_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
     }
 
     if e_w == 0.0 {
-        return if e_t > 0.0 { f64::INFINITY } else { 0.0 };
+        // Zero within-cluster scatter makes the ratio divergent.
+        return None;
     }
 
     // 5. Calculate D_B (Max distance between centroids)
@@ -450,7 +426,7 @@ pub fn pbm_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
 
     // PBM = ( 1/K * E_T / E_W * D_B )^2
     let term = (1.0 / k as f64) * (e_t / e_w) * d_b;
-    term * term
+    Some(term * term)
 }
 
 /// Calculate Ball-Hall Index
@@ -460,19 +436,22 @@ pub fn pbm_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
 /// This is the mean of the mean dispersion of each cluster.
 /// Lower values indicate more compact clusters.
 /// Often used with Elbow method (looking for large difference).
-pub fn ball_hall_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
+///
+/// Returns `None` when a partition sample is missing from `coords` or when the
+/// partition is empty (there is no mean to take).
+pub fn ball_hall_score(partition: &LabelMap, coords: &Coordinates) -> Option<f64> {
     // 1. Group items by cluster
     let mut clusters: HashMap<u32, Vec<&String>> = HashMap::new();
     for (item, &cluster_id) in partition {
         if !coords.data.contains_key(item) {
-            return f64::NAN;
+            return None;
         }
         clusters.entry(cluster_id).or_default().push(item);
     }
 
     let k = clusters.len();
     if k == 0 {
-        return 0.0;
+        return None;
     }
 
     let mut sum_mean_dispersion = 0.0;
@@ -486,10 +465,7 @@ pub fn ball_hall_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
         // Cluster Centroid
         let mut cluster_centroid = vec![0.0; coords.dim];
         for item in members {
-            let vec = match coords.data.get(*item) {
-                Some(v) => v,
-                None => return f64::NAN,
-            };
+            let vec = coords.data.get(*item)?;
             for (d, val) in vec.iter().enumerate() {
                 cluster_centroid[d] += val;
             }
@@ -501,17 +477,14 @@ pub fn ball_hall_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
         // Sum of squared distances
         let mut sum_sq_dist = 0.0;
         for item in members {
-            let vec = match coords.data.get(*item) {
-                Some(v) => v,
-                None => return f64::NAN,
-            };
+            let vec = coords.data.get(*item)?;
             sum_sq_dist += euclidean_dist(vec, &cluster_centroid).powi(2);
         }
 
         sum_mean_dispersion += sum_sq_dist / n_members as f64;
     }
 
-    sum_mean_dispersion / k as f64
+    Some(sum_mean_dispersion / k as f64)
 }
 
 fn euclidean_dist(v1: &[f64], v2: &[f64]) -> f64 {
@@ -532,13 +505,17 @@ fn euclidean_dist(v1: &[f64], v2: &[f64]) -> f64 {
 /// - N: Total number of points
 ///
 /// Lower values indicate better clustering.
-pub fn xie_beni_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
+///
+/// Returns `None` when the score cannot be reported: when a partition sample is
+/// missing from `coords`, when there are fewer than two clusters or not enough
+/// samples, or when two centroids coincide (the denominator is zero).
+pub fn xie_beni_score(partition: &LabelMap, coords: &Coordinates) -> Option<f64> {
     // 1. Group items by cluster
     let mut clusters: HashMap<u32, Vec<&String>> = HashMap::new();
     let mut all_items = Vec::new();
     for (item, &cluster_id) in partition {
         if !coords.data.contains_key(item) {
-            return f64::NAN;
+            return None;
         }
         clusters.entry(cluster_id).or_default().push(item);
         all_items.push(item);
@@ -548,7 +525,7 @@ pub fn xie_beni_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
     let n_samples = all_items.len();
 
     if k < 2 || n_samples <= k {
-        return 0.0;
+        return None;
     }
 
     // 2. Calculate WGSS and Centroids
@@ -564,10 +541,7 @@ pub fn xie_beni_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
         // Cluster Centroid
         let mut cluster_centroid = vec![0.0; coords.dim];
         for item in members {
-            let vec = match coords.data.get(*item) {
-                Some(v) => v,
-                None => return f64::NAN,
-            };
+            let vec = coords.data.get(*item)?;
             for (d, val) in vec.iter().enumerate() {
                 cluster_centroid[d] += val;
             }
@@ -578,10 +552,7 @@ pub fn xie_beni_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
 
         // WGSS contribution
         for item in members {
-            let vec = match coords.data.get(*item) {
-                Some(v) => v,
-                None => return f64::NAN,
-            };
+            let vec = coords.data.get(*item)?;
             wgss += euclidean_dist(vec, &cluster_centroid).powi(2);
         }
 
@@ -600,11 +571,11 @@ pub fn xie_beni_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
     }
 
     if min_sq_dist == 0.0 {
-        return f64::INFINITY;
+        return None;
     }
 
     // XB = WGSS / (N * min_sq_dist)
-    wgss / (n_samples as f64 * min_sq_dist)
+    Some(wgss / (n_samples as f64 * min_sq_dist))
 }
 
 /// Calculate Wemmert-Gancarski Index (Wemmert & Gancarski, 2002)
@@ -615,13 +586,19 @@ pub fn xie_beni_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
 ///
 /// Measures compactness relative to separation for each point.
 /// Higher values indicate better clustering (range [0, 1]).
-pub fn wemmert_gancarski_score(partition: &LabelMap, coords: &Coordinates) -> f64 {
+///
+/// Returns `None` when a partition sample is missing from `coords`, or when
+/// there are fewer than two clusters or not enough samples.
+pub fn wemmert_gancarski_score(
+    partition: &LabelMap,
+    coords: &Coordinates,
+) -> Option<f64> {
     // 1. Group items by cluster
     let mut clusters: HashMap<u32, Vec<&String>> = HashMap::new();
     let mut all_items = Vec::new();
     for (item, &cluster_id) in partition {
         if !coords.data.contains_key(item) {
-            return f64::NAN;
+            return None;
         }
         clusters.entry(cluster_id).or_default().push(item);
         all_items.push(item);
@@ -631,7 +608,7 @@ pub fn wemmert_gancarski_score(partition: &LabelMap, coords: &Coordinates) -> f6
     let n_samples = all_items.len();
 
     if k < 2 || n_samples <= k {
-        return 0.0;
+        return None;
     }
 
     // 2. Calculate Centroids
@@ -645,10 +622,7 @@ pub fn wemmert_gancarski_score(partition: &LabelMap, coords: &Coordinates) -> f6
         }
         let mut cluster_centroid = vec![0.0; coords.dim];
         for item in members {
-            let vec = match coords.data.get(*item) {
-                Some(v) => v,
-                None => return f64::NAN,
-            };
+            let vec = coords.data.get(*item)?;
             for (d, val) in vec.iter().enumerate() {
                 cluster_centroid[d] += val;
             }
@@ -672,10 +646,7 @@ pub fn wemmert_gancarski_score(partition: &LabelMap, coords: &Coordinates) -> f6
         let mut sum_r = 0.0;
 
         for item in members {
-            let vec = match coords.data.get(*item) {
-                Some(v) => v,
-                None => return f64::NAN,
-            };
+            let vec = coords.data.get(*item)?;
             let dist_intra = euclidean_dist(vec, current_centroid);
 
             // Find min dist to other centroids
@@ -704,5 +675,5 @@ pub fn wemmert_gancarski_score(partition: &LabelMap, coords: &Coordinates) -> f6
         weighted_j_sum += (n_members as f64 / n_samples as f64) * j_k;
     }
 
-    weighted_j_sum
+    Some(weighted_j_sum)
 }

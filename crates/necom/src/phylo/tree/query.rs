@@ -195,14 +195,14 @@ pub fn is_clade(tree: &Tree, nodes: &[NodeId]) -> bool {
     nodes.len() >= 2 && is_monophyletic(tree, nodes)
 }
 
-/// Collect IDs of all named leaves (children.is_empty() && name.is_some()) in the subtree rooted at `id`.
-pub fn get_named_leaves(tree: &Tree, id: NodeId) -> BTreeSet<NodeId> {
-    let mut result = BTreeSet::new();
-    let subtree_nodes = tree.get_subtree(id);
-    for nid in subtree_nodes {
+/// Collect IDs of all named leaves (children.is_empty() && name.is_some()) in
+/// the subtree rooted at `id`, in document order.
+pub fn get_named_leaves(tree: &Tree, id: NodeId) -> Vec<NodeId> {
+    let mut result = Vec::new();
+    for nid in tree.get_subtree(id) {
         if let Some(node) = tree.get_node(nid) {
             if node.children.is_empty() && node.name.is_some() {
-                result.insert(nid);
+                result.push(nid);
             }
         }
     }
@@ -210,7 +210,9 @@ pub fn get_named_leaves(tree: &Tree, id: NodeId) -> BTreeSet<NodeId> {
 }
 
 /// Get height of a node (max distance to any leaf in its subtree).
-pub fn get_height(tree: &Tree, id: NodeId, weighted: bool) -> f64 {
+///
+/// `None` when `id` is missing or deleted.
+pub fn get_height(tree: &Tree, id: NodeId, weighted: bool) -> Option<f64> {
     let mut heights: HashMap<NodeId, f64> = HashMap::new();
     for node_id in tree.postorder(id) {
         if let Some(node) = tree.get_node(node_id) {
@@ -233,7 +235,7 @@ pub fn get_height(tree: &Tree, id: NodeId, weighted: bool) -> f64 {
             }
         }
     }
-    heights.get(&id).copied().unwrap_or(0.0)
+    heights.get(&id).copied()
 }
 
 /// Count number of descendants (all nodes in subtree excluding self).
@@ -274,7 +276,7 @@ pub fn get_node_by_name(tree: &Tree, name: &str) -> Option<NodeId> {
 
 /// Find the medoid index among `ids` (min sum of pairwise branch-length distances).
 ///
-/// Used by `cut::partition::find_representative` for `--rep medoid` in `necom cut`.
+/// Used by `cut::find_representative` for `--rep medoid` in `necom cut`.
 pub(crate) fn tree_medoid(tree: &Tree, ids: &[NodeId]) -> Option<usize> {
     if ids.is_empty() {
         return None;

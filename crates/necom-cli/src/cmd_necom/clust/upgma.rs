@@ -1,6 +1,5 @@
 use anyhow::Context;
 use clap::{ArgMatches, Command};
-use necom::clust::upgma;
 use std::io::Write;
 
 /// Build the clap subcommand for upgma.
@@ -26,7 +25,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     )?;
 
     // Build tree
-    let tree = upgma::upgma(&matrix)?;
+    let tree = necom::clust::upgma(&matrix)?;
 
     // Output tree
     let mut writer = crate::libs::io::writer(outfile)

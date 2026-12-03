@@ -20,8 +20,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let infile = args
         .get_one::<String>("infile")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
-    // clust_format has a clap default value, so unwrap is safe.
-    let opt_format = args.get_one::<String>("clust_format").unwrap();
+    let opt_format = crate::libs::args::cluster_format(args)?;
     let outfile = crate::libs::args::get_outfile(args);
 
     // 2. Load Graph & Clustering (before opening writer so input failures do
@@ -31,12 +30,10 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let (names_vec, mut scc) = necom::clust::connected_components(reader)?;
 
     // 3. Output
-    let out = necom::clust::format::format_flat_clusters(
-        &mut scc,
-        &names_vec,
-        opt_format,
-        |c| c.first().copied(),
-    )?;
+    let out =
+        necom::clust::format_flat_clusters(&mut scc, &names_vec, opt_format, |c| {
+            c.first().copied()
+        })?;
 
     let mut writer = crate::libs::io::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;

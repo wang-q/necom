@@ -9,19 +9,19 @@
 //! # Example
 //!
 //! ```rust
-//! use necom::clust::k_medoids::KMedoids;
+//! use necom::clust::KMedoids;
 //! use necom::pairmat::ScoringMatrix;
 //!
 //! // Create a distance matrix for 5 points
 //! let mut sm = ScoringMatrix::<f32>::with_size_and_defaults(5, 0.0, 100.0);
 //!
 //! // Cluster 1: {0, 1}
-//! sm.set(0, 1, 1.0);
+//! sm.set(0, 1, 1.0).unwrap();
 //!
 //! // Cluster 2: {2, 3, 4}
-//! sm.set(2, 3, 1.0);
-//! sm.set(2, 4, 1.0);
-//! sm.set(3, 4, 1.0);
+//! sm.set(2, 3, 1.0).unwrap();
+//! sm.set(2, 4, 1.0).unwrap();
+//! sm.set(3, 4, 1.0).unwrap();
 //!
 //! // Distances between clusters are large (default 100.0)
 //!
@@ -111,7 +111,7 @@ impl KMedoids {
                     let mut closest_c_idx = 0;
 
                     for (c_idx, &medoid) in medoids.iter().enumerate() {
-                        let d = matrix.get(i, medoid);
+                        let d = matrix.get_or(i, medoid);
                         if d < min_dist {
                             min_dist = d;
                             closest_c_idx = c_idx;
@@ -145,7 +145,7 @@ impl KMedoids {
                     for &candidate in points {
                         let mut sum_dist = 0.0;
                         for &peer in points {
-                            sum_dist += matrix.get(candidate, peer);
+                            sum_dist += matrix.get_or(candidate, peer);
                         }
                         if sum_dist < min_sum_dist {
                             min_sum_dist = sum_dist;
@@ -162,7 +162,7 @@ impl KMedoids {
             let mut total_cost = 0.0;
             for i in 0..n {
                 let medoid = medoids[assignment[i]];
-                total_cost += matrix.get(i, medoid);
+                total_cost += matrix.get_or(i, medoid);
             }
 
             if total_cost < best_cost {
@@ -191,8 +191,8 @@ mod tests {
         // Create a distance matrix for 4 points
         // 0-1 are close, 2-3 are close
         let mut sm = ScoringMatrix::<f32>::with_size_and_defaults(4, 0.0, 10.0);
-        sm.set(0, 1, 1.0);
-        sm.set(2, 3, 1.0);
+        sm.set(0, 1, 1.0).unwrap();
+        sm.set(2, 3, 1.0).unwrap();
 
         let kmedoids = KMedoids::new(2, 100, 10).with_seed(42);
         let clusters = kmedoids.perform_clustering(&sm);
@@ -253,8 +253,8 @@ mod tests {
         // Create a distance matrix for 4 points
         // 0-1 are close, 2-3 are close
         let mut sm = ScoringMatrix::<f32>::with_size_and_defaults(4, 0.0, 10.0);
-        sm.set(0, 1, 1.0);
-        sm.set(2, 3, 1.0);
+        sm.set(0, 1, 1.0).unwrap();
+        sm.set(2, 3, 1.0).unwrap();
 
         let kmedoids = KMedoids::new(2, 100, 10).with_seed(42);
         let clusters1 = kmedoids.perform_clustering(&sm);
@@ -267,8 +267,8 @@ mod tests {
     fn test_kmedoids_max_iter_zero() {
         // max_iter=0 short-circuits to an empty result, matching k=0 and runs=0.
         let mut sm = ScoringMatrix::<f32>::with_size_and_defaults(4, 0.0, 10.0);
-        sm.set(0, 1, 1.0);
-        sm.set(2, 3, 1.0);
+        sm.set(0, 1, 1.0).unwrap();
+        sm.set(2, 3, 1.0).unwrap();
 
         let kmedoids = KMedoids::new(2, 0, 1).with_seed(42);
         let clusters = kmedoids.perform_clustering(&sm);

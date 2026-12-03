@@ -1,7 +1,12 @@
 //! Arena-based tree representation and operations.
 //!
 //! Provides the core `Tree` type plus modules for traversal, topology
-//! operations, statistics, queries, and format I/O.
+//! operations, statistics, and queries.
+//!
+//! Format I/O is re-exported from this module rather than exposed as a
+//! submodule. Both a method and a free function exist for most formats: use
+//! the method (`tree.to_newick()`) for a single tree, and the free function
+//! (`to_newick(&tree)`, `from_reader`) when streaming or handling a forest.
 
 /// Tree ordering and rotation algorithms.
 pub mod algo;
@@ -9,8 +14,7 @@ pub mod algo;
 pub mod balance;
 /// Distance calculations between nodes.
 pub mod distance;
-/// Newick, DOT, SVG, and Forest format I/O.
-pub mod io;
+mod io;
 /// Topology operations (add, remove, reroot, collapse, etc.).
 pub mod ops;
 /// Path, LCA, and monophyly queries.
@@ -24,10 +28,15 @@ mod tests;
 /// Tree traversal algorithms.
 pub mod traversal;
 
-pub use ops::AnnotationMode;
+pub use io::{
+    compute_scale_bar, escape_nhx_value, format_display_text, from_file, from_reader,
+    parse_visual_props, to_dot, to_forest, to_newick, to_newick_subtree,
+    to_newick_with_format, to_svg, SvgOptions,
+};
+pub use ops::{AnnotationMode, StripTopology};
 
 use super::node::{Node, NodeId};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 /// Arena-based phylogenetic tree.
 #[derive(Debug, Default, Clone)]
@@ -81,49 +90,63 @@ impl Tree {
         self.nodes.get_mut(id).filter(|n| !n.deleted)
     }
 
-    /// Set the name of a node, returning `false` when it is missing or deleted.
-    pub fn set_node_name(&mut self, id: NodeId, name: impl Into<String>) -> bool {
+    /// Set the name of a node.
+    ///
+    /// Bails when the node is missing or deleted.
+    pub fn set_node_name(
+        &mut self,
+        id: NodeId,
+        name: impl Into<String>,
+    ) -> anyhow::Result<()> {
         match self.get_node_mut(id) {
             Some(node) => {
                 node.set_name(name);
-                true
+                Ok(())
             }
-            None => false,
+            None => anyhow::bail!("node {} not found or deleted", id),
         }
     }
 
     /// Attach a structured (e.g. NHX) property to a node.
     ///
-    /// Returns `false` when the node is missing or deleted.
-    pub fn set_node_property(&mut self, id: NodeId, key: &str, value: &str) -> bool {
+    /// Bails when the node is missing or deleted.
+    pub fn set_node_property(
+        &mut self,
+        id: NodeId,
+        key: &str,
+        value: &str,
+    ) -> anyhow::Result<()> {
         match self.get_node_mut(id) {
             Some(node) => {
                 node.add_property(key, value);
-                true
+                Ok(())
             }
-            None => false,
+            None => anyhow::bail!("node {} not found or deleted", id),
         }
     }
 
-    /// Set the length of a node's branch, returning `false` when it is missing
-    /// or deleted.
+    /// Set the length of a node's branch.
     ///
-    /// Non-finite and non-positive lengths are stored as "no length", so
-    /// `NaN`, `-1.0`, and `0.0` all clear the branch length.
-    pub fn set_node_length(&mut self, id: NodeId, length: f64) -> bool {
+    /// Bails when the node is missing or deleted. Non-finite and non-positive
+    /// lengths are stored as "no length", so `NaN`, `-1.0`, and `0.0` all clear
+    /// the branch length.
+    pub fn set_node_length(&mut self, id: NodeId, length: f64) -> anyhow::Result<()> {
         match self.get_node_mut(id) {
             Some(node) => {
                 node.set_length(length);
-                true
+                Ok(())
             }
-            None => false,
+            None => anyhow::bail!("node {} not found or deleted", id),
         }
     }
 
     /// Detach a node and its subtree from its parent without deleting it.
     ///
     /// The detached node becomes parentless. Bails when the node is missing or
-    /// deleted.
+    /// deleted. The subtree stays in the arena, so [`Self::len`] still counts
+    /// it even though no traversal from the root reaches it — this is the only
+    /// remaining way to produce such a state, since [`Self::remove_node`] is
+    /// always recursive.
     pub fn detach_node(&mut self, id: NodeId) -> anyhow::Result<()> {
         let parent = match self.get_node(id) {
             Some(node) => node.parent(),
@@ -160,9 +183,27 @@ impl Tree {
         ops::add_child(self, parent_id, child_id)
     }
 
-    /// Remove a node, optionally recursively removing its subtree.
-    pub fn remove_node(&mut self, id: NodeId, recursive: bool) {
-        ops::remove_node(self, id, recursive)
+    /// Remove a node and its whole subtree.
+    ///
+    /// Bails when the node is missing or already deleted. Use
+    /// [`Self::detach_node`] to detach a subtree without deleting it.
+    pub fn remove_node(&mut self, id: NodeId) -> anyhow::Result<()> {
+        if self.get_node(id).is_none() {
+            anyhow::bail!("node {} not found or deleted", id);
+        }
+        ops::remove_node(self, id, true);
+        Ok(())
+    }
+
+    /// Delete `id` itself while keeping its children in the arena.
+    ///
+    /// The children lose their parent (`parent` becomes `None`), so they stay
+    /// alive but unreachable from the root. Reattach them first if they must
+    /// remain in the tree; the usual pattern is to promote the only child and
+    /// then delete the old parent. Unknown or deleted ids are a no-op; the
+    /// caller is expected to have a live id from the same tree.
+    pub(crate) fn remove_node_keeping_children(&mut self, id: NodeId) {
+        ops::remove_node(self, id, false)
     }
 
     /// Collapse an internal node by splicing its children to its parent.
@@ -204,21 +245,12 @@ impl Tree {
         ops::deroot(self)
     }
 
-    /// Strip branch lengths, comments, and/or labels according to flags.
-    pub fn strip_topology(
-        &mut self,
-        keep_length: bool,
-        keep_comment: bool,
-        remove_internal_labels: bool,
-        remove_leaf_labels: bool,
-    ) {
-        ops::strip_topology(
-            self,
-            keep_length,
-            keep_comment,
-            remove_internal_labels,
-            remove_leaf_labels,
-        );
+    /// Strip branch lengths, comments, and/or labels.
+    ///
+    /// [`StripTopology`] defaults to stripping everything; each `keep_*` flag
+    /// opts one attribute back in.
+    pub fn strip_topology(&mut self, opts: StripTopology) {
+        ops::strip_topology(self, opts);
     }
 
     /// Replace node names or append NHX-style annotations from a mapping.
@@ -321,6 +353,9 @@ impl Tree {
 
     /// Distance between two nodes in an explicit unit (`true` = sum of branch
     /// lengths, `false` = edge count).
+    ///
+    /// Prefer this over [`Self::node_distance`] in loops: pick the unit once and
+    /// reuse it, so the tree is not rescanned per call.
     pub fn node_distance_in(
         &self,
         a: NodeId,
@@ -353,13 +388,15 @@ impl Tree {
         query::is_clade(self, nodes)
     }
 
-    /// Collect IDs of all named leaves in the subtree rooted at `id`.
-    pub fn get_named_leaves(&self, id: NodeId) -> BTreeSet<NodeId> {
+    /// IDs of all named leaves under `id`, in document order.
+    pub fn get_named_leaves(&self, id: NodeId) -> Vec<NodeId> {
         query::get_named_leaves(self, id)
     }
 
     /// Get height of a node (max distance to any leaf in its subtree).
-    pub fn get_height(&self, id: NodeId, weighted: bool) -> f64 {
+    ///
+    /// `None` when `id` is missing or deleted.
+    pub fn get_height(&self, id: NodeId, weighted: bool) -> Option<f64> {
         query::get_height(self, id, weighted)
     }
 
@@ -367,8 +404,7 @@ impl Tree {
 
     /// Return IDs of all leaves in the tree.
     ///
-    /// Leaves are visited by an explicit stack walk, so siblings come out in
-    /// reverse document order: `((A,B),C)` yields `C, B, A`.
+    /// Leaf IDs in document order (left to right in the Newick string).
     pub fn get_leaves(&self) -> Vec<NodeId> {
         if let Some(root) = self.root {
             stat::get_leaves(self, root)
@@ -377,8 +413,8 @@ impl Tree {
         }
     }
 
-    /// Return names of all leaves in the tree, in [`Tree::get_leaves`] order.
-    pub fn get_leaf_names(&self) -> Vec<Option<String>> {
+    /// Leaf names in document order; `None` for unnamed leaves.
+    pub fn get_leaf_names(&self) -> Vec<Option<&str>> {
         if let Some(root) = self.root {
             stat::get_leaf_names(self, root)
         } else {
@@ -397,25 +433,30 @@ impl Tree {
     }
 
     /// Calculate the weighted tree diameter (longest path using branch lengths).
-    pub fn diameter_weighted(&self) -> f64 {
+    ///
+    /// `None` for an empty tree.
+    pub fn diameter_weighted(&self) -> Option<f64> {
         stat::diameter(self, true)
     }
 
     /// Calculate the unweighted tree diameter (longest path by edge count).
-    pub fn diameter_unweighted(&self) -> f64 {
+    ///
+    /// `None` for an empty tree.
+    pub fn diameter_unweighted(&self) -> Option<f64> {
         stat::diameter(self, false)
     }
 
     /// Calculate the tree diameter (longest path between any two nodes).
     ///
-    /// This is an alias for [`Self::diameter_weighted`] for backward
-    /// compatibility.
-    pub fn diameter(&self) -> f64 {
+    /// This is an alias for [`Self::diameter_weighted`], which sums branch
+    /// lengths; use [`Self::diameter_unweighted`] for edge counts.
+    pub fn diameter(&self) -> Option<f64> {
         self.diameter_weighted()
     }
 
-    /// Return all node names in the tree, in arena insertion order.
-    pub fn get_names(&self) -> Vec<String> {
+    /// Return all node names in document order (internal nodes included,
+    /// unnamed nodes skipped).
+    pub fn get_names(&self) -> Vec<&str> {
         stat::get_names(self)
     }
 
@@ -480,8 +521,8 @@ impl Tree {
     }
 
     /// Serialize the tree to SVG format.
-    pub fn to_svg(&self, height: f64, vskip: f64, width: f64) -> String {
-        io::to_svg(self, height, vskip, width)
+    pub fn to_svg(&self, opts: SvgOptions) -> String {
+        io::to_svg(self, opts)
     }
 
     /// Serialize the tree to a LaTeX Forest specification.

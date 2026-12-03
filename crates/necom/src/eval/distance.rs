@@ -5,19 +5,19 @@ use std::collections::HashMap;
 
 /// Trait for accessing pairwise distances by item name.
 ///
-/// Missing pairs (e.g., item not present in the underlying source) yield
-/// `f64::NAN`. Implementations include `NamedMatrix` (PHYLIP-style) and
-/// `TreeDistance` (patristic / edge-count distance).
+/// Implementations include `NamedMatrix` (PHYLIP-style) and `TreeDistance`
+/// (patristic / edge-count distance).
 pub trait DistanceMatrix {
-    /// Distance between two named items, or `f64::NAN` when either is missing.
-    fn get_distance(&self, id1: &str, id2: &str) -> f64;
+    /// Distance between two named items.
+    ///
+    /// `None` when either item is missing from this matrix, or when the pair has
+    /// no distance.
+    fn get_distance(&self, id1: &str, id2: &str) -> Option<f64>;
 }
 
 impl DistanceMatrix for NamedMatrix {
-    fn get_distance(&self, id1: &str, id2: &str) -> f64 {
-        self.get_by_name(id1, id2)
-            .map(|v| v as f64)
-            .unwrap_or(f64::NAN)
+    fn get_distance(&self, id1: &str, id2: &str) -> Option<f64> {
+        self.get_by_name(id1, id2).map(|v| v as f64)
     }
 }
 
@@ -64,16 +64,12 @@ impl TreeDistance {
 }
 
 impl DistanceMatrix for TreeDistance {
-    fn get_distance(&self, id1: &str, id2: &str) -> f64 {
-        let n1 = self.name_map.get(id1);
-        let n2 = self.name_map.get(id2);
-        if let (Some(&id1), Some(&id2)) = (n1, n2) {
-            self.tree
-                .node_distance_in(id1, id2, self.weighted)
-                .unwrap_or(f64::NAN)
-        } else {
-            f64::NAN
-        }
+    fn get_distance(&self, id1: &str, id2: &str) -> Option<f64> {
+        let n1 = self.name_map.get(id1)?;
+        let n2 = self.name_map.get(id2)?;
+        // Both ids came from the leaf map, so an error here means the tree
+        // cannot resolve them; report it as "no distance" rather than panic.
+        self.tree.node_distance_in(*n1, *n2, self.weighted).ok()
     }
 }
 
@@ -86,8 +82,16 @@ impl DistanceMatrix for TreeDistance {
 /// Note that Silhouette Coefficient is only defined if number of labels is 2 <= n_labels <= n_samples - 1.
 ///
 /// This implementation follows scikit-learn's convention:
-/// - s(i) = 0 if the cluster size is 1.
-pub fn silhouette_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> f64 {
+/// - s(i) = 0 if the cluster size is 1, so with every sample in its own cluster
+///   the mean is a genuine `0.0`.
+/// - With fewer than two clusters there is no "nearest other cluster" for b(i),
+///   so the coefficient is undefined and `None` is returned.
+///
+/// `None` when a required distance is missing from `dist_mat`.
+pub fn silhouette_score(
+    partition: &LabelMap,
+    dist_mat: &dyn DistanceMatrix,
+) -> Option<f64> {
     // 1. Group items by cluster ID for faster access
     let mut clusters: HashMap<u32, Vec<&String>> = HashMap::new();
     for (item, &cluster_id) in partition {
@@ -95,8 +99,12 @@ pub fn silhouette_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> 
     }
 
     let n_clusters = clusters.len();
-    if n_clusters < 2 || n_clusters >= partition.len() {
-        return 0.0;
+    if n_clusters < 2 {
+        return None;
+    }
+    if n_clusters >= partition.len() {
+        // Every sample is a singleton, so every s(i) is 0 by convention.
+        return Some(0.0);
     }
 
     let mut total_s = 0.0;
@@ -113,15 +121,11 @@ pub fn silhouette_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> 
         }
 
         // Calculate a(i): mean distance to other items in the same cluster
-        let sum_dist_a: f64 = cluster_i_members
-            .iter()
-            .filter(|&&item_j| item_j != item_i)
-            .map(|&item_j| dist_mat.get_distance(item_i, item_j))
-            .sum();
-        let a_i = sum_dist_a / (cluster_i_members.len() - 1) as f64;
-        if a_i.is_nan() {
-            return f64::NAN;
+        let mut sum_dist_a = 0.0;
+        for item_j in cluster_i_members.iter().copied().filter(|j| *j != item_i) {
+            sum_dist_a += dist_mat.get_distance(item_i, item_j)?;
         }
+        let a_i = sum_dist_a / (cluster_i_members.len() - 1) as f64;
 
         // Calculate b(i): min mean distance to items in other clusters
         let mut min_mean_dist_other = f64::MAX;
@@ -130,14 +134,11 @@ pub fn silhouette_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> 
             if cluster_j == cluster_i {
                 continue;
             }
-            let sum_dist_b: f64 = cluster_j_members
-                .iter()
-                .map(|&item_j| dist_mat.get_distance(item_i, item_j))
-                .sum();
-            let mean_dist_b = sum_dist_b / cluster_j_members.len() as f64;
-            if mean_dist_b.is_nan() {
-                return f64::NAN;
+            let mut sum_dist_b = 0.0;
+            for &item_j in cluster_j_members {
+                sum_dist_b += dist_mat.get_distance(item_i, item_j)?;
             }
+            let mean_dist_b = sum_dist_b / cluster_j_members.len() as f64;
             if mean_dist_b < min_mean_dist_other {
                 min_mean_dist_other = mean_dist_b;
             }
@@ -154,7 +155,7 @@ pub fn silhouette_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> 
         total_s += s_i;
     }
 
-    total_s / n as f64
+    Some(total_s / n as f64)
 }
 
 /// Calculate Dunn Index
@@ -166,7 +167,11 @@ pub fn silhouette_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> 
 /// - intra_cluster_diameter: max distance between points in same cluster (Complete Linkage / Diameter)
 ///
 /// Higher values indicate better clustering.
-pub fn dunn_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> f64 {
+///
+/// `None` when the index cannot be reported: a partition with fewer than two
+/// clusters has no inter-cluster distance to measure, and a missing distance
+/// makes the ratio meaningless.
+pub fn dunn_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> Option<f64> {
     // 1. Group items by cluster ID for faster access
     let mut clusters: HashMap<u32, Vec<&String>> = HashMap::new();
     for (item, &cluster_id) in partition {
@@ -175,7 +180,8 @@ pub fn dunn_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> f64 {
 
     let n_clusters = clusters.len();
     if n_clusters < 2 {
-        return 0.0;
+        // Dunn is undefined without a second cluster to compare against.
+        return None;
     }
 
     // 2. Calculate Max Intra-cluster Diameter (max_delta)
@@ -186,10 +192,8 @@ pub fn dunn_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> f64 {
         // O(n_k^2)
         for i in 0..members.len() {
             for j in i + 1..members.len() {
-                let d = dist_mat.get_distance(members[i], members[j]);
-                if d.is_nan() {
-                    return f64::NAN;
-                } else if d > cluster_diameter {
+                let d = dist_mat.get_distance(members[i], members[j])?;
+                if d > cluster_diameter {
                     cluster_diameter = d;
                 }
             }
@@ -218,10 +222,8 @@ pub fn dunn_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> f64 {
             // Find min dist between C_i and C_j
             for item_i in members_i {
                 for item_j in members_j {
-                    let d = dist_mat.get_distance(item_i, item_j);
-                    if d.is_nan() {
-                        return f64::NAN;
-                    } else if d < min_inter_dist {
+                    let d = dist_mat.get_distance(item_i, item_j)?;
+                    if d < min_inter_dist {
                         min_inter_dist = d;
                     }
                 }
@@ -230,14 +232,16 @@ pub fn dunn_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> f64 {
     }
 
     if max_diameter == 0.0 {
-        if min_inter_dist > 0.0 {
-            return f64::INFINITY;
+        return if min_inter_dist > 0.0 {
+            // Every cluster is a point mass but the clusters are separated:
+            // the index diverges, so there is no number to report.
+            None
         } else {
-            return 0.0;
-        }
+            Some(0.0)
+        };
     }
 
-    min_inter_dist / max_diameter
+    Some(min_inter_dist / max_diameter)
 }
 
 /// Calculate C-Index (Hubert & Levin, 1976)
@@ -252,7 +256,14 @@ pub fn dunn_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> f64 {
 ///
 /// Lower values indicate better clustering (0 to 1).
 /// Note: This index is computationally expensive O(N^2 log N) because it requires sorting all pairwise distances.
-pub fn c_index_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> f64 {
+///
+/// `None` when the index is undefined: fewer than two samples, no
+/// within-cluster pair (all singletons), a single cluster holding every sample,
+/// or zero variance across all pairwise distances.
+pub fn c_index_score(
+    partition: &LabelMap,
+    dist_mat: &dyn DistanceMatrix,
+) -> Option<f64> {
     // 1. Calculate N_W and S_W
     let mut n_w = 0;
     let mut s_w = 0.0;
@@ -260,17 +271,14 @@ pub fn c_index_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> f64
     let n = items.len();
 
     if n < 2 {
-        return 0.0;
+        return None;
     }
 
     let mut all_distances: Vec<f64> = Vec::with_capacity(n * (n - 1) / 2);
 
     for i in 0..n {
         for j in i + 1..n {
-            let d = dist_mat.get_distance(items[i], items[j]);
-            if d.is_nan() {
-                return f64::NAN;
-            }
+            let d = dist_mat.get_distance(items[i], items[j])?;
             all_distances.push(d);
 
             if partition[items[i]] == partition[items[j]] {
@@ -282,12 +290,12 @@ pub fn c_index_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> f64
 
     if n_w == 0 {
         // C-index is not defined for singletons (no within-cluster pairs).
-        return 0.0;
+        return None;
     }
 
     if n_w == all_distances.len() {
         // Single cluster containing all points.
-        return 0.0;
+        return None;
     }
 
     // 2. Sort all distances to find S_min and S_max
@@ -297,11 +305,12 @@ pub fn c_index_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> f64
     let s_min: f64 = all_distances.iter().take(n_w).sum();
     let s_max: f64 = all_distances.iter().rev().take(n_w).sum();
 
-    if (s_max - s_min).abs() < 1e-9 {
-        return 0.0;
+    let spread = s_max - s_min;
+    if spread.is_nan() || spread <= 1e-9 {
+        return None;
     }
 
-    (s_w - s_min) / (s_max - s_min)
+    Some((s_w - s_min) / spread)
 }
 
 /// Point-biserial correlation between distances and cluster membership.
@@ -316,11 +325,14 @@ pub fn c_index_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> f64
 /// High values indicate that distances between different clusters are generally larger
 /// than distances within the same cluster.
 /// Range: [-1, 1]. Higher is better.
-pub fn gamma_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> f64 {
+///
+/// `None` when the correlation is undefined: fewer than two samples, or zero
+/// variance in either the distances or the membership matrix.
+pub fn gamma_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> Option<f64> {
     let items: Vec<&String> = partition.keys().collect();
     let n = items.len();
     if n < 2 {
-        return 0.0;
+        return None;
     }
 
     let n_t = (n * (n - 1) / 2) as f64;
@@ -332,10 +344,7 @@ pub fn gamma_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> f64 {
 
     for i in 0..n {
         for j in i + 1..n {
-            let d = dist_mat.get_distance(items[i], items[j]);
-            if d.is_nan() {
-                return f64::NAN;
-            }
+            let d = dist_mat.get_distance(items[i], items[j])?;
             let is_diff = if partition[items[i]] != partition[items[j]] {
                 1.0
             } else {
@@ -359,16 +368,12 @@ pub fn gamma_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> f64 {
     let var_x = n_t * sum_x_sq - sum_x * sum_x;
     let var_y = n_t * sum_y - sum_y * sum_y;
 
-    if var_x <= 0.0 || var_y <= 0.0 {
-        return 0.0;
+    if !(var_x > 0.0 && var_y > 0.0) {
+        return None;
     }
 
-    numerator / (var_x.sqrt() * var_y.sqrt())
+    Some(numerator / (var_x.sqrt() * var_y.sqrt()))
 }
-
-/// Large finite proxy for infinity used when inter-medoid distance is zero
-/// in Davies-Bouldin (avoids division by zero while keeping finite arithmetic).
-const DB_INFINITY_PROXY: f64 = 1e10;
 
 /// Calculate Davies-Bouldin Index from a distance matrix.
 ///
@@ -383,10 +388,14 @@ const DB_INFINITY_PROXY: f64 = 1e10;
 /// Then DB = 1/k * sum_i max_{j != i} (scatter_i + scatter_j) / d(medoid_i, medoid_j)
 ///
 /// Lower values indicate better clustering.
+///
+/// `None` when the index cannot be reported: fewer than two clusters (nothing to
+/// separate), a missing distance, or coincident medoids with non-zero scatter
+/// (the ratio diverges).
 pub fn davies_bouldin_distance_score(
     partition: &LabelMap,
     dist_mat: &dyn DistanceMatrix,
-) -> f64 {
+) -> Option<f64> {
     // 1. Group items by cluster
     let mut clusters: HashMap<u32, Vec<&String>> = HashMap::new();
     for (item, &cluster_id) in partition {
@@ -395,7 +404,8 @@ pub fn davies_bouldin_distance_score(
 
     let n_clusters = clusters.len();
     if n_clusters < 2 {
-        return 0.0;
+        // The index is undefined for fewer than two clusters.
+        return None;
     }
 
     // 2. Find medoid and scatter for each cluster
@@ -419,14 +429,11 @@ pub fn davies_bouldin_distance_score(
         let mut best_scatter = f64::INFINITY;
 
         for &candidate in members {
-            let sum_dist: f64 = members
-                .iter()
-                .map(|&m| dist_mat.get_distance(candidate, m))
-                .sum();
-            let scatter = sum_dist / n_members as f64;
-            if scatter.is_nan() {
-                return f64::NAN;
+            let mut sum_dist = 0.0;
+            for &m in members {
+                sum_dist += dist_mat.get_distance(candidate, m)?;
             }
+            let scatter = sum_dist / n_members as f64;
             let better = match best_medoid {
                 None => true,
                 Some(current) => {
@@ -465,16 +472,15 @@ pub fn davies_bouldin_distance_score(
             }
             let stat_j = stats.get(&j).expect("stat present");
 
-            let dist_medoids = dist_mat.get_distance(&stat_i.medoid, &stat_j.medoid);
-            if dist_medoids.is_nan() {
-                return f64::NAN;
-            }
+            let dist_medoids = dist_mat.get_distance(&stat_i.medoid, &stat_j.medoid)?;
 
             let r_ij = if dist_medoids == 0.0 {
                 if stat_i.scatter + stat_j.scatter == 0.0 {
                     0.0
                 } else {
-                    DB_INFINITY_PROXY
+                    // Coincident medoids with non-zero scatter: the ratio is
+                    // unbounded, so the index itself cannot be reported.
+                    return None;
                 }
             } else {
                 (stat_i.scatter + stat_j.scatter) / dist_medoids
@@ -488,7 +494,7 @@ pub fn davies_bouldin_distance_score(
         total_db += max_r;
     }
 
-    total_db / stats.len() as f64
+    Some(total_db / stats.len() as f64)
 }
 
 /// Calculate Kendall's Tau (for clustering)
@@ -496,11 +502,14 @@ pub fn davies_bouldin_distance_score(
 /// Measures the ordinal association between the distance matrix and the cluster membership.
 /// Like Gamma, we assume Y=0 (same), Y=1 (diff).
 /// Range: [-1, 1]. Higher is better.
-pub fn tau_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> f64 {
+///
+/// `None` when there are fewer than two samples, or when the denominator is
+/// zero (no usable pair comparison).
+pub fn tau_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> Option<f64> {
     let items: Vec<&String> = partition.keys().collect();
     let n = items.len();
     if n < 2 {
-        return 0.0;
+        return None;
     }
 
     // 1. Collect all pairs (distance, is_diff)
@@ -512,10 +521,7 @@ pub fn tau_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> f64 {
     let mut pairs = Vec::with_capacity(n * (n - 1) / 2);
     for i in 0..n {
         for j in i + 1..n {
-            let d = dist_mat.get_distance(items[i], items[j]);
-            if d.is_nan() {
-                return f64::NAN;
-            }
+            let d = dist_mat.get_distance(items[i], items[j])?;
             let is_diff = partition[items[i]] != partition[items[j]];
             pairs.push(Pair { dist: d, is_diff });
         }
@@ -587,9 +593,11 @@ pub fn tau_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> f64 {
 
     let denom = ((n0 - n1) * (n0 - n2)).sqrt();
 
-    if denom == 0.0 {
-        0.0
-    } else {
-        (s_plus - s_minus) / denom
+    // A NaN denominator (negative product from floating-point cancellation) is
+    // as unusable as a zero one.
+    if denom.is_nan() || denom <= 0.0 {
+        return None;
     }
+
+    Some((s_plus - s_minus) / denom)
 }

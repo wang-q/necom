@@ -141,7 +141,8 @@ Tree-building commands always output a Newick tree.
         - Ties are resolved by choosing the smaller `eps`.
 - **Metrics**: Silhouette and Davies-Bouldin use the distance-matrix definitions described in
   [`docs/eval-partition.md`](eval-partition.md). Noise points are treated as singleton clusters
-  when computing metrics.
+  when computing metrics; a metric that cannot be computed (e.g. a single cluster at that `eps`) is
+  printed as `NA`.
 - **Performance**: Scanning costs `steps × O(N²)`; reduce the range or step count for large
   matrices.
 - **Note**: The explicit `end` value of `--scan` is always included, even if the step size does not

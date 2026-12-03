@@ -14,7 +14,7 @@ use crate::pairmat::MatrixView;
 /// Find the medoid of a cluster.
 ///
 /// Iterates `members` and returns the index of the member whose sum of
-/// `matrix.get(candidate, member)` over all *other* `members` is minimal
+/// `matrix.get_or(candidate, member)` over all *other* `members` is minimal
 /// (`find_max = false`, distance matrix) or maximal (`find_max = true`,
 /// similarity matrix). Returns `None` for an empty `members` slice.
 ///
@@ -39,7 +39,7 @@ where
         let mut current_sum = 0.0;
         for &member in members {
             if member != candidate {
-                current_sum += matrix.get(candidate, member);
+                current_sum += matrix.get_or(candidate, member);
             }
         }
         if find_max {
@@ -89,9 +89,9 @@ mod tests {
         //   1 -> 1 + 0 + 3 = 4  (min)
         //   2 -> 4 + 3 + 0 = 7
         let mut m = build_matrix(3, 100.0);
-        m.set(0, 1, 1.0);
-        m.set(0, 2, 4.0);
-        m.set(1, 2, 3.0);
+        m.set(0, 1, 1.0).unwrap();
+        m.set(0, 2, 4.0).unwrap();
+        m.set(1, 2, 3.0).unwrap();
 
         assert_eq!(find_medoid(&m, &[0, 1, 2], false), Some(1));
     }
@@ -105,12 +105,12 @@ mod tests {
         //   1 -> 0.5 + 1.0 + 0.4 = 1.9  (max)
         //   2 -> 0.1 + 0.4 + 1.0 = 1.5
         let mut m = build_matrix(3, 0.0);
-        m.set(0, 0, 1.0);
-        m.set(1, 1, 1.0);
-        m.set(2, 2, 1.0);
-        m.set(0, 1, 0.5);
-        m.set(0, 2, 0.1);
-        m.set(1, 2, 0.4);
+        m.set(0, 0, 1.0).unwrap();
+        m.set(1, 1, 1.0).unwrap();
+        m.set(2, 2, 1.0).unwrap();
+        m.set(0, 1, 0.5).unwrap();
+        m.set(0, 2, 0.1).unwrap();
+        m.set(1, 2, 0.4).unwrap();
 
         assert_eq!(find_medoid(&m, &[0, 1, 2], true), Some(1));
     }
@@ -121,9 +121,9 @@ mod tests {
         // off-diagonal entries the first member must win on a tie; a biased
         // self-score must not break the tie.
         let mut m = build_matrix(2, 0.0);
-        m.set(0, 0, 100.0);
-        m.set(1, 1, 1.0);
-        m.set(0, 1, 1.0);
+        m.set(0, 0, 100.0).unwrap();
+        m.set(1, 1, 1.0).unwrap();
+        m.set(0, 1, 1.0).unwrap();
 
         assert_eq!(find_medoid(&m, &[0, 1], false), Some(0));
         assert_eq!(find_medoid(&m, &[0, 1], true), Some(0));
@@ -134,9 +134,9 @@ mod tests {
         // All pairwise distances are equal, so every candidate ties on the sum.
         // The first member in `members` must win.
         let mut m = build_matrix(3, 0.0);
-        m.set(0, 1, 1.0);
-        m.set(0, 2, 1.0);
-        m.set(1, 2, 1.0);
+        m.set(0, 1, 1.0).unwrap();
+        m.set(0, 2, 1.0).unwrap();
+        m.set(1, 2, 1.0).unwrap();
 
         // members = [2, 0, 1]: the first member is 2, so 2 wins the tie.
         assert_eq!(find_medoid(&m, &[2, 0, 1], false), Some(2));

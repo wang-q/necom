@@ -118,7 +118,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         }
 
         for (k, v) in &rename_of {
-            tree.set_node_name(*k, v);
+            tree.set_node_name(*k, v)?;
         }
 
         let out_string = tree.to_newick();

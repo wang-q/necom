@@ -35,7 +35,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .get_one::<usize>("k")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: k"))?;
     // Remaining arguments have clap default values, so unwrap is safe.
-    let opt_format = args.get_one::<String>("clust_format").unwrap();
+    let opt_format = crate::libs::args::cluster_format(args)?;
     let opt_rep = args.get_one::<String>("flat_rep").unwrap().as_str();
     let opt_same = *args.get_one::<f32>("same").unwrap();
     let opt_missing = *args.get_one::<f32>("missing").unwrap();
@@ -76,14 +76,14 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     }
 
     // 3. Clustering
-    let mut kmedoids = necom::clust::k_medoids::KMedoids::new(opt_k, max_iter, runs);
+    let mut kmedoids = necom::clust::KMedoids::new(opt_k, max_iter, runs);
     if let Some(&seed) = args.get_one::<u64>("seed") {
         kmedoids = kmedoids.with_seed(seed);
     }
     let mut clusters = kmedoids.perform_clustering(&matrix);
 
     // 4. Output
-    let out = necom::clust::format::format_flat_clusters_with_rep(
+    let out = necom::clust::format_flat_clusters_with_rep(
         &mut clusters,
         &names,
         &matrix,

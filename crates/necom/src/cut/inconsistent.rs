@@ -76,6 +76,7 @@ pub fn cut_inconsistent(tree: &Tree, threshold: f64, depth: usize) -> Result<Par
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::cut::ClusterId;
     use crate::phylo::tree::Tree;
     use std::collections::HashMap;
 
@@ -84,7 +85,7 @@ mod tests {
     }
 
     fn cluster_names(part: &Partition, tree: &Tree) -> Vec<Vec<String>> {
-        let mut groups: HashMap<usize, Vec<String>> = HashMap::new();
+        let mut groups: HashMap<ClusterId, Vec<String>> = HashMap::new();
         for (&leaf_id, &cid) in &part.assignment {
             let name = tree
                 .get_node(leaf_id)

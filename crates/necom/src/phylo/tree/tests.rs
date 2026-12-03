@@ -79,7 +79,7 @@ fn test_tree_remove_and_compact() {
     let _ = tree.set_root(n0);
 
     // Remove n1 (recursive=false), n2 becomes orphan
-    tree.remove_node(n1, false);
+    tree.remove_node_keeping_children(n1);
 
     assert!(tree.get_node(n1).is_none()); // n1 is logically gone
     assert_eq!(tree.len(), 2); // 0 and 2 remain
@@ -295,12 +295,10 @@ fn test_is_binary() {
 fn test_get_leaves() {
     let tree = Tree::from_newick("((A,B)C,D)E;").unwrap();
     let leaves = tree.get_leaf_names();
-    let leaf_names: Vec<String> = leaves.into_iter().map(|n| n.unwrap()).collect();
+    let leaf_names: Vec<&str> = leaves.into_iter().map(|n| n.unwrap()).collect();
 
-    assert!(leaf_names.contains(&"A".to_string()));
-    assert!(leaf_names.contains(&"B".to_string()));
-    assert!(leaf_names.contains(&"D".to_string()));
-    assert_eq!(leaf_names.len(), 3);
+    // Document order, left to right in the Newick string.
+    assert_eq!(leaf_names, vec!["A", "B", "D"]);
 }
 
 #[test]
@@ -310,7 +308,7 @@ fn test_diameter() {
     // Dist(A,B) = 3
     // Dist(A,C) = 1+1+4 = 6
     // Dist(B,C) = 2+1+4 = 7
-    assert_eq!(tree.diameter(), 7.0);
+    assert_eq!(tree.diameter(), Some(7.0));
 }
 
 #[test]
@@ -318,7 +316,7 @@ fn test_diameter_unweighted() {
     // ((A,B),(C,D)) - unweighted diameter is 4 edges between any two leaves
     // across the root (e.g., A to C).
     let tree = Tree::from_newick("((A,B),(C,D));").unwrap();
-    assert_eq!(tree.diameter_unweighted(), 4.0);
+    assert_eq!(tree.diameter_unweighted(), Some(4.0));
 }
 
 #[test]
@@ -547,7 +545,7 @@ fn nan_length_get_height() {
     tree.get_node_mut(leaf_a).unwrap().length = Some(1.0);
     tree.get_node_mut(leaf_b).unwrap().length = Some(2.0);
 
-    let height = tree.get_height(root, true);
+    let height = tree.get_height(root, true).expect("root is live");
     assert!((height - 2.0).abs() < 1e-9, "expected 2.0, got {}", height);
 }
 
@@ -632,11 +630,8 @@ fn nan_length_diameter() {
     tree.get_node_mut(leaf_a).unwrap().length = Some(1.0);
     tree.get_node_mut(leaf_b).unwrap().length = Some(2.0);
 
-    assert!(
-        (tree.diameter() - 3.0).abs() < 1e-9,
-        "expected 3.0, got {}",
-        tree.diameter()
-    );
+    let diam = tree.diameter().expect("non-empty tree");
+    assert!((diam - 3.0).abs() < 1e-9, "expected 3.0, got {}", diam);
 }
 
 #[test]
@@ -826,7 +821,7 @@ fn test_compact_preserves_root() {
     let mut tree = Tree::from_newick("((A,B)C,D)Root;").unwrap();
     let c_id = tree.get_node_by_name("C").unwrap();
 
-    tree.remove_node(c_id, true);
+    tree.remove_node(c_id).unwrap();
     tree.compact();
 
     let root = tree.get_root().unwrap();
@@ -1150,22 +1145,24 @@ fn test_set_node_length_normalizes() {
     let mut tree = Tree::from_newick("(A:1,B:2);").unwrap();
     let leaf = tree.get_leaves()[0];
 
-    assert!(tree.set_node_length(leaf, 0.5));
+    tree.set_node_length(leaf, 0.5).unwrap();
     assert_eq!(tree.get_node(leaf).unwrap().length(), Some(0.5));
 
     // Non-finite and non-positive values are stored as "no length".
-    assert!(tree.set_node_length(leaf, -1.0));
+    tree.set_node_length(leaf, -1.0).unwrap();
     assert_eq!(tree.get_node(leaf).unwrap().length(), None);
-    assert!(tree.set_node_length(leaf, f64::NAN));
+    tree.set_node_length(leaf, f64::NAN).unwrap();
     assert_eq!(tree.get_node(leaf).unwrap().length(), None);
 
     // Missing or deleted nodes report failure instead of silently doing nothing.
-    assert!(!tree.set_node_length(9999, 1.0));
+    assert!(tree.set_node_length(9999, 1.0).is_err());
+    assert!(tree.set_node_name(9999, "X").is_err());
+    assert!(tree.set_node_property(9999, "k", "v").is_err());
 
     let removed = tree.get_leaves()[1];
-    tree.remove_node(removed, false);
+    tree.remove_node(removed).unwrap();
     assert!(
-        !tree.set_node_length(removed, 1.0),
+        tree.set_node_length(removed, 1.0).is_err(),
         "a soft-deleted node must not accept a new length"
     );
 }

@@ -3,7 +3,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
-use indexmap::{IndexMap, IndexSet};
+use indexmap::IndexMap;
 
 use super::condensed::{get_condensed_index, CondensedMatrix};
 use super::MatrixView;
@@ -129,53 +129,63 @@ impl NamedMatrix {
         &self.matrix
     }
 
-    /// Get value at `(row, col)`. Returns the stored diagonal when `row == col`.
-    /// Returns 0.0 if either index is out of bounds.
-    pub fn get(&self, row: usize, col: usize) -> f32 {
+    /// Get the value at `(row, col)`, returning `None` when either index is out
+    /// of bounds.
+    ///
+    /// `row == col` reads the stored diagonal when `set_diags` has been called,
+    /// and `Some(0.0)` otherwise.
+    pub fn get(&self, row: usize, col: usize) -> Option<f32> {
         if row >= self.size() || col >= self.size() {
-            return 0.0;
+            return None;
         }
         if row == col {
             if let Some(ref diags) = self.diags {
-                return diags[row];
+                return Some(diags[row]);
             }
         }
         self.matrix.get(row, col)
     }
 
-    /// Get value at `(row, col)` without masking out-of-bounds indices.
+    /// Set the value at `(row, col)`.
     ///
-    /// Returns `None` when either index is out of bounds; otherwise behaves like
-    /// [`get`](Self::get).
-    pub fn try_get(&self, row: usize, col: usize) -> Option<f32> {
-        if row >= self.size() || col >= self.size() {
-            return None;
-        }
-        Some(self.get(row, col))
-    }
-
-    /// Set value at (row, col).
+    /// # Errors
     ///
-    /// Diagonal values are only stored if `set_diags` has been called;
-    /// otherwise `set(i, i, _)` is silently ignored and `get(i, i)` returns 0.0.
-    /// Does nothing if either index is out of bounds.
-    pub fn set(&mut self, row: usize, col: usize, value: f32) {
+    /// Bails when either index is out of bounds, and when `row == col` without a
+    /// diagonal vector (`set_diags` must be called first).
+    pub fn set(&mut self, row: usize, col: usize, value: f32) -> anyhow::Result<()> {
         if row >= self.size() || col >= self.size() {
-            return;
+            anyhow::bail!(
+                "index ({}, {}) out of bounds for a {}x{} matrix",
+                row,
+                col,
+                self.size(),
+                self.size()
+            );
         }
         if row == col {
-            if let Some(ref mut diags) = self.diags {
-                diags[row] = value;
+            match self.diags {
+                Some(ref mut diags) => {
+                    diags[row] = value;
+                    Ok(())
+                }
+                None => {
+                    anyhow::bail!("NamedMatrix has no diagonal; call `set_diags` first")
+                }
             }
         } else {
             self.matrix.set(row, col, value)
         }
     }
 
-    /// Linear condensed index for `(row, col)`. Requires `row != col`.
-    pub fn index(&self, row: usize, col: usize) -> usize {
-        let (r, c) = if row < col { (row, col) } else { (col, row) };
-        get_condensed_index(self.size(), r, c)
+    /// Linear condensed index for `(row, col)`.
+    ///
+    /// `None` when either index is out of bounds or `row == col` (the diagonal
+    /// is not stored in the condensed array).
+    pub fn index(&self, row: usize, col: usize) -> Option<usize> {
+        if row >= self.size() || col >= self.size() || row == col {
+            return None;
+        }
+        Some(get_condensed_index(self.size(), row.min(col), row.max(col)))
     }
 
     /// Return all names in insertion order.
@@ -188,18 +198,26 @@ impl NamedMatrix {
         self.names.get(name).copied()
     }
 
-    /// Replace the diagonal vector. Length must equal `size()`.
+    /// Replace the diagonal vector.
+    ///
+    /// # Errors
+    ///
+    /// Bails when the length does not match `size()`.
+    ///
+    /// Non-finite values are accepted: `mat transform` legitimately produces
+    /// them (`sqrt` of a negative diagonal, `log` of zero), and a value the
+    /// caller stored must read back as itself — `get(i, i)` returns
+    /// `Some(NaN)`, never `None`.
     pub fn set_diags(&mut self, diags: Vec<f32>) -> anyhow::Result<()> {
-        if diags.len() == self.size() {
-            self.diags = Some(diags);
-            Ok(())
-        } else {
+        if diags.len() != self.size() {
             anyhow::bail!(
                 "diagonal length {} does not match matrix size {}",
                 diags.len(),
                 self.size()
-            )
+            );
         }
+        self.diags = Some(diags);
+        Ok(())
     }
 
     /// Borrow the diagonal vector, if set.
@@ -218,7 +236,7 @@ impl NamedMatrix {
     /// # use necom::pairmat::NamedMatrix;
     /// let names = vec!["seq1".to_string(), "seq2".to_string()];
     /// let mut matrix = NamedMatrix::new(names).unwrap();
-    /// matrix.set(0, 1, 0.5);
+    /// matrix.set(0, 1, 0.5).unwrap();
     ///
     /// assert_eq!(matrix.get_by_name("seq1", "seq2"), Some(0.5));
     /// assert_eq!(matrix.get_by_name("seq1", "seq3"), None);  // Non-existent name
@@ -226,7 +244,7 @@ impl NamedMatrix {
     pub fn get_by_name(&self, name1: &str, name2: &str) -> Option<f32> {
         let i = self.names.get(name1)?;
         let j = self.names.get(name2)?;
-        Some(self.get(*i, *j))
+        self.get(*i, *j)
     }
 
     /// Set matrix value by sequence names
@@ -247,10 +265,7 @@ impl NamedMatrix {
         value: f32,
     ) -> anyhow::Result<()> {
         match (self.names.get(name1), self.names.get(name2)) {
-            (Some(&i), Some(&j)) => {
-                self.set(i, j, value);
-                Ok(())
-            }
+            (Some(&i), Some(&j)) => self.set(i, j, value),
             (None, _) => anyhow::bail!("Name not found: {}", name1),
             (_, None) => anyhow::bail!("Name not found: {}", name2),
         }
@@ -275,53 +290,7 @@ impl NamedMatrix {
         same: f32,
         missing: f32,
     ) -> anyhow::Result<Self> {
-        let mut names = IndexSet::new();
-        let mut entries: Vec<(usize, usize, f32)> = Vec::new();
-
-        for line in reader.lines() {
-            let line = line?;
-            let line = line.trim();
-            if line.is_empty() {
-                continue;
-            }
-            let fields: Vec<&str> = line.split('\t').map(str::trim).collect();
-            if fields.len() < 3 {
-                log::warn!(
-                    "skipping malformed pairwise line (expected 3 tab-separated fields): {}",
-                    line
-                );
-                continue;
-            }
-            if fields.len() > 3 {
-                log::warn!(
-                    "pairwise line contains {} extra column(s); ignoring: {}",
-                    fields.len() - 3,
-                    line
-                );
-            }
-
-            let n1 = fields[0].to_string();
-            let n2 = fields[1].to_string();
-            if n1.is_empty() || n2.is_empty() {
-                log::warn!("skipping pairwise line with empty sequence name: {}", line);
-                continue;
-            }
-            let score: f32 = match fields[2].parse() {
-                Ok(v) => v,
-                Err(e) => {
-                    log::warn!(
-                        "skipping pairwise line with invalid score ({}): {}",
-                        e,
-                        line
-                    );
-                    continue;
-                }
-            };
-
-            let (i1, _) = names.insert_full(n1);
-            let (i2, _) = names.insert_full(n2);
-            entries.push((i1, i2, score));
-        }
+        let (names, entries) = super::parse_pair_scores(reader)?;
 
         let size = names.len();
         let len = if size == 0 { 0 } else { size * (size - 1) / 2 };
@@ -337,7 +306,7 @@ impl NamedMatrix {
                     // Use total_cmp so NaN == NaN is treated as equal (no spurious
                     // conflict warning), while NaN vs finite still warns.
                     if existing.total_cmp(&score) != std::cmp::Ordering::Equal {
-                        let name = names.get_index(i1).expect("valid self-pair index");
+                        let name = &names[i1];
                         log::warn!(
                             "conflicting pairwise entry for ({}, {}): existing {} vs new {}; using last value",
                             name,
@@ -353,10 +322,10 @@ impl NamedMatrix {
             let (row, col) = if i1 < i2 { (i1, i2) } else { (i2, i1) };
             let idx = get_condensed_index(size, row, col);
             if seen_pairs[idx] {
-                let existing = matrix.get(row, col);
+                let existing = matrix.get(row, col).unwrap_or_default();
                 if existing.total_cmp(&score) != std::cmp::Ordering::Equal {
-                    let name1 = names.get_index(row).expect("valid pair index");
-                    let name2 = names.get_index(col).expect("valid pair index");
+                    let name1 = &names[row];
+                    let name2 = &names[col];
                     log::warn!(
                         "conflicting pairwise entry for ({}, {}): existing {} vs new {}; using last value",
                         name1,
@@ -367,10 +336,10 @@ impl NamedMatrix {
                 }
             }
             seen_pairs[idx] = true;
-            matrix.set(row, col, score);
+            matrix.set(row, col, score)?;
         }
 
-        let names_map = build_name_map(names.into_iter().collect())?;
+        let names_map = build_name_map(names)?;
         Ok(NamedMatrix {
             names: names_map,
             matrix,
@@ -540,13 +509,13 @@ impl NamedMatrix {
                         if j == i {
                             diags[i] = value;
                         } else {
-                            matrix.set(i, j, value);
+                            matrix.set(i, j, value)?;
                         }
                     }
                 }
                 Layout::LowerWithoutDiagonal => {
                     for (j, &value) in values.iter().enumerate().take(i) {
-                        matrix.set(i, j, value);
+                        matrix.set(i, j, value)?;
                     }
                 }
             }
@@ -561,7 +530,9 @@ impl NamedMatrix {
                 for (j, &value) in
                     values.iter().enumerate().skip(i + 1).take(size - i - 1)
                 {
-                    let expected = matrix.get(i, j);
+                    // Every off-diagonal cell in `0..size` was written above, so
+                    // the lookup cannot miss.
+                    let expected = matrix.get(i, j).unwrap_or_default();
                     if value.is_nan() != expected.is_nan()
                         || (value - expected).abs() > 1e-6
                     {
@@ -617,7 +588,11 @@ impl MatrixView<f32> for NamedMatrix {
         self.size()
     }
 
-    fn get(&self, row: usize, col: usize) -> f32 {
+    fn get(&self, row: usize, col: usize) -> Option<f32> {
         self.get(row, col)
+    }
+
+    fn get_or(&self, row: usize, col: usize) -> f32 {
+        self.get(row, col).unwrap_or(0.0)
     }
 }

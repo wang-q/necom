@@ -26,7 +26,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .get_one::<String>("infile")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
     // Remaining arguments have clap default values, so unwrap is safe.
-    let opt_format = args.get_one::<String>("clust_format").unwrap();
+    let opt_format = crate::libs::args::cluster_format(args)?;
     let opt_rep = args.get_one::<String>("flat_rep").unwrap().as_str();
     let opt_same = *args.get_one::<f32>("same").unwrap();
     let opt_missing = *args.get_one::<f32>("missing").unwrap();
@@ -55,13 +55,13 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // 3. Clustering
     // Mcl::new validates inflation > 1.0 (returns Err otherwise).
-    let mut mcl = necom::clust::mcl::Mcl::new(inflation)?;
+    let mut mcl = necom::clust::Mcl::new(inflation)?;
     mcl.set_prune_limit(prune)?;
     mcl.set_max_iter(max_iter)?;
     let mut clusters = mcl.perform_clustering(&matrix);
 
     // 4. Output
-    let out = necom::clust::format::format_flat_clusters_with_rep(
+    let out = necom::clust::format_flat_clusters_with_rep(
         &mut clusters,
         &names,
         &matrix,

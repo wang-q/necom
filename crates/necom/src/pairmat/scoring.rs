@@ -45,7 +45,8 @@ where
     /// ```
     /// # use necom::pairmat::ScoringMatrix;
     /// let matrix: ScoringMatrix<i32> = ScoringMatrix::new();
-    /// assert_eq!(matrix.get(0, 0), 0);  // Using T::default()
+    /// assert_eq!(matrix.get(0, 0), None);   // nothing stored yet
+    /// assert_eq!(matrix.get_or(0, 0), 0);   // falls back to T::default()
     /// ```
     pub fn new() -> Self {
         ScoringMatrix {
@@ -62,8 +63,9 @@ where
     /// ```
     /// # use necom::pairmat::ScoringMatrix;
     /// let matrix = ScoringMatrix::with_defaults(0.0, -1.0);
-    /// assert_eq!(matrix.get(0, 0), 0.0);    // same value
-    /// assert_eq!(matrix.get(0, 1), -1.0);   // missing value
+    /// assert_eq!(matrix.get(0, 0), None);
+    /// assert_eq!(matrix.get_or(0, 0), 0.0);    // same value
+    /// assert_eq!(matrix.get_or(0, 1), -1.0);   // missing value
     /// ```
     pub fn with_defaults(same: T, missing: T) -> Self {
         ScoringMatrix {
@@ -81,8 +83,8 @@ where
     /// # use necom::pairmat::ScoringMatrix;
     /// let matrix = ScoringMatrix::with_size_and_defaults(3, 1.0, 0.0);
     /// assert_eq!(matrix.size(), 3);
-    /// assert_eq!(matrix.get(0, 0), 1.0);    // same value
-    /// assert_eq!(matrix.get(0, 1), 0.0);    // missing value
+    /// assert_eq!(matrix.get_or(0, 0), 1.0);    // same value
+    /// assert_eq!(matrix.get_or(0, 1), 0.0);    // missing value
     /// ```
     pub fn with_size_and_defaults(size: usize, same: T, missing: T) -> Self {
         ScoringMatrix {
@@ -113,18 +115,20 @@ where
 
     /// Sets a fixed size for the matrix.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// Panics if entries have already been stored with indices larger than or
+    /// Bails if entries have already been stored with indices larger than or
     /// equal to `size`, because those entries would become invisible to `get`.
-    pub fn set_size(&mut self, size: usize) {
-        assert!(
-            self.max_index < size || self.data.is_empty(),
-            "set_size({}) called but entries with index {} already exist",
-            size,
-            self.max_index
-        );
+    pub fn set_size(&mut self, size: usize) -> anyhow::Result<()> {
+        if self.max_index >= size && !self.data.is_empty() {
+            anyhow::bail!(
+                "set_size({}) called but entries with index {} already exist",
+                size,
+                self.max_index
+            );
+        }
         self.size = Some(size);
+        Ok(())
     }
 
     /// Stores `value` at `(row, col)`.
@@ -133,16 +137,21 @@ where
     /// `set(col, row, v)`. If the matrix size has not been set, it is inferred
     /// from the largest column index seen so far (`max_index + 1`).
     ///
+    /// # Errors
+    ///
     /// When the size has been fixed via [`set_size`](Self::set_size) and either
-    /// index is out of bounds, the write is silently ignored, matching the
-    /// behavior of [`NamedMatrix::set`](super::NamedMatrix::set).
-    pub fn set(&mut self, row: usize, col: usize, value: T) {
+    /// index is out of bounds, the write is rejected.
+    pub fn set(&mut self, row: usize, col: usize, value: T) -> anyhow::Result<()> {
         let (i, j) = if row <= col { (row, col) } else { (col, row) };
 
         match self.size {
-            // Fixed size: silently ignore out-of-bounds writes.
-            Some(n) if i >= n || j >= n => return,
-            // Fixed size, in bounds: proceed.
+            Some(n) if i >= n || j >= n => anyhow::bail!(
+                "index ({}, {}) out of bounds for a {}x{} matrix",
+                row,
+                col,
+                n,
+                n
+            ),
             Some(_) => {}
             // Dynamic size: infer from the largest index seen so far.
             None => self.max_index = self.max_index.max(j),
@@ -150,31 +159,32 @@ where
 
         let key = condensed_index_with_diag(i, j);
         self.data.insert(key, value);
+        Ok(())
     }
 
-    /// Gets the value at `(row, col)`.
+    /// Gets the explicitly stored value at `(row, col)`.
     ///
-    /// The matrix is symmetric, so `get(row, col)` equals `get(col, row)`.
-    /// Returns the configured `same` value for diagonal elements and the
-    /// `missing` value for off-diagonal elements that have not been explicitly
-    /// set. If either index is out of bounds, the default value for that
-    /// position is returned.
-    pub fn get(&self, row: usize, col: usize) -> T {
+    /// Returns `None` when either index is out of bounds or nothing was stored
+    /// at that position. Use [`MatrixView::get_or`] to obtain the configured
+    /// `same` / `missing` default instead.
+    pub fn get(&self, row: usize, col: usize) -> Option<T> {
         let n = self.size();
         if row >= n || col >= n {
-            return if row == col {
-                self.same.unwrap_or_default()
-            } else {
-                self.missing.unwrap_or_default()
-            };
+            return None;
         }
-
         let (i, j) = if row <= col { (row, col) } else { (col, row) };
-        let key = condensed_index_with_diag(i, j);
-        if let Some(&value) = self.data.get(&key) {
+        self.data.get(&condensed_index_with_diag(i, j)).copied()
+    }
+
+    /// Gets the value used by algorithms at `(row, col)`.
+    ///
+    /// Falls back to the configured `same` value on the diagonal and `missing`
+    /// off it, then to `T::default()`. This is the default algorithms read; the
+    /// defaults are declared here rather than baked into them.
+    pub fn get_or(&self, row: usize, col: usize) -> T {
+        if let Some(value) = self.get(row, col) {
             return value;
         }
-
         if row == col {
             self.same.unwrap_or_default()
         } else {
@@ -191,8 +201,12 @@ where
         self.size()
     }
 
-    fn get(&self, row: usize, col: usize) -> T {
+    fn get(&self, row: usize, col: usize) -> Option<T> {
         self.get(row, col)
+    }
+
+    fn get_or(&self, row: usize, col: usize) -> T {
+        self.get_or(row, col)
     }
 }
 
@@ -208,53 +222,7 @@ impl ScoringMatrix<f32> {
         same: f32,
         missing: f32,
     ) -> anyhow::Result<(Self, Vec<String>)> {
-        let mut names = indexmap::IndexSet::new();
-        let mut entries: Vec<(usize, usize, f32)> = Vec::new();
-
-        for line in reader.lines() {
-            let line = line?;
-            let line = line.trim();
-            if line.is_empty() {
-                continue;
-            }
-            let fields: Vec<&str> = line.split('\t').map(str::trim).collect();
-            if fields.len() < 3 {
-                log::warn!(
-                    "skipping malformed pairwise line (expected 3 tab-separated fields): {}",
-                    line
-                );
-                continue;
-            }
-            if fields.len() > 3 {
-                log::warn!(
-                    "pairwise line contains {} extra column(s); ignoring: {}",
-                    fields.len() - 3,
-                    line
-                );
-            }
-
-            let n1 = fields[0].to_string();
-            let n2 = fields[1].to_string();
-            if n1.is_empty() || n2.is_empty() {
-                log::warn!("skipping pairwise line with empty sequence name: {}", line);
-                continue;
-            }
-            let score: f32 = match fields[2].parse() {
-                Ok(v) => v,
-                Err(e) => {
-                    log::warn!(
-                        "skipping pairwise line with invalid score ({}): {}",
-                        e,
-                        line
-                    );
-                    continue;
-                }
-            };
-
-            let (i1, _) = names.insert_full(n1);
-            let (i2, _) = names.insert_full(n2);
-            entries.push((i1, i2, score));
-        }
+        let (names, entries) = super::parse_pair_scores(reader)?;
 
         let size = names.len();
         let mut matrix = Self::with_size_and_defaults(size, same, missing);
@@ -266,8 +234,8 @@ impl ScoringMatrix<f32> {
                 // Use total_cmp so NaN == NaN is treated as equal (no spurious
                 // conflict warning), while NaN vs finite still warns.
                 if existing.total_cmp(&score) != std::cmp::Ordering::Equal {
-                    let name1 = names.get_index(i).expect("valid pair index");
-                    let name2 = names.get_index(j).expect("valid pair index");
+                    let name1 = &names[i];
+                    let name2 = &names[j];
                     log::warn!(
                         "conflicting pairwise entry for ({}, {}): existing {} vs new {}; using last value",
                         name1,
@@ -277,10 +245,10 @@ impl ScoringMatrix<f32> {
                     );
                 }
             }
-            matrix.set(i1, i2, score);
+            matrix.set(i1, i2, score)?;
         }
 
-        Ok((matrix, names.into_iter().collect()))
+        Ok((matrix, names))
     }
 
     /// Load a `ScoringMatrix<f32>` and ordered name list from a 3-column

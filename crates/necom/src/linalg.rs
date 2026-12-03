@@ -18,9 +18,10 @@ const LANES: usize = 8;
 /// The Euclidean distance between `a` and `b`.
 ///
 /// # Contract
-/// Caller must ensure `a.len() == b.len()`; otherwise the result is silently
-/// incorrect (SIMD `zip` truncates to the shorter slice). Use
-/// [`vector_score`] for a length-checked entry point.
+/// Caller must ensure `a.len() == b.len()`. Debug builds assert on a length
+/// mismatch; release builds truncate to the shorter slice (SIMD `zip`
+/// stops at the shorter input). Use [`vector_score`] for a length-checked
+/// entry point.
 ///
 /// # Examples
 /// ```
@@ -30,6 +31,7 @@ const LANES: usize = 8;
 /// assert_eq!(format!("{:.4}", distance), "18.1659".to_string());
 /// ```
 pub fn euclidean_distance(a: &[f32], b: &[f32]) -> f32 {
+    debug_assert_eq!(a.len(), b.len(), "vector length mismatch");
     let (a_extra, a_chunks): (&[f32], &[[f32; LANES]]) = a.as_rchunks();
     let (b_extra, b_chunks): (&[f32], &[[f32; LANES]]) = b.as_rchunks();
 
@@ -51,8 +53,9 @@ pub fn euclidean_distance(a: &[f32], b: &[f32]) -> f32 {
 /// Computes the dot product of two vectors `a` and `b`.
 ///
 /// # Contract
-/// Caller must ensure `a.len() == b.len()`; otherwise the result is silently
-/// incorrect. Use [`vector_score`] for a length-checked entry point.
+/// Caller must ensure `a.len() == b.len()`. Debug builds assert on a length
+/// mismatch; release builds truncate to the shorter slice. Use
+/// [`vector_score`] for a length-checked entry point.
 ///
 /// # Arguments
 /// * `a` - The first vector.
@@ -69,6 +72,7 @@ pub fn euclidean_distance(a: &[f32], b: &[f32]) -> f32 {
 /// assert_eq!(dot, 220.0);
 /// ```
 pub fn dot_product(a: &[f32], b: &[f32]) -> f32 {
+    debug_assert_eq!(a.len(), b.len(), "vector length mismatch");
     let (a_extra, a_chunks): (&[f32], &[[f32; LANES]]) = a.as_rchunks();
     let (b_extra, b_chunks): (&[f32], &[[f32; LANES]]) = b.as_rchunks();
 
@@ -189,8 +193,9 @@ pub fn mean(a: &[f32]) -> f32 {
 /// The Jaccard intersection is the sum of the minimum values of corresponding elements.
 ///
 /// # Contract
-/// Caller must ensure `a.len() == b.len()`; otherwise the result is silently
-/// incorrect. Use [`vector_score`] for a length-checked entry point.
+/// Caller must ensure `a.len() == b.len()`. Debug builds assert on a length
+/// mismatch; release builds truncate to the shorter slice. Use
+/// [`vector_score`] for a length-checked entry point.
 ///
 /// # Arguments
 /// * `a` - The first vector.
@@ -207,6 +212,7 @@ pub fn mean(a: &[f32]) -> f32 {
 /// assert_eq!(intersection, 30.0);
 /// ```
 pub fn jaccard_intersection(a: &[f32], b: &[f32]) -> f32 {
+    debug_assert_eq!(a.len(), b.len(), "vector length mismatch");
     let (a_extra, a_chunks): (&[f32], &[[f32; LANES]]) = a.as_rchunks();
     let (b_extra, b_chunks): (&[f32], &[[f32; LANES]]) = b.as_rchunks();
 
@@ -227,8 +233,9 @@ pub fn jaccard_intersection(a: &[f32], b: &[f32]) -> f32 {
 /// The Jaccard union is the sum of the maximum values of corresponding elements.
 ///
 /// # Contract
-/// Caller must ensure `a.len() == b.len()`; otherwise the result is silently
-/// incorrect. Use [`vector_score`] for a length-checked entry point.
+/// Caller must ensure `a.len() == b.len()`. Debug builds assert on a length
+/// mismatch; release builds truncate to the shorter slice. Use
+/// [`vector_score`] for a length-checked entry point.
 ///
 /// # Arguments
 /// * `a` - The first vector.
@@ -245,6 +252,7 @@ pub fn jaccard_intersection(a: &[f32], b: &[f32]) -> f32 {
 /// assert_eq!(union, 80.0);
 /// ```
 pub fn jaccard_union(a: &[f32], b: &[f32]) -> f32 {
+    debug_assert_eq!(a.len(), b.len(), "vector length mismatch");
     let (a_extra, a_chunks): (&[f32], &[[f32; LANES]]) = a.as_rchunks();
     let (b_extra, b_chunks): (&[f32], &[[f32; LANES]]) = b.as_rchunks();
 
@@ -321,9 +329,11 @@ pub fn pearson_correlation(a: &[f32], b: &[f32]) -> f32 {
 /// Computes the cosine similarity between two vectors.
 ///
 /// # Contract
-/// Caller must ensure `a.len() == b.len()`; otherwise the result is silently
-/// incorrect. Use [`vector_score`] for a length-checked entry point.
+/// Caller must ensure `a.len() == b.len()`. Debug builds assert on a length
+/// mismatch; release builds truncate to the shorter slice. Use
+/// [`vector_score`] for a length-checked entry point.
 pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
+    debug_assert_eq!(a.len(), b.len(), "vector length mismatch");
     let dot_product = dot_product(a, b);
     let denominator = norm_l2(a) * norm_l2(b);
 
@@ -337,9 +347,11 @@ pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
 /// Computes the weighted Jaccard similarity between two vectors.
 ///
 /// # Contract
-/// Caller must ensure `a.len() == b.len()`; otherwise the result is silently
-/// incorrect. Use [`vector_score`] for a length-checked entry point.
+/// Caller must ensure `a.len() == b.len()`. Debug builds assert on a length
+/// mismatch; release builds truncate to the shorter slice. Use
+/// [`vector_score`] for a length-checked entry point.
 pub fn weighted_jaccard_similarity(a: &[f32], b: &[f32]) -> f32 {
+    debug_assert_eq!(a.len(), b.len(), "vector length mismatch");
     let numerator = jaccard_intersection(a, b);
     let denominator = jaccard_union(a, b);
 
@@ -397,9 +409,11 @@ pub fn spearman_correlation(a: &[f32], b: &[f32]) -> f32 {
 /// [`pearson_correlation`] and [`spearman_correlation`].
 ///
 /// # Contract
-/// Caller must ensure `a.len() == b.len()`; otherwise the result is silently
-/// incorrect (`zip` truncates and the divisor uses `a.len()`).
+/// Caller must ensure `a.len() == b.len()`. Debug builds assert on a length
+/// mismatch; release builds truncate to the shorter slice (`zip` stops at
+/// the shorter input while the divisor uses `a.len()`).
 pub fn mean_absolute_error(a: &[f32], b: &[f32]) -> f32 {
+    debug_assert_eq!(a.len(), b.len(), "vector length mismatch");
     if a.is_empty() {
         return f32::NAN;
     }
@@ -423,7 +437,98 @@ pub fn to_dissimilarity(sim: f32) -> f32 {
     1.0 - sim
 }
 
-/// Compute a vector similarity/distance score for the given mode.
+/// Raw scoring mode for [`vector_score`].
+///
+/// The string form is the value accepted by `necom mat from-vector --mode`,
+/// so `FromStr` and `Display` round-trip exactly. Parsing ignores case, like
+/// every other `FromStr` in the library.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScoreMode {
+    /// Euclidean distance.
+    Euclid,
+    /// Cosine similarity.
+    Cosine,
+    /// Weighted Jaccard similarity.
+    Jaccard,
+}
+
+impl std::str::FromStr for ScoreMode {
+    type Err = anyhow::Error;
+
+    fn from_str(s: &str) -> anyhow::Result<Self> {
+        Ok(match s.to_lowercase().as_str() {
+            "euclid" => Self::Euclid,
+            "cosine" => Self::Cosine,
+            "jaccard" => Self::Jaccard,
+            _ => anyhow::bail!("unknown mode: {s}"),
+        })
+    }
+}
+
+impl std::fmt::Display for ScoreMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Euclid => "euclid",
+            Self::Cosine => "cosine",
+            Self::Jaccard => "jaccard",
+        })
+    }
+}
+
+/// Post-processing applied to the raw score of a [`ScoreMode`].
+///
+/// `--sim` and `--dis` used to be two independent booleans whose four
+/// combinations were legal (both true applies similarity then dissimilarity);
+/// spelling out the four states removes the "both true" question from the
+/// call site.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ScoreConversion {
+    /// Return the raw score unchanged.
+    #[default]
+    None,
+    /// Distance to similarity (`1 / exp(|d|)`).
+    DistanceToSimilarity,
+    /// Similarity to dissimilarity (`1 - s`).
+    SimilarityToDissimilarity,
+    /// Distance to similarity, then to dissimilarity.
+    DistanceToDissimilarity,
+}
+
+impl ScoreConversion {
+    /// Applies this conversion to a raw `score`.
+    fn apply(self, score: f32) -> f32 {
+        match self {
+            Self::None => score,
+            Self::DistanceToSimilarity => distance_to_similarity(score),
+            Self::SimilarityToDissimilarity => to_dissimilarity(score),
+            Self::DistanceToDissimilarity => {
+                to_dissimilarity(distance_to_similarity(score))
+            }
+        }
+    }
+}
+
+/// Parameters for [`vector_score`].
+#[derive(Debug, Clone, Copy)]
+#[non_exhaustive]
+pub struct VectorScoreSpec {
+    /// Raw scoring mode.
+    pub mode: ScoreMode,
+    /// Post-processing applied to the raw score.
+    pub conversion: ScoreConversion,
+}
+
+impl VectorScoreSpec {
+    /// Creates a spec for `mode` with no post-processing.
+    pub fn new(mode: ScoreMode) -> Self {
+        Self {
+            mode,
+            conversion: ScoreConversion::None,
+        }
+    }
+}
+
+/// Compute a vector similarity/distance score for the given spec.
 ///
 /// Returns a friendly error if `l1` and `l2` have different lengths, so a
 /// malformed vector file (rows with differing column counts) cannot produce
@@ -431,28 +536,18 @@ pub fn to_dissimilarity(sim: f32) -> f32 {
 pub fn vector_score(
     l1: &[f32],
     l2: &[f32],
-    mode: &str,
-    is_sim: bool,
-    is_dis: bool,
+    spec: VectorScoreSpec,
 ) -> anyhow::Result<f32> {
     if l1.len() != l2.len() {
         anyhow::bail!("vector length mismatch: {} vs {}", l1.len(), l2.len());
     }
-    let mut score = match mode {
-        "euclid" => euclidean_distance(l1, l2),
-        "cosine" => cosine_similarity(l1, l2),
-        "jaccard" => weighted_jaccard_similarity(l1, l2),
-        _ => anyhow::bail!("unknown mode: {}", mode),
+    let score = match spec.mode {
+        ScoreMode::Euclid => euclidean_distance(l1, l2),
+        ScoreMode::Cosine => cosine_similarity(l1, l2),
+        ScoreMode::Jaccard => weighted_jaccard_similarity(l1, l2),
     };
 
-    if is_sim {
-        score = distance_to_similarity(score);
-    }
-    if is_dis {
-        score = to_dissimilarity(score);
-    }
-
-    Ok(score)
+    Ok(spec.conversion.apply(score))
 }
 
 #[cfg(test)]
@@ -502,7 +597,7 @@ mod tests {
     fn test_vector_score_length_mismatch_errors() {
         let a = [1.0, 2.0, 3.0];
         let b = [1.0, 2.0];
-        let result = vector_score(&a, &b, "euclid", false, false);
+        let result = vector_score(&a, &b, VectorScoreSpec::new(ScoreMode::Euclid));
         assert!(result.is_err());
         let err = result.unwrap_err().to_string();
         assert!(err.contains("length mismatch"), "unexpected error: {}", err);
@@ -511,13 +606,25 @@ mod tests {
     }
 
     #[test]
-    fn test_vector_score_unknown_mode_errors() {
-        let a = [1.0, 2.0];
-        let b = [1.0, 2.0];
-        let result = vector_score(&a, &b, "manhattan", false, false);
+    fn test_score_mode_unknown_name_errors() {
+        let result = "manhattan".parse::<ScoreMode>();
         assert!(result.is_err());
         let err = result.unwrap_err().to_string();
         assert!(err.contains("unknown mode"), "unexpected error: {}", err);
+    }
+
+    #[test]
+    fn test_score_mode_ignores_case() {
+        assert_eq!("EUCLID".parse::<ScoreMode>().unwrap(), ScoreMode::Euclid);
+        assert_eq!("Cosine".parse::<ScoreMode>().unwrap(), ScoreMode::Cosine);
+    }
+
+    #[test]
+    fn test_score_mode_round_trips_through_display() {
+        for name in ["euclid", "cosine", "jaccard"] {
+            let mode: ScoreMode = name.parse().unwrap();
+            assert_eq!(mode.to_string(), name);
+        }
     }
 
     #[test]
@@ -525,8 +632,29 @@ mod tests {
         let a = [1.0, 2.0, 3.0];
         let b = [1.0, 2.0, 3.0];
         // euclidean distance of identical vectors is 0
-        let result = vector_score(&a, &b, "euclid", false, false).unwrap();
+        let result =
+            vector_score(&a, &b, VectorScoreSpec::new(ScoreMode::Euclid)).unwrap();
         assert_eq!(result, 0.0);
+    }
+
+    #[test]
+    fn test_vector_score_conversions_apply_in_order() {
+        let a = [1.0, 2.0, 3.0];
+        let b = [1.0, 2.0, 3.0];
+        let mut spec = VectorScoreSpec::new(ScoreMode::Euclid);
+        // Distance 0 -> similarity 1 -> dissimilarity 0.
+        spec.conversion = ScoreConversion::DistanceToDissimilarity;
+        assert_eq!(vector_score(&a, &b, spec).unwrap(), 0.0);
+
+        spec.conversion = ScoreConversion::DistanceToSimilarity;
+        assert_eq!(vector_score(&a, &b, spec).unwrap(), 1.0);
+
+        // Cosine of identical vectors is 1 up to float error, so the
+        // dissimilarity is 0 up to the same error.
+        spec.mode = ScoreMode::Cosine;
+        spec.conversion = ScoreConversion::SimilarityToDissimilarity;
+        let d = vector_score(&a, &b, spec).unwrap();
+        assert!(d.abs() < 1e-6, "expected ~0, got {d}");
     }
 
     #[test]

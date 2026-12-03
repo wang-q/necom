@@ -62,7 +62,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
 
     // Remaining arguments have clap default values, so unwrap is safe.
-    let opt_format = args.get_one::<String>("clust_format").unwrap();
+    let opt_format = crate::libs::args::cluster_format(args)?;
     let opt_rep = args.get_one::<String>("flat_rep").unwrap().as_str();
     let opt_same = *args.get_one::<f32>("same").unwrap();
     let opt_missing = *args.get_one::<f32>("missing").unwrap();
@@ -91,12 +91,12 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let opt_min_points = resolve_min_points(args, names.len())?;
 
     // 3. Clustering
-    let mut dbscan = necom::clust::dbscan::Dbscan::new(opt_eps, opt_min_points)?;
+    let mut dbscan = necom::clust::Dbscan::new(opt_eps, opt_min_points)?;
     dbscan.perform_clustering(&matrix);
     let mut clusters = dbscan.results_cluster();
 
     // 4. Output
-    let out = necom::clust::format::format_flat_clusters_with_rep(
+    let out = necom::clust::format_flat_clusters_with_rep(
         &mut clusters,
         &names,
         &matrix,

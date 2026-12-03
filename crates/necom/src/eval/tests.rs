@@ -18,6 +18,11 @@ fn write_temp_file(content: &str, suffix: &str) -> PathBuf {
     path
 }
 
+/// Unwrap a metric value the test expects to exist.
+fn val(v: Option<f64>) -> f64 {
+    v.expect("expected a metric value")
+}
+
 #[test]
 fn test_tree_distance() {
     // Manually constructed tree:
@@ -46,15 +51,15 @@ fn test_tree_distance() {
     let td = TreeDistance::new(tree).unwrap();
 
     // Patristic distance A-B = 2 + 4 = 6.
-    assert_eq!(td.get_distance("A", "B"), 6.0);
+    assert_eq!(td.get_distance("A", "B"), Some(6.0));
 
     // Same-name query returns 0 (path of length zero from a node to itself).
-    assert_eq!(td.get_distance("A", "A"), 0.0);
+    assert_eq!(td.get_distance("A", "A"), Some(0.0));
 
-    // Missing names yield NaN (consistent with the DistanceMatrix contract).
-    assert!(td.get_distance("A", "X").is_nan());
-    assert!(td.get_distance("X", "A").is_nan());
-    assert!(td.get_distance("X", "Y").is_nan());
+    // Missing names report "no value" rather than a stand-in number.
+    assert_eq!(td.get_distance("A", "X"), None);
+    assert_eq!(td.get_distance("X", "A"), None);
+    assert_eq!(td.get_distance("X", "Y"), None);
 }
 
 #[test]
@@ -74,9 +79,9 @@ fn test_tree_distance_cladogram() {
     let tree = Tree::from_newick("((A:0.0,B:0.0):0.0,C:0.0);").unwrap();
     let td = TreeDistance::new(tree).unwrap();
 
-    assert_eq!(td.get_distance("A", "C"), 3.0);
-    assert_eq!(td.get_distance("A", "B"), 2.0);
-    assert_eq!(td.get_distance("A", "A"), 0.0);
+    assert_eq!(td.get_distance("A", "C"), Some(3.0));
+    assert_eq!(td.get_distance("A", "B"), Some(2.0));
+    assert_eq!(td.get_distance("A", "A"), Some(0.0));
 }
 
 #[test]
@@ -110,12 +115,14 @@ fn test_silhouette_score_simple() {
         }
     }
 
-    let score = silhouette_score(&p, &dist_mat);
-    assert!((score - 0.5).abs() < 1e-6, "Score was {}", score);
+    let score = val(silhouette_score(&p, &dist_mat));
+    assert!((score - 0.5).abs() < 1e-6, "Score was {score}");
 }
 
 #[test]
 fn test_silhouette_score_single_cluster() {
+    // With one cluster there is no "nearest other cluster", so b(i) — and
+    // therefore the coefficient — does not exist.
     let mut p = LabelMap::new();
     p.insert("0".to_string(), 0);
     p.insert("1".to_string(), 0);
@@ -124,14 +131,13 @@ fn test_silhouette_score_single_cluster() {
     let mut dist_mat = NamedMatrix::new(names).unwrap();
     dist_mat.set_by_name("0", "1", 1.0).unwrap();
 
-    let score = silhouette_score(&p, &dist_mat);
-    assert_eq!(score, 0.0);
+    assert_eq!(silhouette_score(&p, &dist_mat), None);
 }
 
 #[test]
 fn test_silhouette_score_all_singletons() {
-    // Sklearn behavior for all singletons is not strictly defined in docs but usually handled.
-    // Our implementation returns 0.0 if n_clusters == n_samples
+    // Every sample is its own cluster, so every s(i) is 0 by the singleton
+    // convention and the mean is a genuine 0.0 (not a stand-in).
     let mut p = LabelMap::new();
     p.insert("0".to_string(), 0);
     p.insert("1".to_string(), 1);
@@ -143,8 +149,7 @@ fn test_silhouette_score_all_singletons() {
     dist_mat.set_by_name("0", "2", 1.0).unwrap();
     dist_mat.set_by_name("1", "2", 1.0).unwrap();
 
-    let score = silhouette_score(&p, &dist_mat);
-    assert_eq!(score, 0.0);
+    assert_eq!(silhouette_score(&p, &dist_mat), Some(0.0));
 }
 
 #[test]
@@ -169,8 +174,8 @@ fn test_davies_bouldin_score_simple() {
 
     let coords = Coordinates::new(data).unwrap();
 
-    let score = davies_bouldin_score(&p, &coords);
-    assert!((score - 0.2).abs() < 1e-6, "Score was {}", score);
+    let score = val(davies_bouldin_score(&p, &coords));
+    assert!((score - 0.2).abs() < 1e-6, "Score was {score}");
 }
 
 #[test]
@@ -202,16 +207,14 @@ fn test_davies_bouldin_distance_score_simple() {
     dist_mat.set_by_name("B", "C", 4.0).unwrap();
     dist_mat.set_by_name("B", "D", 5.0).unwrap();
 
-    let score = davies_bouldin_distance_score(&p, &dist_mat);
-    assert!(
-        (score - 0.2).abs() < 1e-6,
-        "Distance DB score was {}",
-        score
-    );
+    let score = val(davies_bouldin_distance_score(&p, &dist_mat));
+    assert!((score - 0.2).abs() < 1e-6, "Distance DB score was {score}");
 }
 
 #[test]
 fn test_davies_bouldin_distance_score_single_cluster() {
+    // One cluster has no "most similar other cluster", so the index is
+    // undefined rather than 0.0 (which would read as a perfect score).
     let mut p = LabelMap::new();
     p.insert("A".to_string(), 0);
     p.insert("B".to_string(), 0);
@@ -220,8 +223,7 @@ fn test_davies_bouldin_distance_score_single_cluster() {
     let mut dist_mat = NamedMatrix::new(names).unwrap();
     dist_mat.set_by_name("A", "B", 1.0).unwrap();
 
-    let score = davies_bouldin_distance_score(&p, &dist_mat);
-    assert_eq!(score, 0.0);
+    assert_eq!(davies_bouldin_distance_score(&p, &dist_mat), None);
 }
 
 #[test]
@@ -238,8 +240,7 @@ fn test_davies_bouldin_distance_score_missing_sample() {
     dist_mat.set_by_name("A", "C", 5.0).unwrap();
     dist_mat.set_by_name("B", "C", 4.0).unwrap();
 
-    let score = davies_bouldin_distance_score(&p, &dist_mat);
-    assert!(score.is_nan());
+    assert_eq!(davies_bouldin_distance_score(&p, &dist_mat), None);
 }
 
 #[test]
@@ -254,14 +255,14 @@ fn test_evaluate_perfect() {
     p2.insert("B".to_string(), 10);
     p2.insert("C".to_string(), 20);
 
-    let m = evaluate(&p1, &p2);
-    assert_eq!(m.ari, 1.0);
-    assert_eq!(m.ami, 1.0);
-    assert_eq!(m.homogeneity, 1.0);
-    assert_eq!(m.completeness, 1.0);
-    assert_eq!(m.v_measure, 1.0);
-    assert_eq!(m.fmi, 1.0);
-    assert_eq!(m.nmi, 1.0);
+    let m = evaluate(&p1, &p2).unwrap();
+    assert_eq!(m.ari, Some(1.0));
+    assert_eq!(m.ami, Some(1.0));
+    assert_eq!(m.homogeneity, Some(1.0));
+    assert_eq!(m.completeness, Some(1.0));
+    assert_eq!(m.v_measure, Some(1.0));
+    assert_eq!(m.fmi, Some(1.0));
+    assert_eq!(m.nmi, Some(1.0));
 }
 
 #[test]
@@ -278,14 +279,14 @@ fn test_evaluate_single_cluster_perfect() {
     p2.insert("B".to_string(), 1);
     p2.insert("C".to_string(), 1);
 
-    let m = evaluate(&p1, &p2);
-    assert_eq!(m.ari, 1.0);
-    assert_eq!(m.ami, 1.0);
-    assert_eq!(m.homogeneity, 1.0);
-    assert_eq!(m.completeness, 1.0);
-    assert_eq!(m.v_measure, 1.0);
-    assert_eq!(m.fmi, 1.0);
-    assert_eq!(m.nmi, 1.0);
+    let m = evaluate(&p1, &p2).unwrap();
+    assert_eq!(m.ari, Some(1.0));
+    assert_eq!(m.ami, Some(1.0));
+    assert_eq!(m.homogeneity, Some(1.0));
+    assert_eq!(m.completeness, Some(1.0));
+    assert_eq!(m.v_measure, Some(1.0));
+    assert_eq!(m.fmi, Some(1.0));
+    assert_eq!(m.nmi, Some(1.0));
 }
 
 #[test]
@@ -302,14 +303,14 @@ fn test_evaluate_all_singletons_perfect() {
     p2.insert("B".to_string(), 6);
     p2.insert("C".to_string(), 7);
 
-    let m = evaluate(&p1, &p2);
-    assert_eq!(m.ari, 1.0);
-    assert_eq!(m.ami, 1.0);
-    assert_eq!(m.homogeneity, 1.0);
-    assert_eq!(m.completeness, 1.0);
-    assert_eq!(m.v_measure, 1.0);
-    assert_eq!(m.fmi, 1.0);
-    assert_eq!(m.nmi, 1.0);
+    let m = evaluate(&p1, &p2).unwrap();
+    assert_eq!(m.ari, Some(1.0));
+    assert_eq!(m.ami, Some(1.0));
+    assert_eq!(m.homogeneity, Some(1.0));
+    assert_eq!(m.completeness, Some(1.0));
+    assert_eq!(m.v_measure, Some(1.0));
+    assert_eq!(m.fmi, Some(1.0));
+    assert_eq!(m.nmi, Some(1.0));
 }
 
 #[test]
@@ -347,11 +348,11 @@ fn test_evaluate_disjoint() {
     p2.insert("B".to_string(), 2);
     p2.insert("D".to_string(), 2);
 
-    let m = evaluate(&p1, &p2);
-    assert!((m.ari + 0.5).abs() < 1e-6);
-    assert!(m.mi.abs() < 1e-6);
-    assert!(m.nmi.abs() < 1e-6);
-    assert!(m.fmi.abs() < 1e-6);
+    let m = evaluate(&p1, &p2).unwrap();
+    assert!((val(m.ari) + 0.5).abs() < 1e-6);
+    assert!(val(m.mi).abs() < 1e-6);
+    assert!(val(m.nmi).abs() < 1e-6);
+    assert!(val(m.fmi).abs() < 1e-6);
 }
 
 #[test]
@@ -401,8 +402,7 @@ fn test_internal_indices_simple() {
     dist_mat.set_by_name("B", "C", 4.0).unwrap();
     dist_mat.set_by_name("B", "D", 5.0).unwrap();
 
-    let c_index = c_index_score(&p, &dist_mat);
-    assert_eq!(c_index, 0.0);
+    assert_eq!(c_index_score(&p, &dist_mat), Some(0.0));
 
     // PBM:
     // Global Centroid: (12/4, 0) = (3, 0)
@@ -414,23 +414,23 @@ fn test_internal_indices_simple() {
     // D_B: |0.5 - 5.5| = 5.0
     // K = 2
     // PBM = ( 1/2 * 10 / 2.0 * 5.0 )^2 = ( 0.5 * 5 * 5 )^2 = (12.5)^2 = 156.25
-    let pbm = pbm_score(&p, &coords);
-    assert!((pbm - 156.25).abs() < 1e-6, "PBM was {}", pbm);
+    let pbm = val(pbm_score(&p, &coords));
+    assert!((pbm - 156.25).abs() < 1e-6, "PBM was {pbm}");
 
     // Ball-Hall:
     // C1 mean dispersion: (|0-0.5|^2 + |1-0.5|^2) / 2 = (0.25+0.25)/2 = 0.25
     // C2 mean dispersion: (|5-5.5|^2 + |6-5.5|^2) / 2 = (0.25+0.25)/2 = 0.25
     // BH = (0.25 + 0.25) / 2 = 0.25
-    let bh = ball_hall_score(&p, &coords);
-    assert!((bh - 0.25).abs() < 1e-6, "Ball-Hall was {}", bh);
+    let bh = val(ball_hall_score(&p, &coords));
+    assert!((bh - 0.25).abs() < 1e-6, "Ball-Hall was {bh}");
 
     // Xie-Beni:
     // WGSS = (0.25+0.25) + (0.25+0.25) = 1.0
     // min_sq_dist = (5.0)^2 = 25.0
     // N = 4
     // XB = 1.0 / (4 * 25.0) = 0.01
-    let xb = xie_beni_score(&p, &coords);
-    assert!((xb - 0.01).abs() < 1e-6, "Xie-Beni was {}", xb);
+    let xb = val(xie_beni_score(&p, &coords));
+    assert!((xb - 0.01).abs() < 1e-6, "Xie-Beni was {xb}");
 
     // Wemmert-Gancarski:
     // C1 centroid G1=(0.5,0), C2 centroid G2=(5.5,0)
@@ -443,31 +443,29 @@ fn test_internal_indices_simple() {
     // J1 = 1 - 10/99 = 89/99
     // J2 = 1 - 10/99 = 89/99
     // J = (2/4)*J1 + (2/4)*J2 = 0.5*J1 + 0.5*J2 = 89/99 = 0.898989...
-    let wg = wemmert_gancarski_score(&p, &coords);
+    let wg = val(wemmert_gancarski_score(&p, &coords));
     let expected_wg = 89.0 / 99.0;
     assert!(
         (wg - expected_wg).abs() < 1e-6,
-        "WG was {}, expected {}",
-        wg,
-        expected_wg
+        "WG was {wg}, expected {expected_wg}"
     );
 
     // Dunn = min_inter / max_intra_diameter = 4.0 / 1.0 = 4.0
     // (min inter-cluster distance is B-C=4.0; max intra diameter is max(1.0, 1.0)=1.0)
-    let dunn = dunn_score(&p, &dist_mat);
-    assert!((dunn - 4.0).abs() < 1e-6, "Dunn was {}", dunn);
+    let dunn = val(dunn_score(&p, &dist_mat));
+    assert!((dunn - 4.0).abs() < 1e-6, "Dunn was {dunn}");
 
     // Gamma (Pearson correlation between distance and binary same/diff).
     // Pairs: (1,0),(1,0),(4,1),(5,1),(5,1),(6,1). Hand-computed ≈ 0.956183.
     // Value differs slightly from 32/sqrt(1120) because the implementation
     // computes sqrt(var_x)*sqrt(var_y) rather than sqrt(var_x*var_y).
-    let gamma = gamma_score(&p, &dist_mat);
-    assert!((gamma - 0.9561828875).abs() < 1e-6, "Gamma was {}", gamma);
+    let gamma = val(gamma_score(&p, &dist_mat));
+    assert!((gamma - 0.9561828875).abs() < 1e-6, "Gamma was {gamma}");
 
     // Tau (Kendall tau-b). Ties in distance (1.0 x2, 5.0 x2) and in Y
     // (2 same, 4 diff) reduce tau from 1.0. Hand-computed ≈ 0.784465.
-    let tau = tau_score(&p, &dist_mat);
-    assert!((tau - 0.7844645406).abs() < 1e-6, "Tau was {}", tau);
+    let tau = val(tau_score(&p, &dist_mat));
+    assert!((tau - 0.7844645406).abs() < 1e-6, "Tau was {tau}");
 }
 
 #[test]
@@ -500,16 +498,16 @@ fn test_gamma_tau_sign() {
     dist_mat.set_by_name("B", "D", 6.0).unwrap();
 
     // Gamma = 24 / sqrt(105 * 8) = 24 / sqrt(840) ≈ 0.828079
-    let gamma = gamma_score(&p, &dist_mat);
-    assert!((gamma - 0.8280786712).abs() < 1e-6, "Gamma was {}", gamma);
+    let gamma = val(gamma_score(&p, &dist_mat));
+    assert!((gamma - 0.8280786712).abs() < 1e-6, "Gamma was {gamma}");
     assert!(
         gamma > 0.0,
         "Gamma should be positive for well-separated clusters"
     );
 
     // Tau-b = 8 / sqrt(15 * 8) = 8 / sqrt(120) ≈ 0.730297
-    let tau = tau_score(&p, &dist_mat);
-    assert!((tau - 0.7302967433).abs() < 1e-6, "Tau was {}", tau);
+    let tau = val(tau_score(&p, &dist_mat));
+    assert!((tau - 0.7302967433).abs() < 1e-6, "Tau was {tau}");
     assert!(
         tau > 0.0,
         "Tau should be positive for well-separated clusters"
@@ -520,9 +518,7 @@ fn test_gamma_tau_sign() {
 fn test_calinski_harabasz_all_points_identical() {
     // Degenerate input: all points coincide at the same coordinate.
     // Both WGSS (within-cluster scatter) and BGSS (between-cluster scatter)
-    // collapse to 0.0. Previously this returned 1.0 (misleadingly suggesting
-    // "perfect" clustering); now returns 0.0 for consistency with other
-    // degenerate cases (e.g., silhouette_score with n_clusters < 2).
+    // collapse to 0.0, so the ratio is 0/0: undefined, not "perfect".
     let mut p = LabelMap::new();
     p.insert("A".to_string(), 1);
     p.insert("B".to_string(), 1);
@@ -535,14 +531,13 @@ fn test_calinski_harabasz_all_points_identical() {
 
     let coords = Coordinates::new(data).unwrap();
 
-    let score = calinski_harabasz_score(&p, &coords);
-    assert_eq!(score, 0.0);
+    assert_eq!(calinski_harabasz_score(&p, &coords), None);
 }
 
 #[test]
 fn test_calinski_harabasz_zero_wgss_distinct_clusters() {
     // Two clusters, each with all points identical, but centroids differ.
-    // WGSS = 0, BGSS > 0 -> CH should be unbounded above.
+    // WGSS = 0, BGSS > 0: the score diverges, so there is no number to report.
     let mut p = LabelMap::new();
     p.insert("A1".to_string(), 1);
     p.insert("A2".to_string(), 1);
@@ -557,8 +552,7 @@ fn test_calinski_harabasz_zero_wgss_distinct_clusters() {
 
     let coords = Coordinates::new(data).unwrap();
 
-    let score = calinski_harabasz_score(&p, &coords);
-    assert!(score.is_infinite(), "Expected +Infinity, got {}", score);
+    assert_eq!(calinski_harabasz_score(&p, &coords), None);
 }
 
 #[test]
@@ -604,8 +598,7 @@ fn test_coordinates_from_path_inconsistent_dims() {
     let msg = format!("{}", result.unwrap_err());
     assert!(
         msg.contains("Inconsistent dimensions"),
-        "expected dimension error, got: {}",
-        msg
+        "expected dimension error, got: {msg}"
     );
     let _ = std::fs::remove_file(&path);
 }
@@ -619,13 +612,11 @@ fn test_coordinates_from_path_duplicate_name() {
     let msg = format!("{}", result.unwrap_err());
     assert!(
         msg.contains("Duplicate sample name"),
-        "expected duplicate name error, got: {}",
-        msg
+        "expected duplicate name error, got: {msg}"
     );
     assert!(
         msg.contains("A"),
-        "error should mention the duplicate name: {}",
-        msg
+        "error should mention the duplicate name: {msg}"
     );
     let _ = std::fs::remove_file(&path);
 }
@@ -667,16 +658,16 @@ fn test_evaluate_homogeneity_completeness_asymmetry() {
     p2.insert("C".to_string(), 1);
     p2.insert("D".to_string(), 1);
 
-    let m = evaluate(&p1, &p2);
+    let m = evaluate(&p1, &p2).unwrap();
+    let homogeneity = val(m.homogeneity);
     assert!(
-        (m.homogeneity - 0.311_278_124_5).abs() < 1e-6,
-        "homogeneity was {}",
-        m.homogeneity
+        (homogeneity - 0.311_278_124_5).abs() < 1e-6,
+        "homogeneity was {homogeneity}"
     );
+    let completeness = val(m.completeness);
     assert!(
-        (m.completeness - 0.383_688_546_6).abs() < 1e-6,
-        "completeness was {}",
-        m.completeness
+        (completeness - 0.383_688_546_6).abs() < 1e-6,
+        "completeness was {completeness}"
     );
 }
 
@@ -698,16 +689,16 @@ fn test_evaluate_perfect_homogeneity_incomplete() {
     p2.insert("C".to_string(), 1);
     p2.insert("D".to_string(), 1);
 
-    let m = evaluate(&p1, &p2);
+    let m = evaluate(&p1, &p2).unwrap();
+    let homogeneity = val(m.homogeneity);
     assert!(
-        (m.homogeneity - 1.0).abs() < 1e-9,
-        "homogeneity was {}",
-        m.homogeneity
+        (homogeneity - 1.0).abs() < 1e-9,
+        "homogeneity was {homogeneity}"
     );
+    let completeness = val(m.completeness);
     assert!(
-        m.completeness < 1.0,
-        "completeness should be < 1, got {}",
-        m.completeness
+        completeness < 1.0,
+        "completeness should be < 1, got {completeness}"
     );
 }
 
@@ -729,23 +720,23 @@ fn test_evaluate_complete_but_impure() {
     p2.insert("C".to_string(), 1);
     p2.insert("D".to_string(), 1);
 
-    let m = evaluate(&p1, &p2);
+    let m = evaluate(&p1, &p2).unwrap();
+    let completeness = val(m.completeness);
     assert!(
-        (m.completeness - 1.0).abs() < 1e-9,
-        "completeness was {}",
-        m.completeness
+        (completeness - 1.0).abs() < 1e-9,
+        "completeness was {completeness}"
     );
+    let homogeneity = val(m.homogeneity);
     assert!(
-        m.homogeneity < 1.0,
-        "homogeneity should be < 1, got {}",
-        m.homogeneity
+        homogeneity < 1.0,
+        "homogeneity should be < 1, got {homogeneity}"
     );
 }
 
 #[test]
-fn test_coord_metrics_missing_sample_return_nan() {
+fn test_coord_metrics_missing_sample_return_none() {
     // Partition references sample E, but coordinates omit it. Coordinate-based
-    // metrics should return NaN instead of silently dropping the sample.
+    // metrics report "no value" instead of silently dropping the sample.
     let mut p = LabelMap::new();
     p.insert("A".to_string(), 1);
     p.insert("B".to_string(), 1);
@@ -760,12 +751,12 @@ fn test_coord_metrics_missing_sample_return_nan() {
 
     let coords = Coordinates::new(data).unwrap();
 
-    assert!(davies_bouldin_score(&p, &coords).is_nan());
-    assert!(calinski_harabasz_score(&p, &coords).is_nan());
-    assert!(pbm_score(&p, &coords).is_nan());
-    assert!(ball_hall_score(&p, &coords).is_nan());
-    assert!(xie_beni_score(&p, &coords).is_nan());
-    assert!(wemmert_gancarski_score(&p, &coords).is_nan());
+    assert_eq!(davies_bouldin_score(&p, &coords), None);
+    assert_eq!(calinski_harabasz_score(&p, &coords), None);
+    assert_eq!(pbm_score(&p, &coords), None);
+    assert_eq!(ball_hall_score(&p, &coords), None);
+    assert_eq!(xie_beni_score(&p, &coords), None);
+    assert_eq!(wemmert_gancarski_score(&p, &coords), None);
 }
 
 #[test]
@@ -793,14 +784,10 @@ fn test_silhouette_score_with_singleton_cluster() {
     dist_mat.set_by_name("B", "D", 2.0).unwrap();
     dist_mat.set_by_name("C", "D", 1.0).unwrap();
 
-    let score = silhouette_score(&p, &dist_mat);
     // A (singleton) contributes 0. B: (1 - 1.5) / 1.5 = -1/3. C and D: 0.5.
     // Average = (0 - 1/3 + 0.5 + 0.5) / 4 = 1/6.
-    assert!(
-        (score - 0.166_666_666_7).abs() < 1e-6,
-        "Score was {}",
-        score
-    );
+    let score = val(silhouette_score(&p, &dist_mat));
+    assert!((score - 0.166_666_666_7).abs() < 1e-6, "Score was {score}");
 }
 
 #[test]
@@ -843,14 +830,45 @@ fn test_tau_score_mixed_distance_ties() {
     dist_mat.set_by_name("B", "D", 3.0).unwrap();
     dist_mat.set_by_name("C", "D", 3.0).unwrap();
 
-    let tau = tau_score(&p, &dist_mat);
+    let tau = val(tau_score(&p, &dist_mat));
     let expected = 4.0 / 60f64.sqrt();
     assert!(
         (tau - expected).abs() < 1e-9,
-        "Tau was {}, expected {}",
-        tau,
-        expected
+        "Tau was {tau}, expected {expected}"
     );
+}
+
+#[test]
+fn test_distance_metrics_none_on_degenerate_inputs() {
+    let names = vec!["A".to_string(), "B".to_string(), "C".to_string()];
+    let mut dist = NamedMatrix::new(names).unwrap();
+    dist.set_by_name("A", "B", 1.0).unwrap();
+    dist.set_by_name("A", "C", 2.0).unwrap();
+    dist.set_by_name("B", "C", 3.0).unwrap();
+
+    // Fewer than two samples: no pair to correlate.
+    let mut single = LabelMap::new();
+    single.insert("A".to_string(), 1);
+    assert_eq!(c_index_score(&single, &dist), None);
+    assert_eq!(gamma_score(&single, &dist), None);
+    assert_eq!(tau_score(&single, &dist), None);
+
+    // One cluster: no within-cluster pair for the C-index, no membership
+    // variance for gamma, and no usable pair comparison for tau.
+    let mut one_cluster = LabelMap::new();
+    for name in ["A", "B", "C"] {
+        one_cluster.insert(name.to_string(), 1);
+    }
+    assert_eq!(c_index_score(&one_cluster, &dist), None);
+    assert_eq!(gamma_score(&one_cluster, &dist), None);
+    assert_eq!(tau_score(&one_cluster, &dist), None);
+
+    // All singletons: same as a single cluster for the C-index.
+    let mut singletons = LabelMap::new();
+    for (i, name) in ["A", "B", "C"].into_iter().enumerate() {
+        singletons.insert(name.to_string(), i as u32 + 1);
+    }
+    assert_eq!(c_index_score(&singletons, &dist), None);
 }
 
 #[test]
@@ -860,22 +878,63 @@ fn test_tree_distance_ignores_internal_node_names() {
     // Topology: root -> g( named 'X' ) -> A(2.0), B(4.0); plus a separate leaf X(1.0).
     // Newick: ((A:2.0,B:4.0)X:2.0,X:1.0);
     // Leaf X is at distance 1.0 from root; internal node X is at distance 2.0 from root.
-    // Partition samples are leaves A, B, X. Distance A-X (leaf) = 2.0 + 1.0 = 3.0.
     let tree = Tree::from_newick("((A:2.0,B:4.0)X:2.0,X:1.0);").unwrap();
     let td = TreeDistance::new(tree).unwrap();
 
     // A to leaf X: path A -> g -> root -> X = 2.0 + 2.0 + 1.0 = 5.0.
-    assert_eq!(td.get_distance("A", "X"), 5.0);
+    assert_eq!(td.get_distance("A", "X"), Some(5.0));
     // A to B: 2.0 + 4.0 = 6.0.
-    assert_eq!(td.get_distance("A", "B"), 6.0);
+    assert_eq!(td.get_distance("A", "B"), Some(6.0));
     // Internal node name alone should not resolve.
-    assert!(td.get_distance("A", "g").is_nan());
+    assert_eq!(td.get_distance("A", "g"), None);
 }
 
 #[test]
-fn test_evaluate_no_shared_samples_returns_nan() {
-    // Disjoint key sets: there is nothing to compare, so every metric must be
-    // `NaN` rather than a table of zeroes (`0.0` is a legal ARI value).
+fn test_evaluate_rejects_mismatched_sample_sets() {
+    // Different sample sets used to be silently narrowed to the intersection,
+    // which hid a wrong input; now it is an input error.
+    let mut p1 = LabelMap::new();
+    p1.insert("A".to_string(), 1);
+    p1.insert("B".to_string(), 1);
+
+    let mut p2 = LabelMap::new();
+    p2.insert("A".to_string(), 1);
+    p2.insert("C".to_string(), 2);
+
+    let err = evaluate(&p1, &p2).unwrap_err().to_string();
+    assert!(
+        err.contains("sample sets differ"),
+        "expected a sample-set error, got: {err}"
+    );
+    // The message names the offending samples so the caller can fix the input.
+    assert!(err.contains("'B'"), "expected p1-only sample in: {err}");
+    assert!(err.contains("'C'"), "expected p2-only sample in: {err}");
+}
+
+#[test]
+fn test_evaluate_overlap_uses_shared_samples() {
+    // The overlap variant evaluates the shared samples and ignores the rest.
+    let mut p1 = LabelMap::new();
+    p1.insert("A".to_string(), 1);
+    p1.insert("B".to_string(), 1);
+    p1.insert("C".to_string(), 2);
+
+    let mut p2 = LabelMap::new();
+    p2.insert("A".to_string(), 7);
+    p2.insert("B".to_string(), 7);
+    p2.insert("C".to_string(), 9);
+    p2.insert("D".to_string(), 9);
+
+    let m = evaluate_overlap(&p1, &p2).unwrap();
+    // A,B share a cluster in both and C is alone in both: perfect agreement.
+    assert_eq!(m.ari, Some(1.0));
+    assert_eq!(m.v_measure, Some(1.0));
+}
+
+#[test]
+fn test_evaluate_overlap_rejects_empty_overlap() {
+    // Disjoint key sets: there is nothing to compare. That is an input
+    // problem, not a table of "unavailable" metrics.
     let mut p1 = LabelMap::new();
     p1.insert("A".to_string(), 1);
     p1.insert("B".to_string(), 1);
@@ -884,17 +943,33 @@ fn test_evaluate_no_shared_samples_returns_nan() {
     p2.insert("C".to_string(), 1);
     p2.insert("D".to_string(), 2);
 
-    let m = evaluate(&p1, &p2);
-    assert!(m.ari.is_nan(), "ari = {}", m.ari);
-    assert!(m.ami.is_nan(), "ami = {}", m.ami);
-    assert!(m.homogeneity.is_nan(), "homogeneity = {}", m.homogeneity);
-    assert!(m.completeness.is_nan(), "completeness = {}", m.completeness);
-    assert!(m.v_measure.is_nan(), "v_measure = {}", m.v_measure);
-    assert!(m.fmi.is_nan(), "fmi = {}", m.fmi);
-    assert!(m.nmi.is_nan(), "nmi = {}", m.nmi);
-    assert!(m.mi.is_nan(), "mi = {}", m.mi);
-    assert!(m.ri.is_nan(), "ri = {}", m.ri);
-    assert!(m.jaccard.is_nan(), "jaccard = {}", m.jaccard);
-    assert!(m.precision.is_nan(), "precision = {}", m.precision);
-    assert!(m.recall.is_nan(), "recall = {}", m.recall);
+    let err = evaluate_overlap(&p1, &p2).unwrap_err().to_string();
+    assert!(
+        err.contains("share no samples"),
+        "expected an empty-overlap error, got: {err}"
+    );
+}
+
+#[test]
+fn test_metrics_equality_is_structural() {
+    // `Option<f64>` makes the derived PartialEq meaningful: the same input
+    // evaluated twice compares equal, which NaN fields could never do.
+    let mut p1 = LabelMap::new();
+    p1.insert("A".to_string(), 1);
+    p1.insert("B".to_string(), 1);
+    p1.insert("C".to_string(), 2);
+
+    let mut p2 = LabelMap::new();
+    p2.insert("A".to_string(), 0);
+    p2.insert("B".to_string(), 0);
+    p2.insert("C".to_string(), 1);
+
+    let first = evaluate(&p1, &p2).unwrap();
+    let second = evaluate(&p1, &p2).unwrap();
+    assert_eq!(first, second);
+
+    // A default (never computed) Metrics has every field set to `None`.
+    let empty = Metrics::default();
+    assert_eq!(empty.ari, None);
+    assert_eq!(empty.recall, None);
 }

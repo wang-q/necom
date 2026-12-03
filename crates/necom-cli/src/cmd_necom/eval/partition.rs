@@ -36,8 +36,9 @@ fn ensure_coords_cover_partition(
 
 /// Verify that every item in `partition` is present in `names`.
 ///
-/// Prevents silent `NaN` metrics when the distance source (matrix or tree)
-/// does not contain a partition sample.
+/// A partition sample missing from the distance source (matrix or tree) leaves
+/// every distance metric undefined, so the command bails instead of writing a
+/// row of `NA` that looks like a computed result.
 fn ensure_names_cover_partition(
     partition: &LabelMap,
     names: &HashSet<String>,
@@ -208,8 +209,12 @@ fn load_targets(
 
     let tree = if let Some(path) = args.get_one::<String>("tree") {
         let tree = load_single_tree(path)?;
-        let tree_names: HashSet<String> =
-            tree.get_leaf_names().into_iter().flatten().collect();
+        let tree_names: HashSet<String> = tree
+            .get_leaf_names()
+            .into_iter()
+            .flatten()
+            .map(str::to_string)
+            .collect();
         for partition in partitions {
             ensure_names_cover_partition(partition, &tree_names, "--tree")?;
         }

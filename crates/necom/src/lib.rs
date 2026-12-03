@@ -24,7 +24,7 @@
 //! Cluster a distance matrix and get a Newick tree back:
 //!
 //! ```
-//! use necom::clust::hier::{linkage_inplace, to_tree, Linkage};
+//! use necom::clust::{linkage_inplace, to_tree, Linkage};
 //! use necom::pairmat::CondensedMatrix;
 //!
 //! // Condensed upper triangle: d(A,B) = 1, d(A,C) = 4, d(B,C) = 4.
