@@ -90,7 +90,7 @@ pub fn scan(
     eps_values: &[f32],
     min_points: usize,
 ) -> Result<Vec<ScanRow>> {
-    let names = matrix.get_names();
+    let names = matrix.names();
     let mut rows = Vec::with_capacity(eps_values.len());
 
     for &eps in eps_values {
@@ -152,11 +152,11 @@ pub fn best_eps(rows: &[ScanRow], criterion: EpsCriterion) -> Option<f32> {
 
 /// Convert flat clustering results (noise points emitted as singletons) into a
 /// partition map suitable for `eval` metrics.
-fn clusters_to_partition(clusters: &[Vec<usize>], names: &[&String]) -> LabelMap {
+fn clusters_to_partition(clusters: &[Vec<usize>], names: &[&str]) -> LabelMap {
     let mut partition = LabelMap::new();
     for (label, members) in clusters.iter().enumerate() {
         for &idx in members {
-            partition.insert(names[idx].clone(), label as u32);
+            partition.insert(names[idx].to_string(), label as u32);
         }
     }
     partition

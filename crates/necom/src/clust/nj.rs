@@ -1,4 +1,5 @@
 use crate::pairmat::{MatrixView, NamedMatrix};
+use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
 use anyhow::Result;
 
@@ -14,7 +15,7 @@ use anyhow::Result;
 /// fail. The `Result` lets those lookups report an inconsistency instead of
 /// panicking.
 pub fn nj(matrix: &NamedMatrix) -> Result<Tree> {
-    let names = matrix.get_names();
+    let names = matrix.names();
     let n = names.len();
 
     if n == 0 {
@@ -25,22 +26,22 @@ pub fn nj(matrix: &NamedMatrix) -> Result<Tree> {
         let root = tree.add_node();
         tree.set_root(root)?;
         let node = tree
-            .get_node_mut(root)
+            .node_mut(root)
             .ok_or_else(|| anyhow::anyhow!("node {} not found", root))?;
-        node.name = Some(names[0].clone());
+        node.name = Some(names[0].to_string());
         return Ok(tree);
     }
 
     let mut tree = Tree::new();
 
     // Active nodes: map from matrix index to Tree NodeId
-    let mut active_nodes: Vec<usize> = Vec::with_capacity(n);
+    let mut active_nodes: Vec<NodeId> = Vec::with_capacity(n);
 
     // Initialize leaves
     for name in &names {
         let id = tree.add_node();
         let node = tree
-            .get_node_mut(id)
+            .node_mut(id)
             .ok_or_else(|| anyhow::anyhow!("node {} not found", id))?;
         node.name = Some(name.to_string());
         active_nodes.push(id);
@@ -131,10 +132,10 @@ pub fn nj(matrix: &NamedMatrix) -> Result<Tree> {
         tree.add_child(new_node, id2)
             .map_err(|e| anyhow::anyhow!(e))?;
 
-        tree.get_node_mut(id1)
+        tree.node_mut(id1)
             .ok_or_else(|| anyhow::anyhow!("node {} not found", id1))?
             .set_length(len1);
-        tree.get_node_mut(id2)
+        tree.node_mut(id2)
             .ok_or_else(|| anyhow::anyhow!("node {} not found", id2))?
             .set_length(len2);
 
@@ -199,10 +200,10 @@ pub fn nj(matrix: &NamedMatrix) -> Result<Tree> {
         tree.add_child(root, id2).map_err(|e| anyhow::anyhow!(e))?;
 
         let len = (d / 2.0).max(0.0);
-        tree.get_node_mut(id1)
+        tree.node_mut(id1)
             .ok_or_else(|| anyhow::anyhow!("node {} not found", id1))?
             .set_length(len);
-        tree.get_node_mut(id2)
+        tree.node_mut(id2)
             .ok_or_else(|| anyhow::anyhow!("node {} not found", id2))?
             .set_length(len);
     }
@@ -251,15 +252,15 @@ D 14 9 7 0
     fn test_nj_empty() {
         let mat = NamedMatrix::new(vec![]).unwrap();
         let tree = nj(&mat).unwrap();
-        assert!(tree.get_root().is_none());
+        assert!(tree.root().is_none());
     }
 
     #[test]
     fn test_nj_single() {
         let mat = NamedMatrix::new(vec!["A".to_string()]).unwrap();
         let tree = nj(&mat).unwrap();
-        let root = tree.get_root().unwrap();
-        let node = tree.get_node(root).unwrap();
+        let root = tree.root().unwrap();
+        let node = tree.node(root).unwrap();
         assert!(node.is_leaf());
         assert_eq!(node.name.as_deref(), Some("A"));
     }
@@ -270,13 +271,13 @@ D 14 9 7 0
         mat.set(0, 1, 4.0).unwrap();
 
         let tree = nj(&mat).unwrap();
-        let root = tree.get_root().unwrap();
-        assert_eq!(tree.get_node(root).unwrap().children.len(), 2);
+        let root = tree.root().unwrap();
+        assert_eq!(tree.node(root).unwrap().children.len(), 2);
 
-        let leaves = tree.get_leaves();
+        let leaves = tree.leaves();
         assert_eq!(leaves.len(), 2);
         for &leaf in &leaves {
-            let node = tree.get_node(leaf).unwrap();
+            let node = tree.node(leaf).unwrap();
             assert!((node.length.unwrap() - 2.0).abs() < 1e-6);
         }
     }
@@ -300,8 +301,9 @@ D 1 10 10 0
         let tree = nj(&mat).unwrap();
 
         // All assigned branch lengths must be non-negative.
-        for id in 0..tree.len() {
-            if let Some(node) = tree.get_node(id) {
+        for raw_id in 0..tree.len() {
+            let id = NodeId::new(raw_id);
+            if let Some(node) = tree.node(id) {
                 if let Some(len) = node.length {
                     assert!(
                         len >= 0.0 || len.abs() < 1e-12,

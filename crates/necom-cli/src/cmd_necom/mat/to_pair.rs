@@ -24,7 +24,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let matrix = necom::pairmat::NamedMatrix::from_relaxed_phylip_reader(
         crate::libs::io::reader(infile)?,
     )?;
-    let names = matrix.get_names();
+    let names = matrix.names();
 
     let outfile = crate::libs::args::get_outfile(args);
     let mut writer = crate::libs::io::writer(outfile)

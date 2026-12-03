@@ -83,10 +83,11 @@ pub fn parse_visual_props(node: &Node) -> VisualProps<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::phylo::node::NodeId;
 
     #[test]
     fn parse_visual_props_empty() {
-        let node = Node::new(0);
+        let node = Node::new(NodeId::new(0));
         let props = parse_visual_props(&node);
         assert!(props.color.is_none());
         assert!(props.label.is_none());
@@ -99,7 +100,7 @@ mod tests {
 
     #[test]
     fn parse_visual_props_color_and_label() {
-        let mut node = Node::new(0);
+        let mut node = Node::new(NodeId::new(0));
         node.add_property("color", "red");
         node.add_property("label", "Important");
         let props = parse_visual_props(&node);
@@ -109,7 +110,7 @@ mod tests {
 
     #[test]
     fn parse_visual_props_optional_values() {
-        let mut node = Node::new(0);
+        let mut node = Node::new(NodeId::new(0));
         node.add_property("dot", "");
         node.add_property("bar", "purple");
         node.add_property("rec", "Thistle");
@@ -123,7 +124,7 @@ mod tests {
 
     #[test]
     fn parse_visual_props_comment_joined() {
-        let mut node = Node::new(0);
+        let mut node = Node::new(NodeId::new(0));
         node.add_property("comment", "note");
         node.add_property("T", "9606");
         node.add_property("S", "Homo_sapiens");

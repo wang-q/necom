@@ -87,7 +87,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         opt_same,
         opt_missing,
     )?;
-    let names: Vec<String> = matrix.get_names().iter().map(|s| s.to_string()).collect();
+    let names: Vec<String> = matrix.names().iter().map(|s| s.to_string()).collect();
     let opt_min_points = resolve_min_points(args, names.len())?;
 
     // 3. Clustering

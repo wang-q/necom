@@ -1,6 +1,7 @@
 use super::LabelMap;
 use crate::pairmat::NamedMatrix;
-use crate::phylo::tree::Tree;
+use crate::phylo::node::NodeId;
+use crate::phylo::tree::{Tree, Weighting};
 use std::collections::HashMap;
 
 /// Trait for accessing pairwise distances by item name.
@@ -12,11 +13,11 @@ pub trait DistanceMatrix {
     ///
     /// `None` when either item is missing from this matrix, or when the pair has
     /// no distance.
-    fn get_distance(&self, id1: &str, id2: &str) -> Option<f64>;
+    fn distance(&self, id1: &str, id2: &str) -> Option<f64>;
 }
 
 impl DistanceMatrix for NamedMatrix {
-    fn get_distance(&self, id1: &str, id2: &str) -> Option<f64> {
+    fn distance(&self, id1: &str, id2: &str) -> Option<f64> {
         self.get_by_name(id1, id2).map(|v| v as f64)
     }
 }
@@ -31,13 +32,13 @@ impl DistanceMatrix for NamedMatrix {
 #[derive(Debug)]
 pub struct TreeDistance {
     tree: Tree,
-    name_map: HashMap<String, usize>,
-    weighted: bool,
+    name_map: HashMap<String, NodeId>,
+    weighting: Weighting,
 }
 
 impl TreeDistance {
     /// Construct a `TreeDistance` from a `Tree`, pre-building the leaf name→id
-    /// map for O(1) lookups in subsequent `get_distance` calls.
+    /// map for O(1) lookups in subsequent `distance` calls.
     ///
     /// Only leaf names are mapped; internal node names are ignored so that
     /// partition samples are always resolved against leaves.
@@ -47,30 +48,30 @@ impl TreeDistance {
     /// Returns an error if the tree contains duplicate leaf names, because
     /// they cannot be unambiguously resolved to a single leaf node.
     pub fn new(tree: Tree) -> anyhow::Result<Self> {
-        let mut name_map: HashMap<String, usize> = HashMap::new();
-        for id in tree.get_leaves() {
-            if let Some(name) = tree.get_node(id).and_then(|n| n.name.as_ref()) {
+        let mut name_map: HashMap<String, NodeId> = HashMap::new();
+        for id in tree.leaves() {
+            if let Some(name) = tree.node(id).and_then(|n| n.name.as_ref()) {
                 if name_map.insert(name.clone(), id).is_some() {
                     anyhow::bail!("duplicate leaf name: {}", name);
                 }
             }
         }
-        let weighted = crate::phylo::tree::stat::has_branch_lengths(&tree);
+        let weighting = Weighting::for_tree(&tree);
         Ok(Self {
             tree,
             name_map,
-            weighted,
+            weighting,
         })
     }
 }
 
 impl DistanceMatrix for TreeDistance {
-    fn get_distance(&self, id1: &str, id2: &str) -> Option<f64> {
+    fn distance(&self, id1: &str, id2: &str) -> Option<f64> {
         let n1 = self.name_map.get(id1)?;
         let n2 = self.name_map.get(id2)?;
         // Both ids came from the leaf map, so an error here means the tree
         // cannot resolve them; report it as "no distance" rather than panic.
-        self.tree.node_distance_in(*n1, *n2, self.weighted).ok()
+        self.tree.node_distance_in(*n1, *n2, self.weighting).ok()
     }
 }
 
@@ -124,7 +125,7 @@ pub fn silhouette_score(
             // Calculate a(i): mean distance to other items in the same cluster
             let mut sum_dist_a = 0.0;
             for item_j in cluster_i_members.iter().copied().filter(|j| *j != item_i) {
-                sum_dist_a += dist_mat.get_distance(item_i, item_j)?;
+                sum_dist_a += dist_mat.distance(item_i, item_j)?;
             }
             let a_i = sum_dist_a / (cluster_i_members.len() - 1) as f64;
 
@@ -137,7 +138,7 @@ pub fn silhouette_score(
                 }
                 let mut sum_dist_b = 0.0;
                 for &item_j in cluster_j_members {
-                    sum_dist_b += dist_mat.get_distance(item_i, item_j)?;
+                    sum_dist_b += dist_mat.distance(item_i, item_j)?;
                 }
                 let mean_dist_b = sum_dist_b / cluster_j_members.len() as f64;
                 if mean_dist_b < min_mean_dist_other {
@@ -194,7 +195,7 @@ pub fn dunn_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> Option
         // O(n_k^2)
         for i in 0..members.len() {
             for j in i + 1..members.len() {
-                let d = dist_mat.get_distance(members[i], members[j])?;
+                let d = dist_mat.distance(members[i], members[j])?;
                 if d > cluster_diameter {
                     cluster_diameter = d;
                 }
@@ -217,7 +218,7 @@ pub fn dunn_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> Option
             // Find min dist between C_i and C_j
             for item_i in members_i.iter() {
                 for item_j in members_j.iter() {
-                    let d = dist_mat.get_distance(item_i, item_j)?;
+                    let d = dist_mat.distance(item_i, item_j)?;
                     if d < min_inter_dist {
                         min_inter_dist = d;
                     }
@@ -273,7 +274,7 @@ pub fn c_index_score(
 
     for i in 0..n {
         for j in i + 1..n {
-            let d = dist_mat.get_distance(items[i], items[j])?;
+            let d = dist_mat.distance(items[i], items[j])?;
             all_distances.push(d);
 
             if partition[items[i]] == partition[items[j]] {
@@ -339,7 +340,7 @@ pub fn gamma_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> Optio
 
     for i in 0..n {
         for j in i + 1..n {
-            let d = dist_mat.get_distance(items[i], items[j])?;
+            let d = dist_mat.distance(items[i], items[j])?;
             let is_diff = if partition[items[i]] != partition[items[j]] {
                 1.0
             } else {
@@ -429,7 +430,7 @@ pub fn davies_bouldin_distance_score(
         for candidate in std::iter::once(first).chain(rest.iter().copied()) {
             let mut sum_dist = 0.0;
             for &m in members {
-                sum_dist += dist_mat.get_distance(candidate, m)?;
+                sum_dist += dist_mat.distance(candidate, m)?;
             }
             let scatter = sum_dist / n_members as f64;
             if scatter < best_scatter
@@ -457,7 +458,7 @@ pub fn davies_bouldin_distance_score(
                 continue;
             }
 
-            let dist_medoids = dist_mat.get_distance(&stat_i.medoid, &stat_j.medoid)?;
+            let dist_medoids = dist_mat.distance(&stat_i.medoid, &stat_j.medoid)?;
 
             let r_ij = if dist_medoids == 0.0 {
                 if stat_i.scatter + stat_j.scatter == 0.0 {
@@ -506,7 +507,7 @@ pub fn tau_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> Option<
     let mut pairs = Vec::with_capacity(n * (n - 1) / 2);
     for i in 0..n {
         for j in i + 1..n {
-            let d = dist_mat.get_distance(items[i], items[j])?;
+            let d = dist_mat.distance(items[i], items[j])?;
             let is_diff = partition[items[i]] != partition[items[j]];
             pairs.push(Pair { dist: d, is_diff });
         }

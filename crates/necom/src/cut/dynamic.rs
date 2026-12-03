@@ -2,7 +2,7 @@ use super::Partition;
 use crate::phylo::node::NodeId;
 use crate::phylo::tree::stat::compute_node_heights;
 use crate::phylo::tree::Tree;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 /// Maximum iterations for the dynamic tree deep-split loop. Acts as a safety
 /// break against pathological non-convergence; normal inputs converge in <10.
@@ -56,16 +56,16 @@ pub fn cut_dynamic_tree(
         return Ok(Partition::new());
     }
 
-    let root = match tree.get_root() {
+    let root = match tree.root() {
         Some(r) => r,
         None => return Ok(Partition::new()),
     };
 
     // 1. Build Height Sequence
     // Leaves follow the dendrogram left-to-right order, which is what
-    // `Tree::get_leaves` returns; the contiguous-segment logic below relies on
+    // `Tree::leaves` returns; the contiguous-segment logic below relies on
     // it.
-    let leaves: Vec<NodeId> = crate::phylo::tree::stat::get_leaves(tree, root);
+    let leaves: Vec<NodeId> = crate::phylo::tree::stat::leaves(tree, root);
 
     if leaves.is_empty() {
         return Ok(Partition::new());
@@ -80,7 +80,7 @@ pub fn cut_dynamic_tree(
     // 2. Initial Static Cut
     let mut height_seq = Vec::with_capacity(leaves.len());
     for &leaf_id in &leaves {
-        let parent = tree.get_node(leaf_id).and_then(|n| n.parent);
+        let parent = tree.node(leaf_id).and_then(|n| n.parent);
         let h = match parent {
             Some(p_id) => *node_heights.get(&p_id).unwrap_or(&0.0),
             None => max_h, // Root leaf
@@ -211,12 +211,12 @@ pub fn cut_dynamic_tree(
 /// Returns Map: LeafID -> ClusterID. 0 for too small clusters.
 fn cutere_static(
     tree: &Tree,
-    node_heights: &HashMap<NodeId, f64>,
+    node_heights: &BTreeMap<NodeId, f64>,
     cut_height: f64,
     min_size: usize,
 ) -> anyhow::Result<HashMap<NodeId, usize>> {
     let root = tree
-        .get_root()
+        .root()
         .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
     let mut cluster_roots = Vec::new();
     let mut stack = vec![root];
@@ -226,7 +226,7 @@ fn cutere_static(
         if h <= cut_height {
             cluster_roots.push(node_id);
         } else {
-            if let Some(node) = tree.get_node(node_id) {
+            if let Some(node) = tree.node(node_id) {
                 if node.children.is_empty() {
                     cluster_roots.push(node_id);
                 } else {
@@ -242,7 +242,7 @@ fn cutere_static(
     let mut next_id = 1;
 
     for root_id in cluster_roots {
-        let subtree_leaves = crate::phylo::tree::stat::get_leaves(tree, root_id);
+        let subtree_leaves = crate::phylo::tree::stat::leaves(tree, root_id);
         if subtree_leaves.len() >= min_size {
             let cid = next_id;
             next_id += 1;

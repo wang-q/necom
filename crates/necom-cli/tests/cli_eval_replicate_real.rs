@@ -20,10 +20,10 @@ fn check_support_and_length(
     // 2. Length matches expected_length within epsilon
     for tree in &trees {
         // Use postorder traversal to iterate all nodes since nodes field is private
-        if let Some(root) = tree.get_root() {
+        if let Some(root) = tree.root() {
             let nodes = tree.postorder(root);
             for node_id in nodes {
-                if let Some(node) = tree.get_node(node_id) {
+                if let Some(node) = tree.node(node_id) {
                     if let Some(name) = node.name() {
                         if name == expected_support {
                             // Zero-length edges are omitted on output, so a missing

@@ -65,7 +65,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             .map_err(|e| anyhow::anyhow!("deroot failed: {}", e))?;
     } else {
         // ids with names
-        let id_of: BTreeMap<_, _> = tree.get_name_id();
+        let id_of: BTreeMap<_, _> = tree.name_id();
         let duplicates = necom::phylo::tree::stat::duplicate_names(&tree);
 
         // All IDs matched

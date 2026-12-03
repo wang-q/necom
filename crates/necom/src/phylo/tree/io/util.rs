@@ -7,10 +7,10 @@ use std::collections::HashMap;
 /// Compute depth (edges from root) for all nodes in a single BFS pass.
 pub(super) fn compute_depths(tree: &Tree) -> HashMap<NodeId, usize> {
     let mut depths = HashMap::new();
-    if let Some(root) = tree.get_root() {
+    if let Some(root) = tree.root() {
         depths.insert(root, 0);
         for &id in &tree.levelorder(root) {
-            if let Some(node) = tree.get_node(id) {
+            if let Some(node) = tree.node(id) {
                 let depth = depths.get(&id).copied().unwrap_or(0);
                 for &child in &node.children {
                     depths.insert(child, depth + 1);
@@ -25,9 +25,9 @@ pub(super) fn compute_depths(tree: &Tree) -> HashMap<NodeId, usize> {
 /// Leaves have height 0; internal nodes have height = 1 + max(child heights).
 pub(super) fn compute_heights(tree: &Tree) -> HashMap<NodeId, usize> {
     let mut heights = HashMap::new();
-    if let Some(root) = tree.get_root() {
+    if let Some(root) = tree.root() {
         for &id in &tree.postorder(root) {
-            if let Some(node) = tree.get_node(id) {
+            if let Some(node) = tree.node(id) {
                 let h = if node.children.is_empty() {
                     0
                 } else {

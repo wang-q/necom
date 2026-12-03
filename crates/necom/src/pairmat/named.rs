@@ -5,7 +5,7 @@ use std::path::Path;
 
 use indexmap::IndexMap;
 
-use super::condensed::{get_condensed_index, CondensedMatrix};
+use super::condensed::{condensed_index, CondensedMatrix};
 use super::MatrixView;
 
 /// Build a name-to-index map from a list of unique sequence names.
@@ -196,16 +196,16 @@ impl NamedMatrix {
         if row >= self.size() || col >= self.size() || row == col {
             return None;
         }
-        Some(get_condensed_index(self.size(), row.min(col), row.max(col)))
+        Some(condensed_index(self.size(), row.min(col), row.max(col)))
     }
 
     /// Return all names in insertion order.
-    pub fn get_names(&self) -> Vec<&String> {
-        self.names.keys().collect()
+    pub fn names(&self) -> Vec<&str> {
+        self.names.keys().map(String::as_str).collect()
     }
 
     /// Return the row/column index for `name`, if present.
-    pub fn get_index(&self, name: &str) -> Option<usize> {
+    pub fn index_of(&self, name: &str) -> Option<usize> {
         self.names.get(name).copied()
     }
 
@@ -232,8 +232,8 @@ impl NamedMatrix {
     }
 
     /// Borrow the diagonal vector, if set.
-    pub fn get_diags(&self) -> Option<&Vec<f32>> {
-        self.diags.as_ref()
+    pub fn diags(&self) -> Option<&[f32]> {
+        self.diags.as_deref()
     }
 
     /// Get the underlying condensed data vector.
@@ -341,7 +341,7 @@ impl NamedMatrix {
                 continue;
             }
             let (row, col) = if i1 < i2 { (i1, i2) } else { (i2, i1) };
-            let idx = get_condensed_index(size, row, col);
+            let idx = condensed_index(size, row, col);
             if seen_pairs[idx] {
                 let existing = matrix.get(row, col).unwrap_or_default();
                 if existing.total_cmp(&score) != std::cmp::Ordering::Equal {

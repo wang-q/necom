@@ -31,7 +31,7 @@ fn load_trees(infile: &str) -> anyhow::Result<Vec<Tree>> {
 /// did not exist). Reject such trees upfront so the user gets a clear error
 /// instead of misleading output.
 fn ensure_all_leaves_named(tree: &Tree, label: &str) -> anyhow::Result<()> {
-    for name in tree.get_leaf_names() {
+    for name in tree.leaf_names() {
         if name.is_none() {
             anyhow::bail!(
                 "{} contains an unnamed leaf; all leaves must be named for support value calculation",

@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 /// Check if `ancestor` is on the parent chain of `descendant`.
 fn is_ancestor_of(tree: &Tree, ancestor: NodeId, descendant: NodeId) -> bool {
     let mut current = descendant;
-    while let Some(node) = tree.get_node(current) {
+    while let Some(node) = tree.node(current) {
         if let Some(parent_id) = node.parent {
             if parent_id == ancestor {
                 return true;
@@ -28,9 +28,9 @@ fn is_ancestor_of(tree: &Tree, ancestor: NodeId, descendant: NodeId) -> bool {
 /// * the root has no parent.
 fn validate_tree_integrity(tree: &Tree) -> anyhow::Result<()> {
     let root = tree
-        .get_root()
+        .root()
         .ok_or_else(|| anyhow::anyhow!("tree has no root"))?;
-    if tree.get_node(root).is_none() {
+    if tree.node(root).is_none() {
         anyhow::bail!("root node {} is deleted", root);
     }
 
@@ -41,18 +41,19 @@ fn validate_tree_integrity(tree: &Tree) -> anyhow::Result<()> {
         if !reachable.insert(id) {
             continue;
         }
-        let Some(node) = tree.get_node(id) else {
+        let Some(node) = tree.node(id) else {
             anyhow::bail!("reachable node {} not found", id);
         };
         for &child in &node.children {
-            if tree.get_node(child).is_none() {
+            if tree.node(child).is_none() {
                 anyhow::bail!("node {} has deleted child {}", id, child);
             }
             stack.push(child);
         }
     }
 
-    for (id, node) in tree.nodes.iter().enumerate() {
+    for (raw_id, node) in tree.nodes.iter().enumerate() {
+        let id = NodeId::new(raw_id);
         if node.deleted {
             continue;
         }
@@ -68,7 +69,7 @@ fn validate_tree_integrity(tree: &Tree) -> anyhow::Result<()> {
         let parent = node
             .parent
             .ok_or_else(|| anyhow::anyhow!("non-root node {} has no parent", id))?;
-        let parent_node = tree.get_node(parent).ok_or_else(|| {
+        let parent_node = tree.node(parent).ok_or_else(|| {
             anyhow::anyhow!("parent {} of node {} is deleted", parent, id)
         })?;
         if !parent_node.children.contains(&id) {
@@ -95,16 +96,16 @@ pub fn add_child(
     if parent_id == child_id {
         anyhow::bail!("Cannot add node as child of itself");
     }
-    if tree.get_node(parent_id).is_none() {
+    if tree.node(parent_id).is_none() {
         anyhow::bail!("Parent node {} not found or deleted", parent_id);
     }
-    if tree.get_node(child_id).is_none() {
+    if tree.node(child_id).is_none() {
         anyhow::bail!("Child node {} not found or deleted", child_id);
     }
 
     // Check if child already has a parent
     let child_parent = {
-        let child = tree.get_node(child_id).ok_or_else(|| {
+        let child = tree.node(child_id).ok_or_else(|| {
             anyhow::anyhow!("Child node {} not found or deleted", child_id)
         })?;
         child.parent
@@ -120,10 +121,10 @@ pub fn add_child(
         );
     }
 
-    if let Some(child) = tree.get_node_mut(child_id) {
+    if let Some(child) = tree.node_mut(child_id) {
         child.parent = Some(parent_id);
     }
-    if let Some(parent) = tree.get_node_mut(parent_id) {
+    if let Some(parent) = tree.node_mut(parent_id) {
         parent.children.push(child_id);
     }
 
@@ -133,17 +134,17 @@ pub fn add_child(
 /// Remove a node from its parent's children list, mark it as deleted, and
 /// clear its parent/children pointers. Updates the tree root if necessary.
 fn detach_and_delete(tree: &mut Tree, id: NodeId) {
-    if tree.get_node(id).is_none() {
+    if tree.node(id).is_none() {
         return;
     }
-    let parent_id = tree.get_node(id).and_then(|n| n.parent);
+    let parent_id = tree.node(id).and_then(|n| n.parent);
     if let Some(parent_id) = parent_id {
-        if let Some(parent) = tree.get_node_mut(parent_id) {
+        if let Some(parent) = tree.node_mut(parent_id) {
             parent.children.retain(|&child| child != id);
         }
     }
 
-    if let Some(node) = tree.get_node_mut(id) {
+    if let Some(node) = tree.node_mut(id) {
         node.deleted = true;
         node.children.clear();
         node.parent = None;
@@ -157,7 +158,7 @@ fn detach_and_delete(tree: &mut Tree, id: NodeId) {
 /// Soft remove a node and its descendants (optional recursive).
 /// If recursive is false, children are orphaned (parent set to None).
 pub fn remove_node(tree: &mut Tree, id: NodeId, recursive: bool) {
-    if tree.get_node(id).is_none() {
+    if tree.node(id).is_none() {
         return;
     }
 
@@ -169,10 +170,10 @@ pub fn remove_node(tree: &mut Tree, id: NodeId, recursive: bool) {
         let mut stack = vec![id];
         while let Some(cur) = stack.pop() {
             // Guard against malformed trees where a child ID is out of bounds or deleted.
-            if tree.get_node(cur).is_none() {
+            if tree.node(cur).is_none() {
                 continue;
             }
-            let children = if let Some(node) = tree.get_node_mut(cur) {
+            let children = if let Some(node) = tree.node_mut(cur) {
                 std::mem::take(&mut node.children)
             } else {
                 continue;
@@ -187,13 +188,13 @@ pub fn remove_node(tree: &mut Tree, id: NodeId, recursive: bool) {
         }
     } else {
         // Orphan direct children without deleting them.
-        let children = if let Some(node) = tree.get_node_mut(id) {
+        let children = if let Some(node) = tree.node_mut(id) {
             std::mem::take(&mut node.children)
         } else {
             return;
         };
         for child_id in children {
-            if let Some(child) = tree.get_node_mut(child_id) {
+            if let Some(child) = tree.node_mut(child_id) {
                 child.parent = None;
             }
         }
@@ -211,7 +212,7 @@ pub fn remove_node(tree: &mut Tree, id: NodeId, recursive: bool) {
 /// Returns an error if the node id does not resolve, or if it is the root
 /// (which has no parent to connect the children to).
 pub fn collapse_node(tree: &mut Tree, id: NodeId) -> anyhow::Result<()> {
-    if tree.get_node(id).is_none() {
+    if tree.node(id).is_none() {
         anyhow::bail!("Node {} not found", id);
     }
     if tree.root == Some(id) {
@@ -224,7 +225,7 @@ pub fn collapse_node(tree: &mut Tree, id: NodeId) -> anyhow::Result<()> {
     // that a `Some(0.0)` parent edge is treated the same as an absent length.
     let (parent_id, parent_len) = {
         let node = tree
-            .get_node(id)
+            .node(id)
             .ok_or_else(|| anyhow::anyhow!("Node {} not found or deleted", id))?;
         let parent_id = node
             .parent
@@ -232,13 +233,11 @@ pub fn collapse_node(tree: &mut Tree, id: NodeId) -> anyhow::Result<()> {
         (parent_id, node.finite_length())
     };
     let children_info: Vec<(NodeId, f64)> = tree
-        .get_node(id)
+        .node(id)
         .map(|node| {
             node.children
                 .iter()
-                .filter_map(|&c| {
-                    tree.get_node(c).map(|child| (c, child.finite_length()))
-                })
+                .filter_map(|&c| tree.node(c).map(|child| (c, child.finite_length())))
                 .collect()
         })
         .unwrap_or_default();
@@ -261,7 +260,7 @@ pub fn collapse_node(tree: &mut Tree, id: NodeId) -> anyhow::Result<()> {
         };
 
         // Update child
-        if let Some(child) = tree.get_node_mut(child_id) {
+        if let Some(child) = tree.node_mut(child_id) {
             child.parent = Some(parent_id);
             child.length = new_edge;
         }
@@ -269,7 +268,7 @@ pub fn collapse_node(tree: &mut Tree, id: NodeId) -> anyhow::Result<()> {
     }
 
     // 3. Update parent's children list
-    if let Some(parent) = tree.get_node_mut(parent_id) {
+    if let Some(parent) = tree.node_mut(parent_id) {
         let pos = parent
             .children
             .iter()
@@ -293,17 +292,18 @@ pub fn collapse_node(tree: &mut Tree, id: NodeId) -> anyhow::Result<()> {
 /// Compact the tree by removing soft-deleted nodes and remapping IDs.
 /// This invalidates all existing NodeIds held outside!
 pub fn compact(tree: &mut Tree) {
-    let mut old_to_new = std::collections::HashMap::new();
+    let mut old_to_new: std::collections::HashMap<usize, usize> =
+        std::collections::HashMap::new();
     let mut new_nodes = Vec::with_capacity(tree.nodes.len());
     let mut new_idx = 0;
 
     // 1. Build mapping and new node list (without edges first)
     for old_node in &tree.nodes {
         if !old_node.deleted {
-            old_to_new.insert(old_node.id, new_idx);
+            old_to_new.insert(old_node.id.index(), new_idx);
             // Create a shallow copy with updated ID but empty edges (will fill later)
             let mut new_node = old_node.clone();
-            new_node.id = new_idx;
+            new_node.id = NodeId::new(new_idx);
             new_node.parent = None; // Reset relations
             new_node.children.clear();
             new_nodes.push(new_node);
@@ -323,22 +323,24 @@ pub fn compact(tree: &mut Tree) {
 
         // Remap parent
         if let Some(old_parent) = node.parent {
-            if let Some(&new_parent) = old_to_new.get(&old_parent) {
-                new_nodes[new_self_idx].parent = Some(new_parent);
+            if let Some(&new_parent) = old_to_new.get(&old_parent.index()) {
+                new_nodes[new_self_idx].parent = Some(NodeId::new(new_parent));
             }
         }
 
         // Remap children
         for &old_child in &node.children {
-            if let Some(&new_child) = old_to_new.get(&old_child) {
-                new_nodes[new_self_idx].children.push(new_child);
+            if let Some(&new_child) = old_to_new.get(&old_child.index()) {
+                new_nodes[new_self_idx]
+                    .children
+                    .push(NodeId::new(new_child));
             }
         }
     }
 
     // 3. Update root
     if let Some(old_root) = tree.root {
-        tree.root = old_to_new.get(&old_root).copied();
+        tree.root = old_to_new.get(&old_root.index()).copied().map(NodeId::new);
     }
 
     // 4. Swap
@@ -354,7 +356,7 @@ pub fn compact(tree: &mut Tree) {
 /// root and therefore has no parent edge to split.
 pub fn insert_parent(tree: &mut Tree, id: NodeId) -> anyhow::Result<NodeId> {
     let node = tree
-        .get_node(id)
+        .node(id)
         .ok_or_else(|| anyhow::anyhow!("Node {} not found", id))?;
     let parent = node
         .parent
@@ -365,22 +367,22 @@ pub fn insert_parent(tree: &mut Tree, id: NodeId) -> anyhow::Result<NodeId> {
 
     // Link parent -> new_node
     add_child(tree, parent, new_node)?;
-    if let Some(n) = tree.get_node_mut(new_node) {
+    if let Some(n) = tree.node_mut(new_node) {
         n.set_length(half_len);
     }
 
     // Unlink parent -> id
-    if let Some(p_node) = tree.get_node_mut(parent) {
+    if let Some(p_node) = tree.node_mut(parent) {
         p_node.children.retain(|&c| c != id);
     }
     // Update id parent
-    if let Some(node) = tree.get_node_mut(id) {
+    if let Some(node) = tree.node_mut(id) {
         node.parent = None;
     }
 
     // Link new_node -> id
     add_child(tree, new_node, id)?;
-    if let Some(node) = tree.get_node_mut(id) {
+    if let Some(node) = tree.node_mut(id) {
         node.set_length(half_len);
     }
 
@@ -405,10 +407,10 @@ pub fn insert_parent_pair(
     }
 
     let node1 = tree
-        .get_node(id1)
+        .node(id1)
         .ok_or_else(|| anyhow::anyhow!("Node {} not found", id1))?;
     let node2 = tree
-        .get_node(id2)
+        .node(id2)
         .ok_or_else(|| anyhow::anyhow!("Node {} not found", id2))?;
 
     let parent1 = node1
@@ -438,25 +440,25 @@ pub fn insert_parent_pair(
 
     // Move children to new node
     // 1. Unlink from their current parent
-    if let Some(p_node) = tree.get_node_mut(old) {
+    if let Some(p_node) = tree.node_mut(old) {
         p_node.children.retain(|&c| c != id1 && c != id2);
     }
 
-    if let Some(node) = tree.get_node_mut(id1) {
+    if let Some(node) = tree.node_mut(id1) {
         node.parent = None;
     }
-    if let Some(node) = tree.get_node_mut(id2) {
+    if let Some(node) = tree.node_mut(id2) {
         node.parent = None;
     }
 
     // 2. Link to new
     add_child(tree, new, id1)?;
-    if let Some(node) = tree.get_node_mut(id1) {
+    if let Some(node) = tree.node_mut(id1) {
         node.set_length(edge1);
     }
 
     add_child(tree, new, id2)?;
-    if let Some(node) = tree.get_node_mut(id2) {
+    if let Some(node) = tree.node_mut(id2) {
         node.set_length(edge2);
     }
 
@@ -481,7 +483,7 @@ pub fn remove_degree_two_nodes(tree: &mut Tree) -> anyhow::Result<()> {
     for id in to_remove {
         // Skip nodes that may have been altered by a previous collapse
         let need_remove = tree
-            .get_node(id)
+            .node(id)
             .map(|n| n.parent.is_some() && n.children.len() == 1)
             .unwrap_or(false);
         if need_remove {
@@ -510,7 +512,7 @@ pub fn remove_degree_two_nodes(tree: &mut Tree) -> anyhow::Result<()> {
 pub fn deroot(tree: &mut Tree) -> anyhow::Result<()> {
     let root = tree.root.ok_or_else(|| anyhow::anyhow!("Empty tree"))?;
     let children = tree
-        .get_node(root)
+        .node(root)
         .ok_or_else(|| anyhow::anyhow!("root node {} not found", root))?
         .children
         .clone();
@@ -527,7 +529,7 @@ pub fn deroot(tree: &mut Tree) -> anyhow::Result<()> {
 
     for &child_id in &children {
         let is_leaf = tree
-            .get_node(child_id)
+            .node(child_id)
             .map(|child| child.is_leaf())
             .unwrap_or(false);
 
@@ -537,13 +539,13 @@ pub fn deroot(tree: &mut Tree) -> anyhow::Result<()> {
         } else {
             to_delete.push(child_id);
             let (parent_len, grandchildren) = {
-                let child = tree.get_node(child_id).ok_or_else(|| {
+                let child = tree.node(child_id).ok_or_else(|| {
                     anyhow::anyhow!("child node {} not found", child_id)
                 })?;
                 (child.finite_length(), child.children.clone())
             };
             for &grandchild_id in &grandchildren {
-                if let Some(grandchild) = tree.get_node_mut(grandchild_id) {
+                if let Some(grandchild) = tree.node_mut(grandchild_id) {
                     grandchild.parent = Some(root);
                     // `finite_length()` normalizes non-finite/negative/zero
                     // lengths to 0.0; non-positive sums become `None`.
@@ -555,7 +557,7 @@ pub fn deroot(tree: &mut Tree) -> anyhow::Result<()> {
         }
     }
 
-    if let Some(root_node) = tree.get_node_mut(root) {
+    if let Some(root_node) = tree.node_mut(root) {
         root_node.children = new_children;
     }
 
@@ -567,7 +569,14 @@ pub fn deroot(tree: &mut Tree) -> anyhow::Result<()> {
 }
 
 /// Reroot the tree at the specified node.
-/// This reverses the direction of edges along the path from the old root to the new root.
+///
+/// This reverses the direction of edges along the path from the old root to the
+/// new root.
+///
+/// `process_support_values` keeps node labels attached to the right edge: pass
+/// `true` to move internal-node names (support values) along the path as the
+/// edges flip, and `false` to leave every name where it is. Kept as a `bool`
+/// because it is a single switch whose meaning fits in the parameter name.
 ///
 /// # Errors
 ///
@@ -578,7 +587,7 @@ pub fn reroot_at(
     new_root_id: NodeId,
     process_support_values: bool,
 ) -> anyhow::Result<()> {
-    if tree.get_node(new_root_id).is_none() {
+    if tree.node(new_root_id).is_none() {
         anyhow::bail!("Node {} not found", new_root_id);
     }
 
@@ -590,7 +599,7 @@ pub fn reroot_at(
     }
 
     // 1. Get path from old root to new root
-    let path = tree.get_path_from_root(new_root_id)?;
+    let path = tree.path_from_root(new_root_id)?;
 
     // 1.5 Process Support Values (Labels)
     // Shift internal node labels along the path to align with edge reversals.
@@ -600,7 +609,7 @@ pub fn reroot_at(
     // edge it annotates. Leaves keep their taxon names and are never modified.
     if process_support_values {
         let new_root_is_leaf = tree
-            .get_node(new_root_id)
+            .node(new_root_id)
             .map(|n| n.children.is_empty())
             .unwrap_or(false);
 
@@ -608,7 +617,7 @@ pub fn reroot_at(
         let mut names = Vec::with_capacity(path.len());
         for &id in &path {
             let node = tree
-                .get_node(id)
+                .node(id)
                 .ok_or_else(|| anyhow::anyhow!("path node {} not found", id))?;
             names.push(node.name.clone());
         }
@@ -637,7 +646,7 @@ pub fn reroot_at(
                     names[0].clone()
                 };
 
-                if let Some(node) = tree.get_node_mut(node_id) {
+                if let Some(node) = tree.node_mut(node_id) {
                     node.name = new_name;
                 }
             }
@@ -649,7 +658,7 @@ pub fn reroot_at(
     let mut lengths = Vec::with_capacity(path.len());
     for &id in &path {
         let node = tree
-            .get_node(id)
+            .node(id)
             .ok_or_else(|| anyhow::anyhow!("path node {} not found", id))?;
         lengths.push(node.length);
     }
@@ -662,7 +671,7 @@ pub fn reroot_at(
 
         // Defensive check: detect malformed input that would introduce a cycle.
         if tree
-            .get_node(child_id)
+            .node(child_id)
             .map(|n| n.children.contains(&parent_id))
             .unwrap_or(false)
         {
@@ -674,24 +683,24 @@ pub fn reroot_at(
         }
 
         // a. Remove child from parent's children
-        if let Some(parent) = tree.get_node_mut(parent_id) {
+        if let Some(parent) = tree.node_mut(parent_id) {
             parent.children.retain(|&x| x != child_id);
         }
 
         // b. Add parent to child's children
-        if let Some(child) = tree.get_node_mut(child_id) {
+        if let Some(child) = tree.node_mut(child_id) {
             child.children.push(parent_id);
         }
 
         // c. Update parent's parent pointer and length
-        if let Some(parent) = tree.get_node_mut(parent_id) {
+        if let Some(parent) = tree.node_mut(parent_id) {
             parent.parent = Some(child_id);
             parent.set_length(length.unwrap_or(0.0));
         }
     }
 
     // 4. Finalize new root
-    if let Some(new_root) = tree.get_node_mut(new_root_id) {
+    if let Some(new_root) = tree.node_mut(new_root_id) {
         new_root.parent = None;
         new_root.length = None;
     }
@@ -720,7 +729,7 @@ where
         .collect();
 
     for id in to_remove {
-        if tree.get_node(id).is_some() {
+        if tree.node(id).is_some() {
             remove_node(tree, id, true);
         }
     }
@@ -740,7 +749,7 @@ pub fn condense_subtree(
     member_count: usize,
 ) -> anyhow::Result<()> {
     let sub_root = tree
-        .get_node(sub_root_id)
+        .node(sub_root_id)
         .ok_or_else(|| anyhow::anyhow!("Node {} not found", sub_root_id))?;
     let parent_id_opt = sub_root.parent;
     let edge_len = sub_root.length;
@@ -748,7 +757,7 @@ pub fn condense_subtree(
     if let Some(parent_id) = parent_id_opt {
         // Subtree root has a parent: replace subtree with a single child node.
         let new_node_id = tree.add_node();
-        if let Some(node) = tree.get_node_mut(new_node_id) {
+        if let Some(node) = tree.node_mut(new_node_id) {
             node.set_name(name);
             node.set_length(edge_len.unwrap_or(0.0));
             node.add_property("member", member_count.to_string());
@@ -763,7 +772,7 @@ pub fn condense_subtree(
 
         let new_root = tree.add_node();
         tree.set_root(new_root)?;
-        if let Some(node) = tree.get_node_mut(new_root) {
+        if let Some(node) = tree.node_mut(new_root) {
             node.set_name(name);
             node.add_property("member", member_count.to_string());
             node.add_property("tri", "white");
@@ -789,7 +798,7 @@ pub fn remove_properties_matching(tree: &mut Tree, pattern: &str) -> anyhow::Res
         .build()?;
 
     for i in 0..tree.nodes.len() {
-        if let Some(node) = tree.get_node_mut(i) {
+        if let Some(node) = tree.node_mut(NodeId::new(i)) {
             if let Some(props) = &mut node.properties {
                 let mut to_remove = Vec::new();
                 for (k, v) in props.iter() {
@@ -847,6 +856,11 @@ fn append_remaining_properties<'a>(
 
 /// Replace node names or append NHX-style annotations from a mapping.
 ///
+/// `skip_internal` skips nodes that are not leaves, and `skip_leaf` skips
+/// leaves; `true` in either position means "do not touch these nodes". Passing
+/// both leaves the tree unchanged. Kept as two `bool`s because they are
+/// independent filters, not a mode.
+///
 /// # Errors
 ///
 /// Never: a mapping key that names no node is skipped, and a key matching
@@ -860,7 +874,7 @@ pub fn replace_annotations(
 ) -> anyhow::Result<()> {
     let duplicates = super::stat::duplicate_names(tree);
     for (original, replacements) in mapping {
-        let Some(id) = tree.get_node_by_name(original) else {
+        let Some(id) = tree.node_by_name(original) else {
             continue;
         };
         if duplicates.contains(original) {
@@ -869,14 +883,14 @@ pub fn replace_annotations(
                 original
             );
         }
-        let is_leaf = tree.get_node(id).map(|n| n.is_leaf()).unwrap_or(true);
+        let is_leaf = tree.node(id).map(|n| n.is_leaf()).unwrap_or(true);
         if skip_internal && !is_leaf {
             continue;
         }
         if skip_leaf && is_leaf {
             continue;
         }
-        let Some(node) = tree.get_node_mut(id) else {
+        let Some(node) = tree.node_mut(id) else {
             continue;
         };
 
@@ -940,7 +954,7 @@ pub fn strip_topology(tree: &mut Tree, opts: StripTopology) {
         .map(|n| n.id)
         .collect();
     for id in ids {
-        if let Some(node) = tree.get_node_mut(id) {
+        if let Some(node) = tree.node_mut(id) {
             if !opts.keep_length {
                 node.length = None;
             }
@@ -979,10 +993,10 @@ pub fn reroot_at_lca(
     }
 
     let nodes: Vec<NodeId> = target_ids.iter().cloned().collect();
-    let mut sub_root_id = tree.get_lca(&nodes)?;
+    let mut sub_root_id = tree.lca(&nodes)?;
 
     let old_root = tree
-        .get_root()
+        .root()
         .ok_or_else(|| anyhow::anyhow!("tree has no root"))?;
 
     if old_root == sub_root_id && lax {
@@ -1016,7 +1030,7 @@ pub fn reroot_at_longest_branch(
     process_support: bool,
 ) -> anyhow::Result<()> {
     // Skip when no meaningful branch lengths exist (cladogram); otherwise
-    // get_node_with_longest_edge would return an arbitrary node due to
+    // node_with_longest_edge would return an arbitrary node due to
     // tie-breaking, producing a meaningless reroot.
     // Use finite_length() so that NaN/inf are normalized to 0.0, consistent
     // with the rest of the branch-length semantics.
@@ -1031,7 +1045,7 @@ pub fn reroot_at_longest_branch(
         return Ok(());
     }
 
-    if let Some(longest_node) = tree.get_node_with_longest_edge() {
+    if let Some(longest_node) = tree.node_with_longest_edge() {
         let new_root = tree.insert_parent(longest_node)?;
         tree.reroot_at(new_root, process_support)?;
         tree.remove_degree_two_nodes()?;
@@ -1047,15 +1061,15 @@ mod tests {
     #[test]
     fn collapse_node_sums_finite_lengths() {
         let mut tree = Tree::from_newick("(A:0.1,(B:0.2,C:0.3)D:0.4)Root;").unwrap();
-        let d_id = tree.get_node_by_name("D").unwrap();
+        let d_id = tree.node_by_name("D").unwrap();
         collapse_node(&mut tree, d_id).unwrap();
 
-        let root = tree.get_root().unwrap();
-        let children: Vec<NodeId> = tree.get_node(root).unwrap().children.clone();
+        let root = tree.root().unwrap();
+        let children: Vec<NodeId> = tree.node(root).unwrap().children.clone();
         assert_eq!(children.len(), 3);
         let child_lengths: Vec<f64> = children
             .iter()
-            .map(|&id| tree.get_node(id).unwrap().finite_length())
+            .map(|&id| tree.node(id).unwrap().finite_length())
             .collect();
         assert!(child_lengths.contains(&0.1));
         assert!(child_lengths.contains(&(0.2 + 0.4)));
@@ -1065,16 +1079,16 @@ mod tests {
     #[test]
     fn collapse_node_zero_parent_length_uses_child_lengths() {
         let mut tree = Tree::from_newick("(A:0.1,(B:0.2,C:0.3)D:0.0)Root;").unwrap();
-        let d_id = tree.get_node_by_name("D").unwrap();
+        let d_id = tree.node_by_name("D").unwrap();
         collapse_node(&mut tree, d_id).unwrap();
 
-        let root = tree.get_root().unwrap();
+        let root = tree.root().unwrap();
         let child_lengths: Vec<f64> = tree
-            .get_node(root)
+            .node(root)
             .unwrap()
             .children
             .iter()
-            .map(|&id| tree.get_node(id).unwrap().finite_length())
+            .map(|&id| tree.node(id).unwrap().finite_length())
             .collect();
         assert!(child_lengths.contains(&0.1));
         assert!(child_lengths.contains(&0.2));
@@ -1084,16 +1098,16 @@ mod tests {
     #[test]
     fn collapse_node_nan_child_length_treated_as_zero() {
         let mut tree = Tree::from_newick("(A:0.1,(B:0.2,C:0.3)D:0.4)Root;").unwrap();
-        let b_id = tree.get_node_by_name("B").unwrap();
-        tree.get_node_mut(b_id).unwrap().length = Some(f64::NAN);
-        let d_id = tree.get_node_by_name("D").unwrap();
+        let b_id = tree.node_by_name("B").unwrap();
+        tree.node_mut(b_id).unwrap().length = Some(f64::NAN);
+        let d_id = tree.node_by_name("D").unwrap();
         collapse_node(&mut tree, d_id).unwrap();
 
         // NaN child length is normalized to 0.0, so B gets only the parent length.
-        let b_new_len = tree.get_node(b_id).unwrap().finite_length();
+        let b_new_len = tree.node(b_id).unwrap().finite_length();
         assert!((b_new_len - 0.4).abs() < 1e-9);
-        let c_new_len = tree.get_node_by_name("C").unwrap();
-        let c_new_len = tree.get_node(c_new_len).unwrap().finite_length();
+        let c_new_len = tree.node_by_name("C").unwrap();
+        let c_new_len = tree.node(c_new_len).unwrap().finite_length();
         assert!((c_new_len - 0.7).abs() < 1e-9);
     }
 
@@ -1106,7 +1120,7 @@ mod tests {
         mapping.insert("A".to_string(), vec!["X".to_string()]);
         replace_annotations(&mut tree, AnnotationMode::Label, &mapping, false, false)
             .unwrap();
-        let names: Vec<_> = tree.get_names();
+        let names: Vec<_> = tree.names();
         assert!(names.contains(&"X"));
         assert!(names.contains(&"A"));
         assert!(names.contains(&"B"));
@@ -1117,9 +1131,9 @@ mod tests {
         // Manually corrupt a tree so a node has the wrong parent pointer.
         // reroot_at should detect the invariant violation and return an error.
         let mut tree = Tree::from_newick("((A,B),(C,D));").unwrap();
-        let a_id = tree.get_node_by_name("A").unwrap();
+        let a_id = tree.node_by_name("A").unwrap();
         // Make A its own parent to break the tree.
-        tree.get_node_mut(a_id).unwrap().parent = Some(a_id);
+        tree.node_mut(a_id).unwrap().parent = Some(a_id);
         assert!(reroot_at(&mut tree, a_id, false).is_err());
     }
 
@@ -1130,11 +1144,11 @@ mod tests {
         // The old root label (90) moves to the new root; the node that used
         // to be 70 now sits below the new root and takes label 70.
         let mut tree = Tree::from_newick("((A,B)70,(C,D)80)90;").unwrap();
-        let target = tree.get_node_by_name("70").unwrap();
+        let target = tree.node_by_name("70").unwrap();
         reroot_at(&mut tree, target, true).unwrap();
 
         assert_eq!(tree.to_newick(), "(A,B,((C,D)80)70)90;");
-        let names: std::collections::HashSet<_> = tree.get_names().into_iter().collect();
+        let names: std::collections::HashSet<_> = tree.names().into_iter().collect();
         assert!(names.contains("90"));
         assert!(names.contains("80"));
         assert!(names.contains("70"));
@@ -1146,11 +1160,11 @@ mod tests {
         // converted into the new root's child and must lose its support label
         // so that leaf C keeps its taxon name.
         let mut tree = Tree::from_newick("((A,B)70,(C,D)80)90;").unwrap();
-        let target = tree.get_node_by_name("C").unwrap();
+        let target = tree.node_by_name("C").unwrap();
         reroot_at(&mut tree, target, true).unwrap();
 
         assert_eq!(tree.to_newick(), "((D,((A,B)70)80))C;");
-        let names: std::collections::HashSet<_> = tree.get_names().into_iter().collect();
+        let names: std::collections::HashSet<_> = tree.names().into_iter().collect();
         assert!(names.contains("C"));
         assert!(names.contains("70"));
         assert!(names.contains("80"));
@@ -1163,10 +1177,10 @@ mod tests {
         // Reroot at the right internal node. The untouched left internal node
         // keeps its original support label.
         let mut tree = Tree::from_newick("((A,B)70,(C,D)80)90;").unwrap();
-        let target = tree.get_node_by_name("80").unwrap();
+        let target = tree.node_by_name("80").unwrap();
         reroot_at(&mut tree, target, true).unwrap();
 
-        let names: std::collections::HashSet<_> = tree.get_names().into_iter().collect();
+        let names: std::collections::HashSet<_> = tree.names().into_iter().collect();
         assert!(
             names.contains("70"),
             "untouched internal label should be preserved"

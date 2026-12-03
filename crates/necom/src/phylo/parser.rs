@@ -112,7 +112,7 @@ impl ParsedNode {
             let child_id = child.into_tree(tree)?;
             tree.add_child(id, child_id)?;
         }
-        if let Some(node) = tree.get_node_mut(id) {
+        if let Some(node) = tree.node_mut(id) {
             node.name = self.name;
             node.length = self.length;
             node.properties = self.properties;
@@ -825,7 +825,7 @@ mod tests {
         let tree = Tree::from_newick(input).unwrap();
         assert_eq!(tree.len(), 3);
 
-        let root = tree.get_node(tree.get_root().unwrap()).unwrap();
+        let root = tree.node(tree.root().unwrap()).unwrap();
         assert_eq!(root.name.as_deref(), Some("C"));
         assert_eq!(root.children.len(), 2);
     }
@@ -835,15 +835,15 @@ mod tests {
         let input = "(A:0.1, B:0.2e-1)Root:100;";
         let tree = Tree::from_newick(input).unwrap();
 
-        let root = tree.get_node(tree.get_root().unwrap()).unwrap();
+        let root = tree.node(tree.root().unwrap()).unwrap();
         assert_eq!(root.name.as_deref(), Some("Root"));
         assert_eq!(root.length, Some(100.0));
 
-        let child1 = tree.get_node(root.children[0]).unwrap();
+        let child1 = tree.node(root.children[0]).unwrap();
         assert_eq!(child1.name.as_deref(), Some("A"));
         assert_eq!(child1.length, Some(0.1));
 
-        let child2 = tree.get_node(root.children[1]).unwrap();
+        let child2 = tree.node(root.children[1]).unwrap();
         assert_eq!(child2.name.as_deref(), Some("B"));
         assert_eq!(child2.length, Some(0.02)); // 0.2e-1
     }
@@ -853,7 +853,7 @@ mod tests {
         let input = "(A:0.1,B:0.2)n1[&&NHX:S=human:E=1.5];";
         let tree = Tree::from_newick(input).unwrap();
 
-        let root = tree.get_node(tree.get_root().unwrap()).unwrap();
+        let root = tree.node(tree.root().unwrap()).unwrap();
         assert_eq!(root.name.as_deref(), Some("n1"));
 
         let props = root.properties.as_ref().unwrap();
@@ -867,7 +867,7 @@ mod tests {
         let input = r"(A:0.1,B:0.2)n1[&&NHX:comment=a\]b\\c];";
         let tree = Tree::from_newick(input).unwrap();
 
-        let root = tree.get_node(tree.get_root().unwrap()).unwrap();
+        let root = tree.node(tree.root().unwrap()).unwrap();
         let props = root.properties.as_ref().unwrap();
         assert_eq!(props.get("comment").map(|s| s.as_str()), Some("a]b\\c"));
     }
@@ -878,7 +878,7 @@ mod tests {
         let input = r"(A:0.1,B:0.2)n1[&&NHX:comment=a\:b\=c\;d\,e];";
         let tree = Tree::from_newick(input).unwrap();
 
-        let root = tree.get_node(tree.get_root().unwrap()).unwrap();
+        let root = tree.node(tree.root().unwrap()).unwrap();
         let props = root.properties.as_ref().unwrap();
         assert_eq!(props.get("comment").map(|s| s.as_str()), Some("a:b=c;d,e"));
     }
@@ -902,14 +902,14 @@ mod tests {
         let tree = Tree::from_newick(input).unwrap();
         assert_eq!(tree.len(), 3);
 
-        let root = tree.get_node(tree.get_root().unwrap()).unwrap();
+        let root = tree.node(tree.root().unwrap()).unwrap();
         assert_eq!(root.name.as_deref(), Some("Root"));
 
-        let c0 = tree.get_node(root.children[0]).unwrap();
+        let c0 = tree.node(root.children[0]).unwrap();
         assert_eq!(c0.name.as_deref(), Some("A"));
         assert_eq!(c0.length, Some(0.1));
 
-        let c1 = tree.get_node(root.children[1]).unwrap();
+        let c1 = tree.node(root.children[1]).unwrap();
         assert_eq!(c1.name.as_deref(), Some("B"));
         assert_eq!(c1.length, Some(0.2));
     }
@@ -937,13 +937,13 @@ mod tests {
         // Human Chimp
 
         assert_eq!(tree.len(), 5);
-        let root = tree.get_node(tree.get_root().unwrap()).unwrap();
+        let root = tree.node(tree.root().unwrap()).unwrap();
         assert_eq!(root.name.as_deref(), Some("Hominoidea"));
 
-        let gorilla = tree.get_node(root.children[1]).unwrap();
+        let gorilla = tree.node(root.children[1]).unwrap();
         assert_eq!(gorilla.name.as_deref(), Some("Gorilla"));
 
-        let hominidae = tree.get_node(root.children[0]).unwrap();
+        let hominidae = tree.node(root.children[0]).unwrap();
         assert_eq!(hominidae.name.as_deref(), Some("Hominidae"));
         assert_eq!(hominidae.children.len(), 2);
     }
@@ -954,18 +954,18 @@ mod tests {
         // "( A , B )" -> names should be "A" and "B" without spaces
         let input = "( A , B )Root;";
         let tree = Tree::from_newick(input).unwrap();
-        let root = tree.get_node(tree.get_root().unwrap()).unwrap();
-        let c0 = tree.get_node(root.children[0]).unwrap();
+        let root = tree.node(tree.root().unwrap()).unwrap();
+        let c0 = tree.node(root.children[0]).unwrap();
         assert_eq!(c0.name.as_deref(), Some("A"));
-        let c1 = tree.get_node(root.children[1]).unwrap();
+        let c1 = tree.node(root.children[1]).unwrap();
         assert_eq!(c1.name.as_deref(), Some("B"));
 
         // Case 2: Spaces inside quoted labels (should be preserved by parser)
         let input = "(' A ', ' B ')Root;";
         let tree = Tree::from_newick(input).unwrap();
-        let root = tree.get_node(tree.get_root().unwrap()).unwrap();
-        let c0 = tree.get_node(root.children[0]).unwrap();
-        let c1 = tree.get_node(root.children[1]).unwrap();
+        let root = tree.node(tree.root().unwrap()).unwrap();
+        let c0 = tree.node(root.children[0]).unwrap();
+        let c1 = tree.node(root.children[1]).unwrap();
 
         assert_eq!(c0.name.as_deref(), Some(" A "));
         assert_eq!(c1.name.as_deref(), Some(" B "));
@@ -973,9 +973,9 @@ mod tests {
         // Case 3: Mixed spaces
         let input = "(  A:0.1  ,  B:0.2  )  Root  ;";
         let tree = Tree::from_newick(input).unwrap();
-        let root = tree.get_node(tree.get_root().unwrap()).unwrap();
-        let c0 = tree.get_node(root.children[0]).unwrap();
-        let c1 = tree.get_node(root.children[1]).unwrap();
+        let root = tree.node(tree.root().unwrap()).unwrap();
+        let c0 = tree.node(root.children[0]).unwrap();
+        let c1 = tree.node(root.children[1]).unwrap();
 
         assert_eq!(c0.name.as_deref(), Some("A"));
         assert_eq!(c1.name.as_deref(), Some("B"));
@@ -990,19 +990,19 @@ mod tests {
         let mut tree = Tree::from_newick(input).unwrap();
 
         // Before cleaning
-        let root = tree.get_node(tree.get_root().unwrap()).unwrap();
-        let c0 = tree.get_node(root.children[0]).unwrap(); // ' A '
-        let c1 = tree.get_node(root.children[1]).unwrap(); // B
+        let root = tree.node(tree.root().unwrap()).unwrap();
+        let c0 = tree.node(root.children[0]).unwrap(); // ' A '
+        let c1 = tree.node(root.children[1]).unwrap(); // B
 
         assert_eq!(c0.name.as_deref(), Some(" A "));
         assert_eq!(c1.name.as_deref(), Some("B"));
 
         // User's cleaning logic
-        let root_id = tree.get_root().unwrap();
+        let root_id = tree.root().unwrap();
         let traversal = tree.preorder(root_id);
 
         for id in traversal {
-            let node = tree.get_node_mut(id).unwrap();
+            let node = tree.node_mut(id).unwrap();
             if let Some(ref name) = node.name.clone() {
                 let trimmed = name.trim().to_string();
                 if trimmed.is_empty() {
@@ -1014,9 +1014,9 @@ mod tests {
         }
 
         // After cleaning
-        let root = tree.get_node(tree.get_root().unwrap()).unwrap();
-        let c0 = tree.get_node(root.children[0]).unwrap();
-        let c1 = tree.get_node(root.children[1]).unwrap();
+        let root = tree.node(tree.root().unwrap()).unwrap();
+        let c0 = tree.node(root.children[0]).unwrap();
+        let c1 = tree.node(root.children[1]).unwrap();
 
         assert_eq!(c0.name.as_deref(), Some("A")); // Trimmed!
         assert_eq!(c1.name.as_deref(), Some("B")); // Unchanged
@@ -1026,12 +1026,12 @@ mod tests {
     fn test_parser_double_quoted() {
         let input = "(\"Homo sapiens\":0.1, \"Mus musculus\":0.2);";
         let tree = Tree::from_newick(input).unwrap();
-        let root = tree.get_node(tree.get_root().unwrap()).unwrap();
+        let root = tree.node(tree.root().unwrap()).unwrap();
 
-        let c1 = tree.get_node(root.children[0]).unwrap();
+        let c1 = tree.node(root.children[0]).unwrap();
         assert_eq!(c1.name.as_deref(), Some("Homo sapiens"));
 
-        let c2 = tree.get_node(root.children[1]).unwrap();
+        let c2 = tree.node(root.children[1]).unwrap();
         assert_eq!(c2.name.as_deref(), Some("Mus musculus"));
     }
 
@@ -1040,21 +1040,21 @@ mod tests {
         // "" inside a double-quoted label represents a literal "
         let input = "(\"O\"\"Brien\":0.1, \"Smith\"\"s\"):0.2;";
         let tree = Tree::from_newick(input).unwrap();
-        let root = tree.get_node(tree.get_root().unwrap()).unwrap();
+        let root = tree.node(tree.root().unwrap()).unwrap();
 
-        let c1 = tree.get_node(root.children[0]).unwrap();
+        let c1 = tree.node(root.children[0]).unwrap();
         assert_eq!(c1.name.as_deref(), Some("O\"Brien"));
 
-        let c2 = tree.get_node(root.children[1]).unwrap();
+        let c2 = tree.node(root.children[1]).unwrap();
         assert_eq!(c2.name.as_deref(), Some("Smith\"s"));
 
         // Round-trip: serialize back and re-parse
         let out = tree.to_newick();
         let tree2 = Tree::from_newick(&out).unwrap();
-        let root2 = tree2.get_node(tree2.get_root().unwrap()).unwrap();
-        let c1 = tree2.get_node(root2.children[0]).unwrap();
+        let root2 = tree2.node(tree2.root().unwrap()).unwrap();
+        let c1 = tree2.node(root2.children[0]).unwrap();
         assert_eq!(c1.name.as_deref(), Some("O\"Brien"));
-        let c2 = tree2.get_node(root2.children[1]).unwrap();
+        let c2 = tree2.node(root2.children[1]).unwrap();
         assert_eq!(c2.name.as_deref(), Some("Smith\"s"));
     }
 
@@ -1062,12 +1062,12 @@ mod tests {
     fn test_parser_quoted() {
         let input = "('Homo sapiens':0.1, 'Mus musculus':0.2);";
         let tree = Tree::from_newick(input).unwrap();
-        let root = tree.get_node(tree.get_root().unwrap()).unwrap();
+        let root = tree.node(tree.root().unwrap()).unwrap();
 
-        let c1 = tree.get_node(root.children[0]).unwrap();
+        let c1 = tree.node(root.children[0]).unwrap();
         assert_eq!(c1.name.as_deref(), Some("Homo sapiens"));
 
-        let c2 = tree.get_node(root.children[1]).unwrap();
+        let c2 = tree.node(root.children[1]).unwrap();
         assert_eq!(c2.name.as_deref(), Some("Mus musculus"));
     }
 
@@ -1076,21 +1076,21 @@ mod tests {
         // '' inside a single-quoted label represents a literal '
         let input = "('O''Brien':0.1, 'Smith''s'):0.2;";
         let tree = Tree::from_newick(input).unwrap();
-        let root = tree.get_node(tree.get_root().unwrap()).unwrap();
+        let root = tree.node(tree.root().unwrap()).unwrap();
 
-        let c1 = tree.get_node(root.children[0]).unwrap();
+        let c1 = tree.node(root.children[0]).unwrap();
         assert_eq!(c1.name.as_deref(), Some("O'Brien"));
 
-        let c2 = tree.get_node(root.children[1]).unwrap();
+        let c2 = tree.node(root.children[1]).unwrap();
         assert_eq!(c2.name.as_deref(), Some("Smith's"));
 
         // Round-trip: serialize back and re-parse
         let out = tree.to_newick();
         let tree2 = Tree::from_newick(&out).unwrap();
-        let root2 = tree2.get_node(tree2.get_root().unwrap()).unwrap();
-        let c1 = tree2.get_node(root2.children[0]).unwrap();
+        let root2 = tree2.node(tree2.root().unwrap()).unwrap();
+        let c1 = tree2.node(root2.children[0]).unwrap();
         assert_eq!(c1.name.as_deref(), Some("O'Brien"));
-        let c2 = tree2.get_node(root2.children[1]).unwrap();
+        let c2 = tree2.node(root2.children[1]).unwrap();
         assert_eq!(c2.name.as_deref(), Some("Smith's"));
     }
 
@@ -1098,8 +1098,8 @@ mod tests {
     fn test_parser_negative_length() {
         let input = "(A,B:-0.5)C;";
         let tree = Tree::from_newick(input).unwrap();
-        let root = tree.get_node(tree.get_root().unwrap()).unwrap();
-        let b = tree.get_node(root.children[1]).unwrap();
+        let root = tree.node(tree.root().unwrap()).unwrap();
+        let b = tree.node(root.children[1]).unwrap();
         assert_eq!(b.name.as_deref(), Some("B"));
         assert_eq!(
             b.length, None,
@@ -1111,9 +1111,9 @@ mod tests {
     fn test_parser_zero_length_normalized() {
         // Zero branch lengths are normalized to None, matching Node::with_length.
         let tree = Tree::from_newick("(A:0.0,B:0)R;").unwrap();
-        let root = tree.get_node(tree.get_root().unwrap()).unwrap();
+        let root = tree.node(tree.root().unwrap()).unwrap();
         for &child_id in &root.children {
-            let child = tree.get_node(child_id).unwrap();
+            let child = tree.node(child_id).unwrap();
             assert_eq!(child.length, None, "{:?} should be None", child.name);
         }
 
@@ -1125,9 +1125,9 @@ mod tests {
     fn test_parser_non_finite_lengths() {
         // NaN and infinities are normalized to None.
         let tree = Tree::from_newick("(A:NaN,B:inf,C:-inf)R;").unwrap();
-        let root = tree.get_node(tree.get_root().unwrap()).unwrap();
+        let root = tree.node(tree.root().unwrap()).unwrap();
         for &child_id in &root.children {
-            let child = tree.get_node(child_id).unwrap();
+            let child = tree.node(child_id).unwrap();
             assert_eq!(child.length, None, "{:?} should be None", child.name);
         }
     }
@@ -1136,17 +1136,17 @@ mod tests {
     fn test_parser_length_formats() {
         // Leading dot (no integer part)
         let tree = Tree::from_newick("(A:.5,B:.25)C;").unwrap();
-        let root = tree.get_node(tree.get_root().unwrap()).unwrap();
-        let a = tree.get_node(root.children[0]).unwrap();
-        let b = tree.get_node(root.children[1]).unwrap();
+        let root = tree.node(tree.root().unwrap()).unwrap();
+        let a = tree.node(root.children[0]).unwrap();
+        let b = tree.node(root.children[1]).unwrap();
         assert!((a.length.unwrap() - 0.5).abs() < 1e-9);
         assert!((b.length.unwrap() - 0.25).abs() < 1e-9);
 
         // Explicit positive sign and scientific notation
         let tree = Tree::from_newick("(A:+.5e1,B:+1.2e-3)C;").unwrap();
-        let root = tree.get_node(tree.get_root().unwrap()).unwrap();
-        let a = tree.get_node(root.children[0]).unwrap();
-        let b = tree.get_node(root.children[1]).unwrap();
+        let root = tree.node(tree.root().unwrap()).unwrap();
+        let a = tree.node(root.children[0]).unwrap();
+        let b = tree.node(root.children[1]).unwrap();
         assert!((a.length.unwrap() - 5.0).abs() < 1e-9);
         assert!((b.length.unwrap() - 0.0012).abs() < 1e-9);
     }
@@ -1208,11 +1208,11 @@ mod tests {
         assert_eq!(trees.len(), 2);
 
         let first = &trees[0];
-        let root = first.get_node(first.get_root().unwrap()).unwrap();
+        let root = first.node(first.root().unwrap()).unwrap();
         assert_eq!(root.name.as_deref(), Some("R"));
 
         let second = &trees[1];
-        let root = second.get_node(second.get_root().unwrap()).unwrap();
+        let root = second.node(second.root().unwrap()).unwrap();
         assert_eq!(root.name.as_deref(), Some("S"));
     }
 
@@ -1300,7 +1300,7 @@ mod tests {
     #[test]
     fn test_utf8_bom_is_stripped() {
         let tree = Tree::from_newick("\u{feff}(A,B);").unwrap();
-        assert_eq!(tree.get_leaf_names().len(), 2);
+        assert_eq!(tree.leaf_names().len(), 2);
     }
 
     #[test]
@@ -1311,9 +1311,9 @@ mod tests {
             let quoted = format!("('{}');", label.replace('\'', "''"));
             let trees = Tree::from_newick_multi(&quoted).unwrap();
             assert_eq!(trees.len(), 1, "failed to parse: {}", quoted);
-            let root = trees[0].get_root().unwrap();
+            let root = trees[0].root().unwrap();
             let child = trees[0]
-                .get_node(trees[0].get_node(root).unwrap().children[0])
+                .node(trees[0].node(root).unwrap().children[0])
                 .unwrap();
             assert_eq!(child.name.as_deref(), Some(*label));
         }
@@ -1326,18 +1326,18 @@ mod tests {
         let quoted = format!("('{}');", label.replace('\'', "''"));
         let trees = Tree::from_newick_multi(&quoted).unwrap();
         assert_eq!(trees.len(), 1);
-        let root = trees[0].get_root().unwrap();
+        let root = trees[0].root().unwrap();
         let child = trees[0]
-            .get_node(trees[0].get_node(root).unwrap().children[0])
+            .node(trees[0].node(root).unwrap().children[0])
             .unwrap();
         assert_eq!(child.name.as_deref(), Some(label.as_str()));
 
         // Round-trip through Newick serialization.
         let serialized = trees[0].to_newick();
         let trees2 = Tree::from_newick_multi(&serialized).unwrap();
-        let root2 = trees2[0].get_root().unwrap();
+        let root2 = trees2[0].root().unwrap();
         let child2 = trees2[0]
-            .get_node(trees2[0].get_node(root2).unwrap().children[0])
+            .node(trees2[0].node(root2).unwrap().children[0])
             .unwrap();
         assert_eq!(child2.name.as_deref(), Some(label.as_str()));
     }

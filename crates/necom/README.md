@@ -44,7 +44,7 @@ fn main() -> anyhow::Result<()> {
 
 * `NodeId` is an arena index and is invalidated by `Tree::compact()`.
 * Matrix distances are `f32`; tree branch lengths are `f64`.
-* Leaf order from `get_leaves()` is traversal order, not input order.
+* Leaf order from `leaves()` is traversal order, not input order.
 * The command-line binary lives in the `necom-cli` crate.
 
 ## Documentation

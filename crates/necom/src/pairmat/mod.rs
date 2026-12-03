@@ -5,7 +5,7 @@ mod output;
 mod scoring;
 mod transform;
 
-pub(crate) use condensed::get_condensed_index;
+pub(crate) use condensed::condensed_index;
 pub use condensed::CondensedMatrix;
 pub use named::NamedMatrix;
 pub use output::{

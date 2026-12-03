@@ -51,6 +51,63 @@ pub use ops::{AnnotationMode, StripTopology};
 use super::node::{Node, NodeId};
 use std::collections::BTreeMap;
 
+/// Whether a distance-like query sums branch lengths or counts edges.
+///
+/// Replaces the bare `bool` that [`Tree::height`], [`Tree::node_distance_in`]
+/// and [`stat::diameter`] used to take, so a call site reads
+/// `Weighting::Unweighted` instead of an unexplained `false`.
+///
+/// # Example
+///
+/// ```
+/// use necom::phylo::tree::{Tree, Weighting};
+///
+/// let tree = Tree::from_newick("((A:1,B:1):2,C:3);")?;
+/// let root = tree.root().expect("parsed trees have a root");
+///
+/// assert_eq!(tree.height(root, Weighting::Weighted), Some(3.0));
+/// assert_eq!(tree.height(root, Weighting::Unweighted), Some(2.0));
+/// # Ok::<(), necom::phylo::TreeError>(())
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Weighting {
+    /// Sum branch lengths along the path.
+    #[default]
+    Weighted,
+    /// Count edges (topological distance).
+    Unweighted,
+}
+
+impl Weighting {
+    /// The unit a tree can actually distinguish.
+    ///
+    /// Returns [`Weighting::Weighted`] when at least one non-root branch length
+    /// is set, and [`Weighting::Unweighted`] otherwise. Callers that loop over
+    /// many pairs should call this once and reuse the result.
+    pub fn for_tree(tree: &Tree) -> Self {
+        if stat::has_branch_lengths(tree) {
+            Self::Weighted
+        } else {
+            Self::Unweighted
+        }
+    }
+
+    /// `true` for [`Weighting::Weighted`].
+    pub(crate) fn is_weighted(self) -> bool {
+        matches!(self, Self::Weighted)
+    }
+}
+
+/// Sort direction for [`algo::sort_by_name`] and [`algo::ladderize`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum SortOrder {
+    /// Smallest first (`A` before `B`, fewest descendants first).
+    #[default]
+    Ascending,
+    /// Largest first.
+    Descending,
+}
+
 /// Arena-based phylogenetic tree.
 #[derive(Debug, Default, Clone)]
 pub struct Tree {
@@ -69,7 +126,7 @@ impl Tree {
 
     /// Add a new node to the tree. Returns the new node's ID.
     pub fn add_node(&mut self) -> NodeId {
-        let id = self.nodes.len();
+        let id = NodeId::new(self.nodes.len());
         let node = Node::new(id);
         self.nodes.push(node);
         id
@@ -89,18 +146,18 @@ impl Tree {
     }
 
     /// Get root ID
-    pub fn get_root(&self) -> Option<NodeId> {
+    pub fn root(&self) -> Option<NodeId> {
         self.root
     }
 
     /// Get a reference to a node by ID.
-    pub fn get_node(&self, id: NodeId) -> Option<&Node> {
-        self.nodes.get(id).filter(|n| !n.deleted)
+    pub fn node(&self, id: NodeId) -> Option<&Node> {
+        self.nodes.get(id.index()).filter(|n| !n.deleted)
     }
 
     /// Get a mutable reference to a node by ID.
-    pub(crate) fn get_node_mut(&mut self, id: NodeId) -> Option<&mut Node> {
-        self.nodes.get_mut(id).filter(|n| !n.deleted)
+    pub(crate) fn node_mut(&mut self, id: NodeId) -> Option<&mut Node> {
+        self.nodes.get_mut(id.index()).filter(|n| !n.deleted)
     }
 
     /// Set the name of a node.
@@ -111,7 +168,7 @@ impl Tree {
         id: NodeId,
         name: impl Into<String>,
     ) -> anyhow::Result<()> {
-        match self.get_node_mut(id) {
+        match self.node_mut(id) {
             Some(node) => {
                 node.set_name(name);
                 Ok(())
@@ -129,7 +186,7 @@ impl Tree {
         key: &str,
         value: &str,
     ) -> anyhow::Result<()> {
-        match self.get_node_mut(id) {
+        match self.node_mut(id) {
             Some(node) => {
                 node.add_property(key, value);
                 Ok(())
@@ -144,7 +201,7 @@ impl Tree {
     /// lengths are stored as "no length", so `NaN`, `-1.0`, and `0.0` all clear
     /// the branch length.
     pub fn set_node_length(&mut self, id: NodeId, length: f64) -> anyhow::Result<()> {
-        match self.get_node_mut(id) {
+        match self.node_mut(id) {
             Some(node) => {
                 node.set_length(length);
                 Ok(())
@@ -161,16 +218,16 @@ impl Tree {
     /// remaining way to produce such a state, since [`Self::remove_node`] is
     /// always recursive.
     pub fn detach_node(&mut self, id: NodeId) -> anyhow::Result<()> {
-        let parent = match self.get_node(id) {
+        let parent = match self.node(id) {
             Some(node) => node.parent(),
             None => anyhow::bail!("node {} not found or deleted", id),
         };
         if let Some(parent_id) = parent {
-            if let Some(parent_node) = self.get_node_mut(parent_id) {
+            if let Some(parent_node) = self.node_mut(parent_id) {
                 parent_node.children.retain(|&child| child != id);
             }
         }
-        if let Some(node) = self.get_node_mut(id) {
+        if let Some(node) = self.node_mut(id) {
             node.parent = None;
         }
         Ok(())
@@ -178,7 +235,7 @@ impl Tree {
 
     /// Set a node as the root of the tree.
     pub fn set_root(&mut self, id: NodeId) -> anyhow::Result<()> {
-        if self.get_node(id).is_none() {
+        if self.node(id).is_none() {
             anyhow::bail!("node {} not found or deleted", id);
         }
         self.root = Some(id);
@@ -201,7 +258,7 @@ impl Tree {
     /// Bails when the node is missing or already deleted. Use
     /// [`Self::detach_node`] to detach a subtree without deleting it.
     pub fn remove_node(&mut self, id: NodeId) -> anyhow::Result<()> {
-        if self.get_node(id).is_none() {
+        if self.node(id).is_none() {
             anyhow::bail!("node {} not found or deleted", id);
         }
         ops::remove_node(self, id, true);
@@ -327,25 +384,25 @@ impl Tree {
     }
 
     /// Return all node IDs in the subtree rooted at `root_id`.
-    pub fn get_subtree(&self, root_id: NodeId) -> Vec<NodeId> {
+    pub fn subtree(&self, root_id: NodeId) -> Vec<NodeId> {
         traversal::preorder(self, root_id)
     }
 
     // --- Delegation to query ---
 
     /// Return the path from root to `id` (inclusive).
-    pub fn get_path_from_root(&self, id: NodeId) -> anyhow::Result<Vec<NodeId>> {
-        query::get_path_from_root(self, id)
+    pub fn path_from_root(&self, id: NodeId) -> anyhow::Result<Vec<NodeId>> {
+        query::path_from_root(self, id)
     }
 
     /// Find the Lowest Common Ancestor (LCA) of two nodes.
-    pub fn get_common_ancestor(&self, a: NodeId, b: NodeId) -> anyhow::Result<NodeId> {
-        query::get_common_ancestor(self, a, b)
+    pub fn common_ancestor(&self, a: NodeId, b: NodeId) -> anyhow::Result<NodeId> {
+        query::common_ancestor(self, a, b)
     }
 
     /// Find the Lowest Common Ancestor (LCA) of multiple nodes.
-    pub fn get_lca(&self, nodes: &[NodeId]) -> anyhow::Result<NodeId> {
-        query::get_lca(self, nodes)
+    pub fn lca(&self, nodes: &[NodeId]) -> anyhow::Result<NodeId> {
+        query::lca(self, nodes)
     }
 
     /// Return (weighted distance, edge count) between two nodes.
@@ -354,8 +411,8 @@ impl Tree {
     /// `0.0`; on a cladogram it is therefore `0.0` for adjacent nodes. Use
     /// [`Tree::node_distance`] when a single unit should be chosen for the
     /// whole tree.
-    pub fn get_distance(&self, a: NodeId, b: NodeId) -> anyhow::Result<(f64, usize)> {
-        query::get_distance(self, a, b)
+    pub fn distance(&self, a: NodeId, b: NodeId) -> anyhow::Result<(f64, usize)> {
+        query::distance(self, a, b)
     }
 
     /// Distance between two nodes. Uses branch lengths if the tree has any
@@ -364,18 +421,18 @@ impl Tree {
         query::node_distance(self, a, b)
     }
 
-    /// Distance between two nodes in an explicit unit (`true` = sum of branch
-    /// lengths, `false` = edge count).
+    /// Distance between two nodes in an explicit unit.
     ///
-    /// Prefer this over [`Self::node_distance`] in loops: pick the unit once and
-    /// reuse it, so the tree is not rescanned per call.
+    /// Prefer this over [`Self::node_distance`] in loops: pick the unit once
+    /// with [`Weighting::for_tree`] and reuse it, so the tree is not rescanned
+    /// per call.
     pub fn node_distance_in(
         &self,
         a: NodeId,
         b: NodeId,
-        weighted: bool,
+        weighting: Weighting,
     ) -> anyhow::Result<f64> {
-        query::node_distance_in(self, a, b, weighted)
+        query::node_distance_in(self, a, b, weighting)
     }
 
     /// Find all nodes matching a predicate.
@@ -387,8 +444,8 @@ impl Tree {
     }
 
     /// Get node ID by name, returning the first match.
-    pub fn get_node_by_name(&self, name: &str) -> Option<NodeId> {
-        query::get_node_by_name(self, name)
+    pub fn node_by_name(&self, name: &str) -> Option<NodeId> {
+        query::node_by_name(self, name)
     }
 
     /// Check if a set of nodes forms a monophyletic clade.
@@ -402,15 +459,15 @@ impl Tree {
     }
 
     /// IDs of all named leaves under `id`, in document order.
-    pub fn get_named_leaves(&self, id: NodeId) -> Vec<NodeId> {
-        query::get_named_leaves(self, id)
+    pub fn named_leaves(&self, id: NodeId) -> Vec<NodeId> {
+        query::named_leaves(self, id)
     }
 
     /// Get height of a node (max distance to any leaf in its subtree).
     ///
     /// `None` when `id` is missing or deleted.
-    pub fn get_height(&self, id: NodeId, weighted: bool) -> Option<f64> {
-        query::get_height(self, id, weighted)
+    pub fn height(&self, id: NodeId, weighting: Weighting) -> Option<f64> {
+        query::height(self, id, weighting)
     }
 
     // --- Delegation to stat ---
@@ -418,18 +475,18 @@ impl Tree {
     /// Return IDs of all leaves in the tree.
     ///
     /// Leaf IDs in document order (left to right in the Newick string).
-    pub fn get_leaves(&self) -> Vec<NodeId> {
+    pub fn leaves(&self) -> Vec<NodeId> {
         if let Some(root) = self.root {
-            stat::get_leaves(self, root)
+            stat::leaves(self, root)
         } else {
             Vec::new()
         }
     }
 
     /// Leaf names in document order; `None` for unnamed leaves.
-    pub fn get_leaf_names(&self) -> Vec<Option<&str>> {
+    pub fn leaf_names(&self) -> Vec<Option<&str>> {
         if let Some(root) = self.root {
-            stat::get_leaf_names(self, root)
+            stat::leaf_names(self, root)
         } else {
             Vec::new()
         }
@@ -449,14 +506,14 @@ impl Tree {
     ///
     /// `None` for an empty tree.
     pub fn diameter_weighted(&self) -> Option<f64> {
-        stat::diameter(self, true)
+        stat::diameter(self, Weighting::Weighted)
     }
 
     /// Calculate the unweighted tree diameter (longest path by edge count).
     ///
     /// `None` for an empty tree.
     pub fn diameter_unweighted(&self) -> Option<f64> {
-        stat::diameter(self, false)
+        stat::diameter(self, Weighting::Unweighted)
     }
 
     /// Calculate the tree diameter (longest path between any two nodes).
@@ -469,23 +526,23 @@ impl Tree {
 
     /// Return all node names in document order (internal nodes included,
     /// unnamed nodes skipped).
-    pub fn get_names(&self) -> Vec<&str> {
-        stat::get_names(self)
+    pub fn names(&self) -> Vec<&str> {
+        stat::names(self)
     }
 
     /// Return a map from node name to node ID.
-    pub fn get_name_id(&self) -> BTreeMap<String, NodeId> {
-        stat::get_name_id(self)
+    pub fn name_id(&self) -> BTreeMap<String, NodeId> {
+        stat::name_id(self)
     }
 
     /// Return a map from node ID to property value for a given key.
-    pub fn get_property_values(&self, key: &str) -> BTreeMap<NodeId, String> {
-        stat::get_property_values(self, key)
+    pub fn property_values(&self, key: &str) -> BTreeMap<NodeId, String> {
+        stat::property_values(self, key)
     }
 
     /// Return the node ID with the longest edge length.
-    pub fn get_node_with_longest_edge(&self) -> Option<NodeId> {
-        stat::get_node_with_longest_edge(self)
+    pub fn node_with_longest_edge(&self) -> Option<NodeId> {
+        stat::node_with_longest_edge(self)
     }
 
     // --- Delegation to io ---
@@ -501,7 +558,7 @@ impl Tree {
     ///
     /// let trees = necom::phylo::tree::Tree::from_reader(Cursor::new("((A:1,B:2):3,C:4);"))?;
     /// assert_eq!(trees.len(), 1);
-    /// assert_eq!(trees[0].get_leaves().len(), 3);
+    /// assert_eq!(trees[0].leaves().len(), 3);
     /// # Ok::<(), anyhow::Error>(())
     /// ```
     pub fn from_reader<R: std::io::Read>(reader: R) -> anyhow::Result<Vec<Tree>> {

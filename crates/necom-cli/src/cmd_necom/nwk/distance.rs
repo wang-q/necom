@@ -1,6 +1,7 @@
 use anyhow::{anyhow, Context};
 use clap::{ArgMatches, Command};
 use necom::phylo::tree::{distance, Tree};
+use necom::phylo::NodeId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 
@@ -59,7 +60,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         || args.try_contains_id("name_list").unwrap_or(false)
         || args.try_contains_id("regex").unwrap_or(false);
 
-    let ids: BTreeSet<usize> = if has_name_filter {
+    let ids: BTreeSet<NodeId> = if has_name_filter {
         ids_pos.intersection(&ids_name).cloned().collect()
     } else {
         ids_pos
@@ -67,14 +68,10 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     if mode == "phylip" {
         for &id in &ids {
-            if tree
-                .get_node(id)
-                .map(|n| n.name().is_none())
-                .unwrap_or(false)
-            {
+            if tree.node(id).map(|n| n.name().is_none()).unwrap_or(false) {
                 anyhow::bail!("Phylip matrix requires all selected nodes to be named");
             }
-            if let Some(name) = tree.get_node(id).and_then(|n| n.name()) {
+            if let Some(name) = tree.node(id).and_then(|n| n.name()) {
                 if name.contains(|c: char| c.is_ascii_whitespace()) {
                     anyhow::bail!(
                         "Phylip matrix requires node names without whitespace: '{}'",
@@ -86,11 +83,11 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     }
 
     let mut id_of = BTreeMap::new();
-    let name_id_map = tree.get_name_id();
+    let name_id_map = tree.name_id();
     let existing_names: std::collections::HashSet<&String> =
         name_id_map.keys().collect();
     // Build a reverse id -> name map for O(1) lookup per selected id.
-    let id_name_map: std::collections::HashMap<usize, &String> =
+    let id_name_map: std::collections::HashMap<NodeId, &String> =
         name_id_map.iter().map(|(n, &i)| (i, n)).collect();
     for &id in &ids {
         let label = if let Some(&name) = id_name_map.get(&id) {

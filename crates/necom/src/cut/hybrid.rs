@@ -1,5 +1,6 @@
 use super::Partition;
 use crate::pairmat::{MatrixView, NamedMatrix};
+use crate::phylo::node::NodeId;
 use crate::phylo::tree::stat::compute_node_heights;
 use crate::phylo::tree::traversal::postorder;
 use crate::phylo::tree::Tree;
@@ -77,7 +78,7 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Partiti
     let mut merge_heights: Vec<f64> = node_heights
         .iter()
         .filter(|(&id, _)| {
-            if let Some(node) = tree.get_node(id) {
+            if let Some(node) = tree.node(id) {
                 !node.is_leaf()
             } else {
                 false
@@ -124,10 +125,10 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Partiti
     let mut node_to_mat_idx = HashMap::new();
     let mut mat_idx_to_node = HashMap::new();
     let mut missing_names = Vec::new();
-    for leaf_id in tree.get_leaves() {
-        if let Some(node) = tree.get_node(leaf_id) {
+    for leaf_id in tree.leaves() {
+        if let Some(node) = tree.node(leaf_id) {
             if let Some(name) = &node.name {
-                if let Some(idx) = matrix.get_index(name) {
+                if let Some(idx) = matrix.index_of(name) {
                     node_to_mat_idx.insert(leaf_id, idx);
                     mat_idx_to_node.insert(idx, leaf_id);
                 } else {
@@ -148,11 +149,11 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Partiti
     }
 
     // 4. Bottom-Up Traversal (Core Detection)
-    let mut branch_infos: HashMap<usize, BranchInfo> = HashMap::new();
+    let mut branch_infos: HashMap<NodeId, BranchInfo> = HashMap::new();
     let mut final_clusters: Vec<Vec<usize>> = Vec::new();
     let mut small_clusters: Vec<Vec<usize>> = Vec::new(); // Clusters that failed size check but passed shape
 
-    let root_id = match tree.get_root() {
+    let root_id = match tree.root() {
         Some(r) => r,
         None => {
             return Ok(Partition::new());
@@ -163,7 +164,7 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Partiti
 
     for &node_id in &post_order {
         let node = tree
-            .get_node(node_id)
+            .node(node_id)
             .ok_or_else(|| anyhow::anyhow!("node {} not found", node_id))?;
 
         if node.is_leaf() {
@@ -303,7 +304,7 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Partiti
     // 5. Initial Assignment & Medoid Calculation
     let mut assignment: HashMap<crate::phylo::node::NodeId, usize> = HashMap::new();
     let mut medoids: HashMap<usize, usize> = HashMap::new(); // ClusterID -> MedoidIdx
-    let mut medoid_node_ids: HashMap<usize, usize> = HashMap::new(); // ClusterID -> NodeId (for LCA check)
+    let mut medoid_node_ids: HashMap<usize, NodeId> = HashMap::new(); // ClusterID -> NodeId (for LCA check)
 
     // Assign initial clusters
     for (i, members) in final_clusters.iter().enumerate() {
@@ -389,7 +390,7 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Partiti
                                 for &m in members {
                                     if let Some(&m_node) = mat_idx_to_node.get(&m) {
                                         if let Ok(lca) =
-                                            tree.get_common_ancestor(m_node, medoid_node)
+                                            tree.common_ancestor(m_node, medoid_node)
                                         {
                                             let h =
                                                 *node_heights.get(&lca).unwrap_or(&0.0);
@@ -448,9 +449,7 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Partiti
                     let mut valid = true;
                     if options.pam_respects_dendro {
                         if let Some(&medoid_node) = medoid_node_ids.get(&cid) {
-                            if let Ok(lca) =
-                                tree.get_common_ancestor(node_id, medoid_node)
-                            {
+                            if let Ok(lca) = tree.common_ancestor(node_id, medoid_node) {
                                 let h = *node_heights.get(&lca).unwrap_or(&0.0);
                                 if h > cut_height {
                                     valid = false;
@@ -473,7 +472,7 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Partiti
     }
 
     // Fill missing nodes with 0
-    for node_id in tree.get_leaves() {
+    for node_id in tree.leaves() {
         assignment.entry(node_id).or_insert(0);
     }
 

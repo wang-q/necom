@@ -11,7 +11,8 @@
 //! disagree is copied into such a buffer first (see [`linkage_with_algo`]), so
 //! the data is consistent before the chain runs.
 
-use crate::pairmat::{get_condensed_index, CondensedMatrix, MatrixView};
+use crate::pairmat::{condensed_index, CondensedMatrix, MatrixView};
+use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
 
 /// Linkage method for hierarchical clustering.
@@ -145,7 +146,7 @@ where
     let mut data = vec![0.0; len];
     for i in 0..n {
         for j in (i + 1)..n {
-            let idx = get_condensed_index(n, i, j);
+            let idx = condensed_index(n, i, j);
             data[idx] = matrix.get_or(i, j);
         }
     }
@@ -165,7 +166,7 @@ pub fn linkage_inplace(mut matrix: CondensedMatrix, method: Linkage) -> Vec<Step
 /// Offset of `(row, col)` in a condensed upper-triangle buffer.
 #[inline]
 fn cell(size: usize, row: usize, col: usize) -> usize {
-    get_condensed_index(size, row.min(col), row.max(col))
+    condensed_index(size, row.min(col), row.max(col))
 }
 
 fn linkage_core(
@@ -404,12 +405,12 @@ pub fn to_tree(steps: &[Step], names: &[String]) -> anyhow::Result<Tree> {
     // Cluster IDs are dense 0..2n-1: leaves are 0..n-1, internal nodes are
     // n..2n-2 (one per merge step). Use Vec for O(1) direct indexing instead
     // of HashMap, avoiding hashing overhead and entry metadata.
-    let mut cluster_to_node: Vec<usize> = vec![0; 2 * n];
+    let mut cluster_to_node: Vec<NodeId> = vec![NodeId::new(0); 2 * n];
 
     // Create leaf nodes
     for (i, name) in names.iter().enumerate() {
         let node_id = tree.add_node();
-        if let Some(node) = tree.get_node_mut(node_id) {
+        if let Some(node) = tree.node_mut(node_id) {
             node.set_name(name.clone());
         }
         cluster_to_node[i] = node_id;
@@ -452,7 +453,7 @@ pub fn to_tree(steps: &[Step], names: &[String]) -> anyhow::Result<Tree> {
 
             // Set length on child and link to parent
             let child_node = tree
-                .get_node_mut(child_node_id)
+                .node_mut(child_node_id)
                 .ok_or_else(|| anyhow::anyhow!("node {} not found", child_node_id))?;
             child_node.set_length(len as f64);
 
@@ -928,7 +929,7 @@ mod tests {
         let tree = to_tree(&steps, &names).unwrap();
 
         // Root is the last created node
-        assert!(tree.get_root().is_some());
+        assert!(tree.root().is_some());
         assert_eq!(tree.len(), 5); // 3 leaves + 2 internal
 
         // Check topology
@@ -938,27 +939,27 @@ mod tests {
         // Find leaf nodes by name
         // Use traversal to find nodes
         let leaf_a_id = tree
-            .get_leaves()
+            .leaves()
             .iter()
-            .find(|&&id| tree.get_node(id).unwrap().name.as_deref() == Some("A"))
+            .find(|&&id| tree.node(id).unwrap().name.as_deref() == Some("A"))
             .copied()
             .unwrap();
         let leaf_b_id = tree
-            .get_leaves()
+            .leaves()
             .iter()
-            .find(|&&id| tree.get_node(id).unwrap().name.as_deref() == Some("B"))
+            .find(|&&id| tree.node(id).unwrap().name.as_deref() == Some("B"))
             .copied()
             .unwrap();
         let leaf_c_id = tree
-            .get_leaves()
+            .leaves()
             .iter()
-            .find(|&&id| tree.get_node(id).unwrap().name.as_deref() == Some("C"))
+            .find(|&&id| tree.node(id).unwrap().name.as_deref() == Some("C"))
             .copied()
             .unwrap();
 
-        let leaf_a = tree.get_node(leaf_a_id).unwrap();
-        let leaf_b = tree.get_node(leaf_b_id).unwrap();
-        let leaf_c = tree.get_node(leaf_c_id).unwrap();
+        let leaf_a = tree.node(leaf_a_id).unwrap();
+        let leaf_b = tree.node(leaf_b_id).unwrap();
+        let leaf_c = tree.node(leaf_c_id).unwrap();
 
         // Check heights/lengths
         // Leaf height = 0
@@ -974,7 +975,7 @@ mod tests {
 
         // Node 3 -> Root: 1.0 - 0.5 = 0.5
         // We need to find Node 3 (parent of A and B)
-        let parent_a = tree.get_node(leaf_a.parent.unwrap()).unwrap();
+        let parent_a = tree.node(leaf_a.parent.unwrap()).unwrap();
         assert_eq!(parent_a.length, Some(0.5));
     }
 
@@ -1004,8 +1005,9 @@ mod tests {
             assert_eq!(tree.len(), 2 * m.size() - 1, "method {:?}", method);
 
             // All assigned branch lengths must be non-negative.
-            for node_id in 0..tree.len() {
-                let node = tree.get_node(node_id).unwrap();
+            for raw_id in 0..tree.len() {
+                let node_id = NodeId::new(raw_id);
+                let node = tree.node(node_id).unwrap();
                 if let Some(len) = node.length {
                     assert!(
                         len >= -1e-6,
@@ -1183,27 +1185,27 @@ mod tests {
         assert_eq!(tree.len(), 5); // 3 leaves + 2 internal
 
         let leaf_a_id = tree
-            .get_leaves()
+            .leaves()
             .iter()
-            .find(|&&id| tree.get_node(id).unwrap().name.as_deref() == Some("A"))
+            .find(|&&id| tree.node(id).unwrap().name.as_deref() == Some("A"))
             .copied()
             .unwrap();
 
         // The parent of A/B is the inverted node; its branch to the root
         // would be 0.2 - 0.5 = -0.3 without clipping. `set_length` stores
         // non-positive lengths as `None`, so verify via `finite_length`.
-        let parent_a_id = tree.get_node(leaf_a_id).unwrap().parent.unwrap();
-        let parent_a = tree.get_node(parent_a_id).unwrap();
+        let parent_a_id = tree.node(leaf_a_id).unwrap().parent.unwrap();
+        let parent_a = tree.node(parent_a_id).unwrap();
         assert_eq!(parent_a.finite_length(), 0.0);
 
         // Leaf C has a non-negative length.
         let leaf_c_id = tree
-            .get_leaves()
+            .leaves()
             .iter()
-            .find(|&&id| tree.get_node(id).unwrap().name.as_deref() == Some("C"))
+            .find(|&&id| tree.node(id).unwrap().name.as_deref() == Some("C"))
             .copied()
             .unwrap();
-        let leaf_c = tree.get_node(leaf_c_id).unwrap();
+        let leaf_c = tree.node(leaf_c_id).unwrap();
         assert!((leaf_c.length.unwrap() - 0.2).abs() < 1e-6);
     }
 

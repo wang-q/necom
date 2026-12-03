@@ -274,6 +274,32 @@ cargo package -p necom --list --allow-dirty
 | 10 | 结构化错误类型名待定（`ParseError` / 保留 `TreeError`） | 定为保留 `TreeError`，`ParseError` / `LogicError` 变体名也不动，只加 `#[non_exhaustive]`（§4.6）；连带去掉 nom trait 加别名这一步 |
 | 11 | 计划里写死了各批次的版本号与 `1.0` 时间表 | 全部删除，版本号由维护者手动定；只保留「三批顺序执行、各自收尾各发一次」的节奏（§3.4、§4.2） |
 
+## 8. 执行记录
+
+### 批次 A（已完成，见提交 `refactor!: tighten the public API contracts`）
+
+七项全部落地：7 个类型补 `Debug`（`EvalTarget` 手写实现，因为持 `&dyn DistanceMatrix`）、`categories`、`TreeError` 加 `#[non_exhaustive]` + `from_file` 改 `.with_context`、`expect` 清理（`eval` 两文件与 `cut::simple` 一并处理）、138 个 `Result` 函数补 `# Errors`、4 个枚举 `#[non_exhaustive]`、模块契约。新增 `crates/necom/tests/api_assertions.rs` 做 `Send + Sync` 编译断言。
+
+已知例外：`EvalTarget` 不满足 `Sync`（`&dyn DistanceMatrix` 没带 `Sync` 超 trait）。断言文件里记了这个例外，签名是否补 `+ Sync` 留待后续决定。
+
+### 批次 B（已完成，第 1–5 项）
+
+| 项 | 结果 |
+| --- | --- |
+| D2 `NodeId` newtype | `pub struct NodeId(usize)`，带 `index()`、`From<NodeId> for usize`、`Display`（打印原始下标，保住 `node 5 not found` 这类错误文案）；无 `From<usize>` |
+| D3 去 `get_` 前缀 | 16 个 `Tree` 方法、`Node::get_property`、`NamedMatrix` 三个、`query`/`stat` 14 个自由函数全部改名；`rg 'fn get_'` 只剩白名单三项 |
+| D7 bool → 枚举 | 新增 `Weighting`、`SortOrder`；`Tree::height`、`node_distance_in`、`query::height`、`stat::diameter`、`algo::sort_by_name`、`algo::ladderize`、`TreeDistance` 内部字段跟进。三处单开关保留 `bool` 并写明 `true` 的含义 |
+| D6 确定性容器 | `Partition::{assignment, clusters}`、`Coordinates::data`、三个 `compute_*` 改 `BTreeMap`；输入侧仍收 `HashMap` |
+| B5 | `NamedMatrix::names -> Vec<&str>`、`diags -> Option<&[f32]>` |
+
+计划外的连带改动（都属于「同一概念不该有第二套命名」）：
+
+- `TreeComparison::{get_splits, get_splits_with_values}` → `splits` / `splits_with_values`；`DistanceMatrix::get_distance` → `distance`。这两个 trait 是公开的，不改就会在 `rg 'fn get_'` 里留下永久噪音。
+- `Tree::get_node_mut`（`pub(crate)`）→ `node_mut`；`pairmat::get_condensed_index`、`algo::get_sort_key` 同理。
+- `Weighting::for_tree(&tree)` 取代散落在 `distance.rs`、`TreeDistance::new`、`node_distance` 里的 `has_branch_lengths` 判断。
+
+第 6 项（`# Examples`）按 §3.2 的约定另立一轮，不在 B 的验收范围内。
+
 ## 附录 外部依据
 
 | 来源 | 用途 |

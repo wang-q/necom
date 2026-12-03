@@ -50,7 +50,7 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
     // count; warn here (not in the library) so `cut scan-simple` does not spam
     // one warning per scanned value.
     if name == "k" {
-        let n_leaves = tree.get_leaves().len();
+        let n_leaves = tree.leaves().len();
         if val as usize > n_leaves {
             log::warn!(
                 "k ({}) exceeds the number of leaves ({}); output will contain one cluster per leaf",

@@ -77,7 +77,7 @@ impl SvgOptions {
 
 /// Serialize tree to SVG format.
 pub fn to_svg(tree: &Tree, opts: SvgOptions) -> String {
-    let root = match tree.get_root() {
+    let root = match tree.root() {
         Some(r) => r,
         None => return String::new(),
     };
@@ -98,7 +98,7 @@ pub fn to_svg(tree: &Tree, opts: SvgOptions) -> String {
     let max_label_width = nodes
         .iter()
         .filter_map(|&id| {
-            tree.get_node(id)
+            tree.node(id)
                 .filter(|n| n.is_leaf())
                 .and_then(|n| n.name.as_ref())
                 .map(|name| name.len() as f64 * 9.0 + 10.0)
@@ -154,7 +154,7 @@ pub fn to_svg(tree: &Tree, opts: SvgOptions) -> String {
 
     // Layer 0: Background rectangles (rec) behind everything
     for &id in &nodes {
-        let node = match tree.get_node(id) {
+        let node = match tree.node(id) {
             Some(n) => n,
             None => continue,
         };
@@ -209,7 +209,7 @@ pub fn to_svg(tree: &Tree, opts: SvgOptions) -> String {
 
     // Layer 1: Draw all edges first (so labels render on top)
     for &id in &nodes {
-        let node = match tree.get_node(id) {
+        let node = match tree.node(id) {
             Some(n) => n,
             None => continue,
         };
@@ -254,7 +254,7 @@ pub fn to_svg(tree: &Tree, opts: SvgOptions) -> String {
 
     // Layer 2: Draw bars (on top of edges)
     for &id in &nodes {
-        let node = match tree.get_node(id) {
+        let node = match tree.node(id) {
             Some(n) => n,
             None => continue,
         };
@@ -289,7 +289,7 @@ pub fn to_svg(tree: &Tree, opts: SvgOptions) -> String {
 
     // Layer 3: Draw dots and shapes
     for &id in &nodes {
-        let node = match tree.get_node(id) {
+        let node = match tree.node(id) {
             Some(n) => n,
             None => continue,
         };
@@ -313,7 +313,7 @@ pub fn to_svg(tree: &Tree, opts: SvgOptions) -> String {
 
     // Layer 4: Draw all text labels and comments
     for &id in &nodes {
-        let node = match tree.get_node(id) {
+        let node = match tree.node(id) {
             Some(n) => n,
             None => continue,
         };
@@ -427,7 +427,7 @@ fn compute_svg_positions(
 
     let leaves: Vec<NodeId> = nodes
         .iter()
-        .filter(|&&id| tree.get_node(id).map(|n| n.is_leaf()).unwrap_or(false))
+        .filter(|&&id| tree.node(id).map(|n| n.is_leaf()).unwrap_or(false))
         .copied()
         .collect();
 
@@ -449,13 +449,13 @@ fn compute_svg_positions(
         let mut cl = HashMap::new();
         cl.insert(root, 0.0);
         for &id in &nodes {
-            let node = match tree.get_node(id) {
+            let node = match tree.node(id) {
                 Some(n) => n,
                 None => continue,
             };
             let parent_len = *cl.get(&id).unwrap_or(&0.0);
             for &child_id in &node.children {
-                if let Some(child) = tree.get_node(child_id) {
+                if let Some(child) = tree.node(child_id) {
                     let edge = child.finite_length();
                     cl.insert(child_id, parent_len + edge);
                 }
@@ -487,7 +487,7 @@ fn compute_svg_positions(
     // Post-order traversal to compute y (center over children) and x
     let postorder = tree.postorder(root);
     for &id in &postorder {
-        let node = match tree.get_node(id) {
+        let node = match tree.node(id) {
             Some(n) => n,
             None => continue,
         };
@@ -544,7 +544,7 @@ fn compute_subtree_bboxes(
 ) -> HashMap<NodeId, (f64, f64, f64, f64)> {
     let mut bboxes = HashMap::new();
     for &id in postorder {
-        let Some(node) = tree.get_node(id) else {
+        let Some(node) = tree.node(id) else {
             continue;
         };
         let Some(&(x, y)) = positions.get(&id) else {
@@ -605,13 +605,13 @@ mod tests {
     fn cladogram_internal_node_x_greater_than_parent() {
         // Tree: ((A,B),(C,D));  root has two internal children, each with two leaves.
         let tree = Tree::from_newick("((A,B),(C,D));").unwrap();
-        let root = tree.get_root().unwrap();
+        let root = tree.root().unwrap();
         let positions = compute_svg_positions(&tree, root, 0.0, 20.0, 800.0);
 
         let root_pos = positions.get(&root).unwrap();
         assert_eq!(root_pos.0, 0.0, "root x should be 0");
 
-        let root_node = tree.get_node(root).unwrap();
+        let root_node = tree.node(root).unwrap();
         for &child_id in &root_node.children {
             let child_pos = positions.get(&child_id).unwrap();
             assert!(
@@ -619,7 +619,7 @@ mod tests {
                 "internal node x should be greater than root x"
             );
 
-            let child_node = tree.get_node(child_id).unwrap();
+            let child_node = tree.node(child_id).unwrap();
             for &leaf_id in &child_node.children {
                 let leaf_pos = positions.get(&leaf_id).unwrap();
                 assert!(
@@ -703,7 +703,7 @@ mod tests {
         let _ = tree.set_root(root);
         tree.add_child(root, leaf).unwrap();
 
-        if let Some(node) = tree.get_node_mut(leaf) {
+        if let Some(node) = tree.node_mut(leaf) {
             node.name = Some("Leaf_A".to_string());
             node.add_property("color", "red");
         }
@@ -733,7 +733,7 @@ mod tests {
         let _ = tree.set_root(root);
         tree.add_child(root, leaf).unwrap();
 
-        if let Some(node) = tree.get_node_mut(leaf) {
+        if let Some(node) = tree.node_mut(leaf) {
             node.add_property("dot", "blue");
         }
 
@@ -763,7 +763,7 @@ mod tests {
         tree.add_child(root, child).unwrap();
         tree.add_child(child, leaf).unwrap();
 
-        if let Some(node) = tree.get_node_mut(child) {
+        if let Some(node) = tree.node_mut(child) {
             node.add_property("bar", "purple");
         }
 
@@ -795,7 +795,7 @@ mod tests {
         tree.add_child(child, leaf1).unwrap();
         tree.add_child(child, leaf2).unwrap();
 
-        if let Some(node) = tree.get_node_mut(child) {
+        if let Some(node) = tree.node_mut(child) {
             node.add_property("rec", "LemonChiffon");
         }
 
@@ -823,7 +823,7 @@ mod tests {
         let _ = tree.set_root(root);
         tree.add_child(root, leaf).unwrap();
 
-        if let Some(node) = tree.get_node_mut(leaf) {
+        if let Some(node) = tree.node_mut(leaf) {
             node.name = Some("A".to_string());
             node.add_property("tri", "green");
         }
@@ -856,7 +856,7 @@ mod tests {
         let _ = tree.set_root(root);
         tree.add_child(root, leaf).unwrap();
 
-        if let Some(node) = tree.get_node_mut(leaf) {
+        if let Some(node) = tree.node_mut(leaf) {
             node.name = Some("A".to_string());
             node.add_property("comment", "hello_world");
             node.add_property("T", "9606");
@@ -890,7 +890,7 @@ mod tests {
         let _ = tree.set_root(root);
         tree.add_child(root, leaf).unwrap();
 
-        if let Some(node) = tree.get_node_mut(leaf) {
+        if let Some(node) = tree.node_mut(leaf) {
             node.name = Some("A".to_string());
             node.add_property("color", "#FF0000");
         }
@@ -918,7 +918,7 @@ mod tests {
         let _ = tree.set_root(root);
         tree.add_child(root, leaf).unwrap();
 
-        if let Some(node) = tree.get_node_mut(root) {
+        if let Some(node) = tree.node_mut(root) {
             node.name = Some("Root".to_string());
         }
 

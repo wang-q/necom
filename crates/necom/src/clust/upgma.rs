@@ -1,4 +1,5 @@
 use crate::pairmat::{MatrixView, NamedMatrix};
+use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
 use anyhow::Result;
 
@@ -14,7 +15,7 @@ use anyhow::Result;
 /// fail. The `Result` lets those lookups report an inconsistency instead of
 /// panicking.
 pub fn upgma(matrix: &NamedMatrix) -> Result<Tree> {
-    let names = matrix.get_names();
+    let names = matrix.names();
     let n = names.len();
 
     if n == 0 {
@@ -25,9 +26,9 @@ pub fn upgma(matrix: &NamedMatrix) -> Result<Tree> {
         let root = tree.add_node();
         tree.set_root(root)?;
         let node = tree
-            .get_node_mut(root)
+            .node_mut(root)
             .ok_or_else(|| anyhow::anyhow!("node {} not found", root))?;
-        node.name = Some(names[0].clone());
+        node.name = Some(names[0].to_string());
         return Ok(tree);
     }
 
@@ -35,7 +36,7 @@ pub fn upgma(matrix: &NamedMatrix) -> Result<Tree> {
 
     // Active clusters: map from matrix index (logic index in our mutable structure) to Tree NodeId
     // We will start with N clusters.
-    let mut active_nodes: Vec<usize> = Vec::with_capacity(n);
+    let mut active_nodes: Vec<NodeId> = Vec::with_capacity(n);
     let mut node_heights: Vec<f64> = Vec::with_capacity(2 * n); // Store height of each node
     let mut cluster_sizes: Vec<usize> = Vec::with_capacity(2 * n); // Number of leaves in cluster
 
@@ -43,7 +44,7 @@ pub fn upgma(matrix: &NamedMatrix) -> Result<Tree> {
     for name in &names {
         let id = tree.add_node();
         let node = tree
-            .get_node_mut(id)
+            .node_mut(id)
             .ok_or_else(|| anyhow::anyhow!("node {} not found", id))?;
         node.name = Some(name.to_string());
         active_nodes.push(id);
@@ -101,8 +102,8 @@ pub fn upgma(matrix: &NamedMatrix) -> Result<Tree> {
         let height = min_dist / 2.0;
         node_heights.push(height); // id matches index in tree.nodes
 
-        let len1 = (height - node_heights[id1]).max(0.0);
-        let len2 = (height - node_heights[id2]).max(0.0);
+        let len1 = (height - node_heights[id1.index()]).max(0.0);
+        let len2 = (height - node_heights[id2.index()]).max(0.0);
 
         // Add children
         // Note: id1 and id2 are already in the tree. We set their parent to new_node.
@@ -111,16 +112,16 @@ pub fn upgma(matrix: &NamedMatrix) -> Result<Tree> {
         tree.add_child(new_node, id2)
             .map_err(|e| anyhow::anyhow!(e))?;
 
-        tree.get_node_mut(id1)
+        tree.node_mut(id1)
             .ok_or_else(|| anyhow::anyhow!("node {} not found", id1))?
             .set_length(len1);
-        tree.get_node_mut(id2)
+        tree.node_mut(id2)
             .ok_or_else(|| anyhow::anyhow!("node {} not found", id2))?
             .set_length(len2);
 
         // Update cluster size
-        let size1 = cluster_sizes[id1];
-        let size2 = cluster_sizes[id2];
+        let size1 = cluster_sizes[id1.index()];
+        let size2 = cluster_sizes[id2.index()];
         let new_size = size1 + size2;
         cluster_sizes.push(new_size);
 
@@ -212,17 +213,17 @@ C 4 4 0
 
         let tree = upgma(&mat).unwrap();
 
-        let root = tree.get_root().unwrap();
-        assert_eq!(tree.get_node(root).unwrap().children.len(), 2);
+        let root = tree.root().unwrap();
+        assert_eq!(tree.node(root).unwrap().children.len(), 2);
 
         // Children should be C and (A,B)
-        let children = &tree.get_node(root).unwrap().children;
+        let children = &tree.node(root).unwrap().children;
 
         let mut leaf_c = None;
         let mut node_ab = None;
 
         for &child in children {
-            let node = tree.get_node(child).unwrap();
+            let node = tree.node(child).unwrap();
             if node.is_leaf() {
                 leaf_c = Some(child);
             } else {
@@ -233,18 +234,18 @@ C 4 4 0
         assert!(leaf_c.is_some());
         assert!(node_ab.is_some());
 
-        let c_node = tree.get_node(leaf_c.unwrap()).unwrap();
+        let c_node = tree.node(leaf_c.unwrap()).unwrap();
         assert_eq!(c_node.name.as_deref(), Some("C"));
         assert!((c_node.length.unwrap() - 2.0).abs() < 1e-6);
 
-        let ab_node = tree.get_node(node_ab.unwrap()).unwrap();
+        let ab_node = tree.node(node_ab.unwrap()).unwrap();
         assert!((ab_node.length.unwrap() - 1.0).abs() < 1e-6); // 2.0 - 1.0
 
         let ab_children = &ab_node.children;
         assert_eq!(ab_children.len(), 2);
         // Check A and B lengths
         for &grandchild in ab_children {
-            let node = tree.get_node(grandchild).unwrap();
+            let node = tree.node(grandchild).unwrap();
             assert!((node.length.unwrap() - 1.0).abs() < 1e-6); // 1.0 - 0.0
         }
     }
@@ -253,15 +254,15 @@ C 4 4 0
     fn test_upgma_empty() {
         let mat = NamedMatrix::new(vec![]).unwrap();
         let tree = upgma(&mat).unwrap();
-        assert!(tree.get_root().is_none());
+        assert!(tree.root().is_none());
     }
 
     #[test]
     fn test_upgma_single() {
         let mat = NamedMatrix::new(vec!["A".to_string()]).unwrap();
         let tree = upgma(&mat).unwrap();
-        let root = tree.get_root().unwrap();
-        let node = tree.get_node(root).unwrap();
+        let root = tree.root().unwrap();
+        let node = tree.node(root).unwrap();
         assert!(node.is_leaf());
         assert_eq!(node.name.as_deref(), Some("A"));
     }
@@ -272,13 +273,13 @@ C 4 4 0
         mat.set(0, 1, 2.0).unwrap();
 
         let tree = upgma(&mat).unwrap();
-        let root = tree.get_root().unwrap();
-        assert_eq!(tree.get_node(root).unwrap().children.len(), 2);
+        let root = tree.root().unwrap();
+        assert_eq!(tree.node(root).unwrap().children.len(), 2);
 
-        let leaves = tree.get_leaves();
+        let leaves = tree.leaves();
         assert_eq!(leaves.len(), 2);
         for &leaf in &leaves {
-            let node = tree.get_node(leaf).unwrap();
+            let node = tree.node(leaf).unwrap();
             assert!((node.length.unwrap() - 1.0).abs() < 1e-6);
         }
     }
@@ -302,8 +303,9 @@ D 0.1 0.1 1 0
         let tree = upgma(&mat).unwrap();
 
         // All assigned branch lengths must be non-negative (allow tiny FP noise).
-        for id in 0..tree.len() {
-            if let Some(node) = tree.get_node(id) {
+        for raw_id in 0..tree.len() {
+            let id = NodeId::new(raw_id);
+            if let Some(node) = tree.node(id) {
                 if let Some(len) = node.length {
                     assert!(
                         len >= 0.0 || len.abs() < 1e-12,

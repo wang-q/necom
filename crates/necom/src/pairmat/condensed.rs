@@ -84,7 +84,7 @@ impl CondensedMatrix {
         if row == col {
             Some(0.0)
         } else {
-            let idx = get_condensed_index(self.size, row.min(col), row.max(col));
+            let idx = condensed_index(self.size, row.min(col), row.max(col));
             Some(self.data[idx])
         }
     }
@@ -111,7 +111,7 @@ impl CondensedMatrix {
                  per-row diagonal values are needed"
             );
         }
-        let idx = get_condensed_index(self.size, row.min(col), row.max(col));
+        let idx = condensed_index(self.size, row.min(col), row.max(col));
         self.data[idx] = value;
         Ok(())
     }
@@ -121,7 +121,7 @@ impl CondensedMatrix {
 ///
 /// Based on formula: k = N*row - row*(row+1)/2 + col - row - 1
 #[inline]
-pub(crate) fn get_condensed_index(size: usize, row: usize, col: usize) -> usize {
+pub(crate) fn condensed_index(size: usize, row: usize, col: usize) -> usize {
     debug_assert!(row < col);
     debug_assert!(col < size);
     size * row - (row * (row + 1)) / 2 + col - row - 1

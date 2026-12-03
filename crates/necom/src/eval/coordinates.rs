@@ -1,7 +1,7 @@
 use super::LabelMap;
 use crate::feature::FeatureVector;
 use anyhow::Context;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
@@ -13,7 +13,7 @@ const WG_COINCIDENT_PENALTY: f64 = 10.0;
 /// Represents a set of coordinates for items: Item -> Vector
 #[derive(Debug, Clone)]
 pub struct Coordinates {
-    data: HashMap<String, Vec<f64>>,
+    data: BTreeMap<String, Vec<f64>>,
     dim: usize,
 }
 
@@ -39,11 +39,16 @@ impl Coordinates {
                 );
             }
         }
-        Ok(Self { data, dim })
+        Ok(Self {
+            data: data.into_iter().collect(),
+            dim,
+        })
     }
 
     /// Borrow the underlying name-to-vector map.
-    pub fn data(&self) -> &HashMap<String, Vec<f64>> {
+    ///
+    /// The map is a `BTreeMap`, so iteration is ordered by sample name.
+    pub fn data(&self) -> &BTreeMap<String, Vec<f64>> {
         &self.data
     }
 

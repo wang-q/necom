@@ -69,9 +69,9 @@ fn truncate_strict_name(name: &str) -> &str {
 /// Returns an error if two names share their first 10 bytes.
 pub fn check_strict_names(m: &NamedMatrix) -> anyhow::Result<()> {
     let mut seen: HashMap<&str, &str> = HashMap::new();
-    for name in m.get_names().iter().take(m.size()) {
+    for name in m.names().iter().take(m.size()) {
         let truncated = truncate_strict_name(name);
-        if let Some(previous) = seen.insert(truncated, name.as_str()) {
+        if let Some(previous) = seen.insert(truncated, name) {
             anyhow::bail!(
                 "strict PHYLIP truncates names to 10 bytes: '{}' and '{}' both become '{}'; use `MatrixFormat::Full` or `MatrixFormat::Lower` instead",
                 previous,
@@ -106,7 +106,7 @@ pub fn write_phylip_matrix<W: Write>(
         check_strict_names(m)?;
     }
 
-    let names = m.get_names();
+    let names = m.names();
     let size = m.size();
 
     writeln!(writer, "{}", size)?;
@@ -166,7 +166,7 @@ pub fn write_subset<W: Write>(
     precision: Option<usize>,
     writer: &mut W,
 ) -> anyhow::Result<Vec<String>> {
-    let all_names = m.get_names();
+    let all_names = m.names();
     let mut indices = Vec::new();
     let mut missing = Vec::new();
     let mut seen = HashSet::new();
@@ -176,7 +176,7 @@ pub fn write_subset<W: Write>(
             log::warn!("duplicate name in subset list: {}", name);
             continue;
         }
-        match m.get_index(name) {
+        match m.index_of(name) {
             Some(idx) => indices.push(idx),
             None => missing.push(name.clone()),
         }
@@ -219,12 +219,12 @@ pub fn extract_common_lower_triangle(
     m1: &NamedMatrix,
     m2: &NamedMatrix,
 ) -> anyhow::Result<(Vec<String>, Vec<f32>, Vec<f32>)> {
-    let names1 = m1.get_names();
-    let names2 = m2.get_names();
-    let names2_set: HashSet<&str> = names2.iter().map(|s| s.as_str()).collect();
+    let names1 = m1.names();
+    let names2 = m2.names();
+    let names2_set: HashSet<&str> = names2.iter().copied().collect();
     let common_names: Vec<String> = names1
         .iter()
-        .filter(|name| names2_set.contains(name.as_str()))
+        .filter(|name| names2_set.contains(*name))
         .map(|s| s.to_string())
         .collect();
 
@@ -240,10 +240,10 @@ pub fn extract_common_lower_triangle(
     let mut indices: Vec<(usize, usize)> = Vec::with_capacity(common_names.len());
     for name in &common_names {
         let i1 = m1
-            .get_index(name)
+            .index_of(name)
             .ok_or_else(|| anyhow::anyhow!("common name missing in m1: {}", name))?;
         let i2 = m2
-            .get_index(name)
+            .index_of(name)
             .ok_or_else(|| anyhow::anyhow!("common name missing in m2: {}", name))?;
         indices.push((i1, i2));
     }

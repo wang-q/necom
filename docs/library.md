@@ -79,17 +79,17 @@ fn main() -> anyhow::Result<()> {
 
     println!("{} nodes", tree.len()); // 5
 
-    let root = tree.get_root().unwrap();
-    println!("{:?}", tree.get_leaf_names()); // [Some("A"), Some("B"), Some("C")]
+    let root = tree.root().unwrap();
+    println!("{:?}", tree.leaf_names()); // [Some("A"), Some("B"), Some("C")]
 
-    let a = tree.get_node_by_name("A").unwrap();
-    let c = tree.get_node_by_name("C").unwrap();
+    let a = tree.node_by_name("A").unwrap();
+    let c = tree.node_by_name("C").unwrap();
 
     // (weighted distance, number of edges)
-    println!("{:?}", tree.get_distance(a, c)?); // (8.0, 3)
+    println!("{:?}", tree.distance(a, c)?); // (8.0, 3)
 
     for id in tree.preorder(root) {
-        if let Some(node) = tree.get_node(id) {
+        if let Some(node) = tree.node(id) {
             println!("{} {}", id, node.name().unwrap_or("-"));
         }
     }
@@ -105,7 +105,7 @@ use necom::phylo::tree::Tree;
 
 let trees = Tree::from_file("trees.nwk")?;
 for tree in &trees {
-    println!("{} leaves", tree.get_leaves().len());
+    println!("{} leaves", tree.leaves().len());
 }
 ```
 
@@ -167,12 +167,11 @@ fn main() -> anyhow::Result<()> {
     let partition = cut::cut(&tree, Method::K(2))?;
     println!("{} clusters", partition.num_clusters()); // 2
 
-    let mut clusters: Vec<_> = partition.clusters().into_iter().collect();
-    clusters.sort_by_key(|(cluster_id, _)| *cluster_id);
-    for (cluster_id, members) in clusters {
+    // `clusters()` returns a `BTreeMap`: keys ascend, members follow node id.
+    for (cluster_id, members) in partition.clusters() {
         let names: Vec<String> = members
             .iter()
-            .filter_map(|&id| tree.get_node(id).and_then(|n| n.name().map(str::to_string)))
+            .filter_map(|&id| tree.node(id).and_then(|n| n.name().map(str::to_string)))
             .collect();
         println!("{}: {}", cluster_id, names.join(", "));
     }
@@ -255,12 +254,16 @@ docs for the exact input types.
 
 ## Notes and pitfalls
 
+* **`NodeId` is a newtype, not a `usize`.** There is no `From<usize>`: ids come from the tree
+  (`add_node`, `node_by_name`, `leaves`, …) and go back to a raw arena index through
+  `NodeId::index()` (or `usize::from`). This keeps a node id from being silently swapped with a
+  leaf index or a cluster id.
 * **`NodeId` is not stable across `compact()`.** Nodes are removed lazily; `Tree::compact()`
   renumbers every surviving node, invalidating any `NodeId` you already hold.
   `phylo::tree::algo::prune_nodes()` and friends compact internally, so re-query by name
   afterwards.
-* **Leaf order is document order.** `get_leaves()`, `get_leaf_names()`, `get_names()`, and
-  `get_named_leaves()` all return nodes left to right as written in the Newick string, so
+* **Leaf order is document order.** `leaves()`, `leaf_names()`, `names()`, and
+  `named_leaves()` all return nodes left to right as written in the Newick string, so
   `((A,B),C)` gives `A, B, C`.
 * **Matrix reads can say "no value".** `get()` returns `Option`: `None` means the index is out of
   bounds or nothing was stored. Both implementations of `MatrixView` provide `get_or()`, which
@@ -283,9 +286,18 @@ docs for the exact input types.
 * **Tree mutators are fallible; tree getters can be empty.** `set_node_name`, `set_node_property`,
   `set_node_length`, `remove_node`, and `detach_node` return `Result`: a missing or deleted id is an
   error, not a silent no-op. `remove_node` always deletes the whole subtree; `detach_node` is how you
-  keep one, and the detached subtree stays in the arena, so `len()` still counts it. `get_height`,
+  keep one, and the detached subtree stays in the arena, so `len()` still counts it. `height`,
   `diameter` / `diameter_weighted` / `diameter_unweighted`, and `colless` return `Option` — `None`
   means a missing node, an empty tree, or a non-binary tree, never `0.0`.
+* **Distance units are an enum, not a `bool`.** `tree.height(id, Weighting::Unweighted)` and
+  `tree.node_distance_in(a, b, Weighting::Unweighted)` read at the call site;
+  `Weighting::for_tree(&tree)` picks the unit a tree can actually distinguish (branch lengths when
+  any non-root length is set, edge count otherwise) and is worth computing once per loop.
+  `algo::sort_by_name` and `algo::ladderize` take `SortOrder::Ascending` / `SortOrder::Descending`.
+* **`Partition::clusters()` and `Coordinates::data()` are ordered.** Both return `BTreeMap`, so
+  iteration is by cluster id / sample name rather than hash order, and two runs over the same input
+  produce identical output. `Partition::from_assignment` and `Coordinates::new` still accept a
+  `HashMap`.
 * **Option structs are `#[non_exhaustive]`.** `StripTopology`, `SvgOptions`, `TransformSpec`, and
   `VectorScoreSpec` cannot be built with a struct literal from outside the crate; start from
   `Default::default()` (or `new()` where it exists) and assign the fields you need.

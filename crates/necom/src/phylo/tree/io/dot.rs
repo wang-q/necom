@@ -24,10 +24,10 @@ pub fn to_dot(tree: &Tree) -> String {
     let mut s = String::from("digraph Tree {\n");
     s.push_str("    node [shape=box];\n"); // Optional styling
 
-    if let Some(root) = tree.get_root() {
+    if let Some(root) = tree.root() {
         let nodes = tree.preorder(root);
         for &node_id in &nodes {
-            let Some(node) = tree.get_node(node_id) else {
+            let Some(node) = tree.node(node_id) else {
                 continue;
             };
 
@@ -47,7 +47,7 @@ pub fn to_dot(tree: &Tree) -> String {
 
             // 2. Define Edges to children
             for &child_id in &node.children {
-                let Some(child) = tree.get_node(child_id) else {
+                let Some(child) = tree.node(child_id) else {
                     continue;
                 };
 
@@ -79,9 +79,9 @@ mod tests {
         let _ = tree.set_root(n0);
         tree.add_child(n0, n1).unwrap();
 
-        tree.get_node_mut(n0).unwrap().set_name("Root");
-        tree.get_node_mut(n1).unwrap().set_name("A");
-        tree.get_node_mut(n1).unwrap().length = Some(0.1);
+        tree.node_mut(n0).unwrap().set_name("Root");
+        tree.node_mut(n1).unwrap().set_name("A");
+        tree.node_mut(n1).unwrap().length = Some(0.1);
 
         let dot = to_dot(&tree);
         assert!(dot.contains("digraph Tree {"));
@@ -99,9 +99,9 @@ mod tests {
         let _ = tree.set_root(n0);
         tree.add_child(n0, n1).unwrap();
 
-        tree.get_node_mut(n0).unwrap().set_name("Root");
-        tree.get_node_mut(n1).unwrap().set_name("A");
-        tree.get_node_mut(n1).unwrap().length = Some(-0.5);
+        tree.node_mut(n0).unwrap().set_name("Root");
+        tree.node_mut(n1).unwrap().set_name("A");
+        tree.node_mut(n1).unwrap().length = Some(-0.5);
 
         let dot = to_dot(&tree);
         // Negative length should be treated as 0.0 (no label emitted)
@@ -134,7 +134,7 @@ mod tests {
         let _ = tree.set_root(n0);
         tree.add_child(n0, n1).unwrap();
 
-        tree.get_node_mut(n1).unwrap().set_name("A\"B\\C");
+        tree.node_mut(n1).unwrap().set_name("A\"B\\C");
 
         let dot = to_dot(&tree);
         assert!(dot.contains("label=\"A\\\"B\\\\C\""));
@@ -149,9 +149,9 @@ mod tests {
         let _ = tree.set_root(n0);
         tree.add_child(n0, n1).unwrap();
 
-        tree.get_node_mut(n0).unwrap().set_name("Root");
-        tree.get_node_mut(n1).unwrap().set_name("A");
-        tree.get_node_mut(n1).unwrap().length = Some(0.0);
+        tree.node_mut(n0).unwrap().set_name("Root");
+        tree.node_mut(n1).unwrap().set_name("A");
+        tree.node_mut(n1).unwrap().length = Some(0.0);
 
         let dot = to_dot(&tree);
         // Zero length should be treated as no label
@@ -168,8 +168,8 @@ mod tests {
         let _ = tree.set_root(n0);
         tree.add_child(n0, n1).unwrap();
 
-        tree.get_node_mut(n0).unwrap().set_name("Root");
-        tree.get_node_mut(n1).unwrap().set_name("A");
+        tree.node_mut(n0).unwrap().set_name("Root");
+        tree.node_mut(n1).unwrap().set_name("A");
         // length is None by default
 
         let dot = to_dot(&tree);

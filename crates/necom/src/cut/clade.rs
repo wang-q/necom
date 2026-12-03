@@ -13,7 +13,7 @@ pub fn cut_max_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
     ensure_threshold("max-clade", threshold)?;
 
     let root = tree
-        .get_root()
+        .root()
         .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
 
     // We need to compute diameters Bottom-Up.
@@ -29,7 +29,7 @@ pub fn cut_max_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
 
     for id in post_order {
         let node = tree
-            .get_node(id)
+            .node(id)
             .ok_or_else(|| anyhow::anyhow!("node {} not found", id))?;
         if node.children.is_empty() {
             max_depths.insert(id, 0.0);
@@ -40,7 +40,7 @@ pub fn cut_max_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
 
             for &child in &node.children {
                 let child_node = tree
-                    .get_node(child)
+                    .node(child)
                     .ok_or_else(|| anyhow::anyhow!("node {} not found", child))?;
                 let len = child_node.finite_length();
                 let d = max_depths[&child];
@@ -78,7 +78,7 @@ pub fn cut_max_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
             cluster_roots.push(id);
         } else {
             let node = tree
-                .get_node(id)
+                .node(id)
                 .ok_or_else(|| anyhow::anyhow!("node {} not found", id))?;
             for &child in &node.children {
                 stack.push(child);
@@ -98,7 +98,7 @@ pub fn cut_avg_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
     ensure_threshold("avg-clade", threshold)?;
 
     let root = tree
-        .get_root()
+        .root()
         .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
 
     // 1. Compute avg distances
@@ -115,7 +115,7 @@ pub fn cut_avg_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
             clusters.push(node_id);
         } else {
             // Split
-            if let Some(node) = tree.get_node(node_id) {
+            if let Some(node) = tree.node(node_id) {
                 if node.children.is_empty() {
                     clusters.push(node_id);
                 } else {
@@ -139,7 +139,7 @@ pub fn cut_median_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
     ensure_threshold("med-clade", threshold)?;
 
     let root = tree
-        .get_root()
+        .root()
         .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
     let mut clusters = Vec::new();
 
@@ -160,7 +160,7 @@ pub fn cut_median_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
 
     for &u in &post_order {
         let node = tree
-            .get_node(u)
+            .node(u)
             .ok_or_else(|| anyhow::anyhow!("node {} not found", u))?;
         if node.children.is_empty() {
             // Leaf
@@ -185,7 +185,7 @@ pub fn cut_median_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
                     .get(&v)
                     .ok_or_else(|| anyhow::anyhow!("stats not found for node {}", v))?;
                 let len = tree
-                    .get_node(v)
+                    .node(v)
                     .ok_or_else(|| anyhow::anyhow!("node {} not found", v))?
                     .finite_length();
 
@@ -258,7 +258,7 @@ pub fn cut_median_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
         if stat.median <= threshold {
             clusters.push(u);
         } else {
-            if let Some(node) = tree.get_node(u) {
+            if let Some(node) = tree.node(u) {
                 for &child in &node.children {
                     queue.push_back(child);
                 }
@@ -278,7 +278,7 @@ pub fn cut_sum_branch(tree: &Tree, threshold: f64) -> Result<Partition> {
     ensure_threshold("sum-branch", threshold)?;
 
     let root = tree
-        .get_root()
+        .root()
         .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
     let mut clusters = Vec::new();
 
@@ -290,7 +290,7 @@ pub fn cut_sum_branch(tree: &Tree, threshold: f64) -> Result<Partition> {
 
     for &u in &post_order {
         let node = tree
-            .get_node(u)
+            .node(u)
             .ok_or_else(|| anyhow::anyhow!("node {} not found", u))?;
         if node.children.is_empty() {
             // Leaf has 0 internal branch length
@@ -302,7 +302,7 @@ pub fn cut_sum_branch(tree: &Tree, threshold: f64) -> Result<Partition> {
                     .get(&v)
                     .ok_or_else(|| anyhow::anyhow!("sums not found for node {}", v))?;
                 let len = tree
-                    .get_node(v)
+                    .node(v)
                     .ok_or_else(|| anyhow::anyhow!("node {} not found", v))?
                     .finite_length();
                 sum += child_sum + len;
@@ -322,7 +322,7 @@ pub fn cut_sum_branch(tree: &Tree, threshold: f64) -> Result<Partition> {
         if *sum <= threshold {
             clusters.push(u);
         } else {
-            if let Some(node) = tree.get_node(u) {
+            if let Some(node) = tree.node(u) {
                 for &child in &node.children {
                     queue.push_back(child);
                 }
@@ -348,7 +348,7 @@ mod tests {
         let mut groups: HashMap<ClusterId, Vec<String>> = HashMap::new();
         for (&leaf_id, &cid) in &part.assignment {
             let name = tree
-                .get_node(leaf_id)
+                .node(leaf_id)
                 .and_then(|n| n.name.clone())
                 .unwrap_or_else(|| format!("Node_{}", leaf_id));
             groups.entry(cid).or_default().push(name);

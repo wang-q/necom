@@ -1,6 +1,5 @@
 //! Distance calculations between tree nodes.
-use super::stat::has_branch_lengths;
-use super::Tree;
+use super::{Tree, Weighting};
 use crate::phylo::cmp::format_float;
 use crate::phylo::node::NodeId;
 use anyhow::{anyhow, Result};
@@ -33,10 +32,10 @@ pub fn dist_root<W: Write>(
     id_of: &BTreeMap<String, NodeId>,
     writer: &mut W,
 ) -> Result<()> {
-    let root = tree.get_root().ok_or_else(|| anyhow!("tree has no root"))?;
-    let weighted = has_branch_lengths(tree);
+    let root = tree.root().ok_or_else(|| anyhow!("tree has no root"))?;
+    let weighting = Weighting::for_tree(tree);
     for (k, v) in id_of.iter() {
-        let dist = tree.node_distance_in(root, *v, weighted)?;
+        let dist = tree.node_distance_in(root, *v, weighting)?;
         writer.write_fmt(format_args!("{}\t{}\n", k, format_float(dist)))?;
     }
     Ok(())
@@ -54,10 +53,10 @@ pub fn dist_parent<W: Write>(
     id_of: &BTreeMap<String, NodeId>,
     writer: &mut W,
 ) -> Result<()> {
-    let weighted = has_branch_lengths(tree);
+    let weighting = Weighting::for_tree(tree);
     for (k, v) in id_of.iter() {
         let node = tree
-            .get_node(*v)
+            .node(*v)
             .ok_or_else(|| anyhow!("node {} not found in tree", v))?;
         let parent = match node.parent {
             Some(p) => p,
@@ -66,7 +65,7 @@ pub fn dist_parent<W: Write>(
                 continue;
             }
         };
-        let dist = tree.node_distance_in(parent, *v, weighted)?;
+        let dist = tree.node_distance_in(parent, *v, weighting)?;
         writer.write_fmt(format_args!("{}\t{}\n", k, format_float(dist)))?;
     }
     Ok(())
@@ -83,10 +82,10 @@ pub fn dist_pairwise<W: Write>(
     id_of: &BTreeMap<String, NodeId>,
     writer: &mut W,
 ) -> Result<()> {
-    let weighted = has_branch_lengths(tree);
+    let weighting = Weighting::for_tree(tree);
     for (k1, v1) in id_of.iter() {
         for (k2, v2) in id_of.iter() {
-            let dist = tree.node_distance_in(*v1, *v2, weighted)?;
+            let dist = tree.node_distance_in(*v1, *v2, weighting)?;
             writer.write_fmt(format_args!(
                 "{}\t{}\t{}\n",
                 k1,
@@ -109,12 +108,12 @@ pub fn dist_lca<W: Write>(
     id_of: &BTreeMap<String, NodeId>,
     writer: &mut W,
 ) -> Result<()> {
-    let weighted = has_branch_lengths(tree);
+    let weighting = Weighting::for_tree(tree);
     for (k1, v1) in id_of.iter() {
         for (k2, v2) in id_of.iter() {
-            let lca = tree.get_common_ancestor(*v1, *v2)?;
-            let dist1 = tree.node_distance_in(lca, *v1, weighted)?;
-            let dist2 = tree.node_distance_in(lca, *v2, weighted)?;
+            let lca = tree.common_ancestor(*v1, *v2)?;
+            let dist1 = tree.node_distance_in(lca, *v1, weighting)?;
+            let dist2 = tree.node_distance_in(lca, *v2, weighting)?;
             writer.write_fmt(format_args!(
                 "{}\t{}\t{}\t{}\n",
                 k1,
@@ -145,7 +144,7 @@ pub fn dist_phylip<W: Write>(
     // `nwk stat` and the other distance writers: branch lengths if the tree has
     // any positive non-root edge, otherwise edge counts. The root's own length
     // has no parent edge and must not count.
-    let weighted = has_branch_lengths(tree);
+    let weighting = Weighting::for_tree(tree);
 
     // Phylip header
     writer.write_fmt(format_args!("    {}\n", n))?;
@@ -165,7 +164,7 @@ pub fn dist_phylip<W: Write>(
             let dist = if i == j {
                 0.0
             } else {
-                tree.node_distance_in(*v1, *v2, weighted)?
+                tree.node_distance_in(*v1, *v2, weighting)?
             };
             // Normalize -0.0 to 0.0 so Phylip matrices never print "-0.000000".
             let dist = if dist == 0.0 { 0.0 } else { dist };
@@ -184,7 +183,7 @@ mod tests {
     fn id_of(tree: &Tree, names: &[&str]) -> BTreeMap<String, NodeId> {
         names
             .iter()
-            .map(|n| (n.to_string(), tree.get_node_by_name(n).unwrap()))
+            .map(|n| (n.to_string(), tree.node_by_name(n).unwrap()))
             .collect()
     }
 

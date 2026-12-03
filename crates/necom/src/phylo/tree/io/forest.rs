@@ -41,7 +41,7 @@ fn latex_escape(s: &str) -> String {
 /// Returns an error if a node id stops resolving while the tree is walked. An
 /// empty tree yields an empty string.
 pub fn to_forest(tree: &Tree, height: f64) -> anyhow::Result<String> {
-    if let Some(root) = tree.get_root() {
+    if let Some(root) = tree.root() {
         let depths = compute_depths(tree);
         let heights = compute_heights(tree);
         let mut s = String::new();
@@ -60,7 +60,7 @@ fn to_forest_recursive(
     heights: &HashMap<NodeId, usize>,
     s: &mut String,
 ) -> anyhow::Result<()> {
-    let Some(node) = tree.get_node(id) else {
+    let Some(node) = tree.node(id) else {
         return Ok(());
     };
     let indent = "  ";
@@ -98,7 +98,7 @@ fn to_forest_node_props(
     height: f64,
     heights: &HashMap<NodeId, usize>,
 ) -> anyhow::Result<String> {
-    let Some(node) = tree.get_node(id) else {
+    let Some(node) = tree.node(id) else {
         return Ok(String::new());
     };
 
@@ -218,7 +218,7 @@ mod tests {
         let _ = tree.set_root(root);
         tree.add_child(root, leaf).unwrap();
 
-        if let Some(node) = tree.get_node_mut(leaf) {
+        if let Some(node) = tree.node_mut(leaf) {
             node.name = Some("Leaf_A".to_string());
             let mut props = BTreeMap::new();
             props.insert("color".to_string(), "red".to_string());
@@ -251,7 +251,7 @@ mod tests {
         let _ = tree.set_root(root);
         tree.add_child(root, leaf).unwrap();
 
-        tree.get_node_mut(leaf).unwrap().name = Some("Homo_sapiens".to_string());
+        tree.node_mut(leaf).unwrap().name = Some("Homo_sapiens".to_string());
 
         let output = to_forest(&tree, 0.0).unwrap();
         assert!(
@@ -283,8 +283,8 @@ mod tests {
         let _ = tree.set_root(root);
         tree.add_child(root, leaf).unwrap();
 
-        tree.get_node_mut(leaf).unwrap().name = Some(r"A{B}C\D".to_string());
-        if let Some(node) = tree.get_node_mut(leaf) {
+        tree.node_mut(leaf).unwrap().name = Some(r"A{B}C\D".to_string());
+        if let Some(node) = tree.node_mut(leaf) {
             let mut props = BTreeMap::new();
             props.insert("label".to_string(), "E%F".to_string());
             props.insert("comment".to_string(), "G&H".to_string());
@@ -348,7 +348,7 @@ mod tests {
         let _ = tree.set_root(root);
         tree.add_child(root, leaf).unwrap();
 
-        if let Some(node) = tree.get_node_mut(leaf) {
+        if let Some(node) = tree.node_mut(leaf) {
             node.name = Some("Leaf".to_string());
             let mut props = BTreeMap::new();
             props.insert("dot".to_string(), "#FF_00$00".to_string());
@@ -411,7 +411,7 @@ mod tests {
         let _ = tree.set_root(root);
         tree.add_child(root, leaf).unwrap();
 
-        tree.get_node_mut(root).unwrap().name = Some("Root".to_string());
+        tree.node_mut(root).unwrap().name = Some("Root".to_string());
 
         let output = to_forest(&tree, 0.0).unwrap();
         assert!(
@@ -434,7 +434,7 @@ mod tests {
         let _ = tree.set_root(root);
         tree.add_child(root, leaf).unwrap();
 
-        if let Some(node) = tree.get_node_mut(root) {
+        if let Some(node) = tree.node_mut(root) {
             let mut props = BTreeMap::new();
             props.insert("comment".to_string(), "internal note".to_string());
             node.properties = Some(props);

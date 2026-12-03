@@ -1,5 +1,5 @@
 use super::ops;
-use super::Tree;
+use super::{SortOrder, Tree};
 use crate::pairmat::NamedMatrix;
 use crate::phylo::node::NodeId;
 use std::cmp::Reverse;
@@ -14,19 +14,19 @@ use std::collections::{HashMap, HashSet};
 ///
 /// # Example
 /// ```
-/// use necom::phylo::tree::Tree;
-/// use necom::phylo::tree::algo;
+/// use necom::phylo::tree::{algo, SortOrder, Tree};
 ///
 /// let mut tree = Tree::from_newick("(B,A);").unwrap();
-/// algo::sort_by_name(&mut tree, false);
+/// algo::sort_by_name(&mut tree, SortOrder::Ascending);
 /// assert_eq!(tree.to_newick(), "(A,B);");
 /// ```
-pub fn sort_by_name(tree: &mut Tree, descending: bool) {
+pub fn sort_by_name(tree: &mut Tree, order: SortOrder) {
+    let descending = order == SortOrder::Descending;
     if tree.is_empty() {
         return;
     }
 
-    let Some(root) = tree.get_root() else {
+    let Some(root) = tree.root() else {
         return;
     };
     let ids = tree.postorder(root);
@@ -34,13 +34,13 @@ pub fn sort_by_name(tree: &mut Tree, descending: bool) {
     // Pre-collect names to avoid borrowing issues during sort
     let mut name_map: HashMap<NodeId, String> = HashMap::new();
     for &id in &ids {
-        if let Some(node) = tree.get_node(id) {
+        if let Some(node) = tree.node(id) {
             name_map.insert(id, node.name.clone().unwrap_or_default());
         }
     }
 
     for id in ids {
-        let children = if let Some(node) = tree.get_node(id) {
+        let children = if let Some(node) = tree.node(id) {
             node.children.clone()
         } else {
             continue;
@@ -52,10 +52,10 @@ pub fn sort_by_name(tree: &mut Tree, descending: bool) {
 
         let mut child_keys: HashMap<NodeId, String> = HashMap::new();
         for &child_id in &children {
-            child_keys.insert(child_id, get_sort_key(&name_map, child_id));
+            child_keys.insert(child_id, sort_key(&name_map, child_id));
         }
 
-        if let Some(node) = tree.get_node_mut(id) {
+        if let Some(node) = tree.node_mut(id) {
             node.children.sort_by(|&a, &b| {
                 let name_a = child_keys.get(&a).map(|s| s.as_str()).unwrap_or("");
                 let name_b = child_keys.get(&b).map(|s| s.as_str()).unwrap_or("");
@@ -68,10 +68,10 @@ pub fn sort_by_name(tree: &mut Tree, descending: bool) {
             });
         }
 
-        if let Some(node) = tree.get_node(id) {
+        if let Some(node) = tree.node(id) {
             if node.name.as_deref().unwrap_or("").is_empty() {
                 if let Some(&first_child) = node.children.first() {
-                    let child_key = get_sort_key(&name_map, first_child);
+                    let child_key = sort_key(&name_map, first_child);
                     name_map.insert(id, child_key);
                 }
             }
@@ -79,7 +79,7 @@ pub fn sort_by_name(tree: &mut Tree, descending: bool) {
     }
 }
 
-fn get_sort_key(name_map: &HashMap<NodeId, String>, id: NodeId) -> String {
+fn sort_key(name_map: &HashMap<NodeId, String>, id: NodeId) -> String {
     name_map.get(&id).cloned().unwrap_or_default()
 }
 
@@ -88,7 +88,7 @@ fn compute_subtree_sizes(tree: &Tree, root: NodeId) -> HashMap<NodeId, usize> {
     let mut size_map = HashMap::new();
     for &id in &tree.postorder(root) {
         let mut count = 0;
-        if let Some(node) = tree.get_node(id) {
+        if let Some(node) = tree.node(id) {
             if node.is_leaf() {
                 count = 1;
             } else {
@@ -112,30 +112,30 @@ fn compute_subtree_sizes(tree: &Tree, root: NodeId) -> HashMap<NodeId, usize> {
 ///
 /// # Example
 /// ```
-/// use necom::phylo::tree::Tree;
-/// use necom::phylo::tree::algo;
+/// use necom::phylo::tree::{algo, SortOrder, Tree};
 ///
 /// // ((A,B),C)
 /// // (A,B) has 2 descendants (leaves), C has 1 descendant.
 /// let mut tree = Tree::from_newick("((A,B),C);").unwrap();
 ///
 /// // Ascending: C (1) < (A,B) (2)
-/// algo::ladderize(&mut tree, false);
+/// algo::ladderize(&mut tree, SortOrder::Ascending);
 /// assert_eq!(tree.to_newick(), "(C,(A,B));");
 /// ```
-pub fn ladderize(tree: &mut Tree, descending: bool) {
+pub fn ladderize(tree: &mut Tree, order: SortOrder) {
+    let descending = order == SortOrder::Descending;
     if tree.is_empty() {
         return;
     }
 
-    let Some(root) = tree.get_root() else {
+    let Some(root) = tree.root() else {
         return;
     };
     let ids = tree.levelorder(root);
     let size_map = compute_subtree_sizes(tree, root);
 
     for id in ids {
-        if let Some(node) = tree.get_node_mut(id) {
+        if let Some(node) = tree.node_mut(id) {
             if node.children.is_empty() {
                 continue;
             }
@@ -166,8 +166,7 @@ pub fn ladderize(tree: &mut Tree, descending: bool) {
 ///
 /// # Example
 /// ```
-/// use necom::phylo::tree::Tree;
-/// use necom::phylo::tree::algo;
+/// use necom::phylo::tree::{algo, SortOrder, Tree};
 ///
 /// let mut tree = Tree::from_newick("(A,B,C);").unwrap();
 /// let order = vec!["C".to_string(), "B".to_string(), "A".to_string()];
@@ -179,7 +178,7 @@ pub fn sort_by_list(tree: &mut Tree, order_list: &[String]) {
         return;
     }
 
-    let Some(root) = tree.get_root() else {
+    let Some(root) = tree.root() else {
         return;
     };
 
@@ -195,7 +194,7 @@ pub fn sort_by_list(tree: &mut Tree, order_list: &[String]) {
     let ids = tree.postorder(root);
     for &id in &ids {
         let mut pos = max_pos;
-        if let Some(node) = tree.get_node(id) {
+        if let Some(node) = tree.node(id) {
             if let Some(name) = &node.name {
                 if let Some(&p) = pos_map.get(name) {
                     pos = p;
@@ -215,7 +214,7 @@ pub fn sort_by_list(tree: &mut Tree, order_list: &[String]) {
 
     let ids = tree.levelorder(root);
     for id in ids {
-        if let Some(node) = tree.get_node_mut(id) {
+        if let Some(node) = tree.node_mut(id) {
             if node.children.is_empty() {
                 continue;
             }
@@ -239,7 +238,7 @@ pub fn deladderize(tree: &mut Tree) {
         return;
     }
 
-    let Some(root) = tree.get_root() else {
+    let Some(root) = tree.root() else {
         return;
     };
 
@@ -251,7 +250,7 @@ pub fn deladderize(tree: &mut Tree) {
     queue.push_back((root, false)); // Start ascending
 
     while let Some((id, descending)) = queue.pop_front() {
-        let children_ids = if let Some(node) = tree.get_node_mut(id) {
+        let children_ids = if let Some(node) = tree.node_mut(id) {
             if node.children.is_empty() {
                 continue;
             }
@@ -296,7 +295,7 @@ pub fn optimal_leaf_order(tree: &mut Tree, dist: &NamedMatrix) -> anyhow::Result
         return Ok(());
     }
 
-    let Some(root) = tree.get_root() else {
+    let Some(root) = tree.root() else {
         return Ok(());
     };
 
@@ -309,7 +308,7 @@ pub fn optimal_leaf_order(tree: &mut Tree, dist: &NamedMatrix) -> anyhow::Result
     let mut seen_names: HashSet<String> = HashSet::new();
     for id in &leaf_ids {
         let name = tree
-            .get_node(*id)
+            .node(*id)
             .and_then(|n| n.name.clone())
             .ok_or_else(|| anyhow::anyhow!("leaf node {} has no name", id))?;
         if !seen_names.insert(name.clone()) {
@@ -319,7 +318,7 @@ pub fn optimal_leaf_order(tree: &mut Tree, dist: &NamedMatrix) -> anyhow::Result
     }
 
     for name in &leaf_names {
-        if dist.get_index(name).is_none() {
+        if dist.index_of(name).is_none() {
             anyhow::bail!("distance matrix missing leaf: {}", name);
         }
     }
@@ -340,7 +339,7 @@ pub fn optimal_leaf_order(tree: &mut Tree, dist: &NamedMatrix) -> anyhow::Result
 fn current_leaf_order(tree: &Tree, root: NodeId) -> Vec<NodeId> {
     let mut order = Vec::new();
     fn collect(tree: &Tree, id: NodeId, order: &mut Vec<NodeId>) {
-        let Some(node) = tree.get_node(id) else {
+        let Some(node) = tree.node(id) else {
             return;
         };
         if node.is_leaf() {
@@ -364,7 +363,7 @@ fn build_sorted_distance_matrix(
     let mut indices = Vec::with_capacity(n);
     for name in leaf_names {
         let idx = dist
-            .get_index(name)
+            .index_of(name)
             .ok_or_else(|| anyhow::anyhow!("distance matrix missing leaf: {}", name))?;
         indices.push(idx);
     }
@@ -425,7 +424,7 @@ fn build_binary_linkage(
         leaf_index: &HashMap<NodeId, usize>,
         internals: &mut Vec<BinaryNode>,
     ) -> anyhow::Result<usize> {
-        let Some(node) = tree.get_node(id) else {
+        let Some(node) = tree.node(id) else {
             anyhow::bail!("node {} not found", id);
         };
 
@@ -668,7 +667,7 @@ where
     I: IntoIterator<Item = NodeId>,
 {
     let mut keep = HashSet::new();
-    let Some(root) = tree.get_root() else {
+    let Some(root) = tree.root() else {
         return keep;
     };
 
@@ -681,7 +680,7 @@ where
     for &id in &all_nodes {
         let mut kept = target_set.contains(&id);
         if !kept {
-            if let Some(node) = tree.get_node(id) {
+            if let Some(node) = tree.node(id) {
                 if let Some(parent) = node.parent {
                     if is_in_clade.contains(&parent) {
                         kept = true;
@@ -699,7 +698,7 @@ where
     // Iterate in reverse so children are visited before their parents.
     for &id in all_nodes.iter().rev() {
         if keep.contains(&id) {
-            if let Some(node) = tree.get_node(id) {
+            if let Some(node) = tree.node(id) {
                 if let Some(parent) = node.parent {
                     keep.insert(parent);
                 }
@@ -730,10 +729,10 @@ pub fn prune_nodes(tree: &mut Tree, to_remove: Vec<NodeId>) -> anyhow::Result<()
     // 1. Snapshot internal nodes before pruning, so we can detect those that
     //    become leaves after removal.
     let mut old_internals = Vec::new();
-    if let Some(root) = tree.get_root() {
+    if let Some(root) = tree.root() {
         let all_nodes = tree.levelorder(root);
         for id in all_nodes {
-            if let Some(node) = tree.get_node(id) {
+            if let Some(node) = tree.node(id) {
                 if !node.children.is_empty() {
                     old_internals.push(id);
                 }
@@ -748,7 +747,7 @@ pub fn prune_nodes(tree: &mut Tree, to_remove: Vec<NodeId>) -> anyhow::Result<()
 
     // 3. Clean up internals that became leaves (reverse so deeper nodes first).
     for id in old_internals.into_iter().rev() {
-        if let Some(node) = tree.get_node(id) {
+        if let Some(node) = tree.node(id) {
             if node.children.is_empty() {
                 ops::remove_node(tree, id, true);
             }
@@ -756,12 +755,12 @@ pub fn prune_nodes(tree: &mut Tree, to_remove: Vec<NodeId>) -> anyhow::Result<()
     }
 
     // 4. Collapse degree-2 nodes (post-order so children are visited first).
-    if let Some(root) = tree.get_root() {
+    if let Some(root) = tree.root() {
         let nodes = tree.postorder(root);
         for id in nodes {
-            if let Some(node) = tree.get_node(id) {
+            if let Some(node) = tree.node(id) {
                 if node.children.len() == 1 {
-                    if tree.get_root() == Some(id) {
+                    if tree.root() == Some(id) {
                         // Root with a single child: promote the child to root.
                         let child_id = node.children[0];
                         tree.set_root(child_id)?;
@@ -793,33 +792,24 @@ mod tests {
         let _ = tree.set_root(root);
 
         let c1 = tree.add_node();
-        tree.get_node_mut(c1).unwrap().name = Some("C".to_string());
+        tree.node_mut(c1).unwrap().name = Some("C".to_string());
         let c2 = tree.add_node();
-        tree.get_node_mut(c2).unwrap().name = Some("A".to_string());
+        tree.node_mut(c2).unwrap().name = Some("A".to_string());
         let c3 = tree.add_node();
-        tree.get_node_mut(c3).unwrap().name = Some("B".to_string());
+        tree.node_mut(c3).unwrap().name = Some("B".to_string());
 
         tree.add_child(root, c1).unwrap();
         tree.add_child(root, c2).unwrap();
         tree.add_child(root, c3).unwrap();
 
         // Before sort: C, A, B
-        sort_by_name(&mut tree, false);
+        sort_by_name(&mut tree, SortOrder::Ascending);
 
-        let children = &tree.get_node(root).unwrap().children;
+        let children = &tree.node(root).unwrap().children;
         assert_eq!(children.len(), 3);
-        assert_eq!(
-            tree.get_node(children[0]).unwrap().name.as_deref(),
-            Some("A")
-        );
-        assert_eq!(
-            tree.get_node(children[1]).unwrap().name.as_deref(),
-            Some("B")
-        );
-        assert_eq!(
-            tree.get_node(children[2]).unwrap().name.as_deref(),
-            Some("C")
-        );
+        assert_eq!(tree.node(children[0]).unwrap().name.as_deref(), Some("A"));
+        assert_eq!(tree.node(children[1]).unwrap().name.as_deref(), Some("B"));
+        assert_eq!(tree.node(children[2]).unwrap().name.as_deref(), Some("C"));
     }
 
     #[test]
@@ -842,14 +832,14 @@ mod tests {
         tree.add_child(root, c2).unwrap();
 
         // Sort ascending (smallest first) -> c1, c2
-        ladderize(&mut tree, false);
-        let children = &tree.get_node(root).unwrap().children;
+        ladderize(&mut tree, SortOrder::Ascending);
+        let children = &tree.node(root).unwrap().children;
         assert_eq!(children[0], c1);
         assert_eq!(children[1], c2);
 
         // Sort descending (largest first) -> c2, c1
-        ladderize(&mut tree, true);
-        let children = &tree.get_node(root).unwrap().children;
+        ladderize(&mut tree, SortOrder::Descending);
+        let children = &tree.node(root).unwrap().children;
         assert_eq!(children[0], c2);
         assert_eq!(children[1], c1);
     }
@@ -866,15 +856,15 @@ mod tests {
         // root -> C
         let n1 = tree.add_node();
         let c = tree.add_node();
-        tree.get_node_mut(c).unwrap().name = Some("C".to_string());
+        tree.node_mut(c).unwrap().name = Some("C".to_string());
 
         tree.add_child(root, n1).unwrap();
         tree.add_child(root, c).unwrap();
 
         let a = tree.add_node();
-        tree.get_node_mut(a).unwrap().name = Some("A".to_string());
+        tree.node_mut(a).unwrap().name = Some("A".to_string());
         let b = tree.add_node();
-        tree.get_node_mut(b).unwrap().name = Some("B".to_string());
+        tree.node_mut(b).unwrap().name = Some("B".to_string());
 
         tree.add_child(n1, a).unwrap();
         tree.add_child(n1, b).unwrap();
@@ -890,11 +880,11 @@ mod tests {
         let order = vec!["C".to_string(), "B".to_string(), "A".to_string()];
         sort_by_list(&mut tree, &order);
 
-        let root_children = &tree.get_node(root).unwrap().children;
+        let root_children = &tree.node(root).unwrap().children;
         assert_eq!(root_children[0], c);
         assert_eq!(root_children[1], n1);
 
-        let n1_children = &tree.get_node(n1).unwrap().children;
+        let n1_children = &tree.node(n1).unwrap().children;
         assert_eq!(n1_children[0], b);
         assert_eq!(n1_children[1], a);
     }
@@ -965,24 +955,24 @@ mod tests {
         // 3. F - size 1
 
         let f = tree.add_node();
-        tree.get_node_mut(f).unwrap().name = Some("F".to_string());
+        tree.node_mut(f).unwrap().name = Some("F".to_string());
 
         let ab = tree.add_node();
         let a = tree.add_node();
-        tree.get_node_mut(a).unwrap().name = Some("A".to_string());
+        tree.node_mut(a).unwrap().name = Some("A".to_string());
         let b = tree.add_node();
-        tree.get_node_mut(b).unwrap().name = Some("B".to_string());
+        tree.node_mut(b).unwrap().name = Some("B".to_string());
         tree.add_child(ab, a).unwrap();
         tree.add_child(ab, b).unwrap();
 
         let cde = tree.add_node();
         let c = tree.add_node();
-        tree.get_node_mut(c).unwrap().name = Some("C".to_string());
+        tree.node_mut(c).unwrap().name = Some("C".to_string());
         let de = tree.add_node();
         let d = tree.add_node();
-        tree.get_node_mut(d).unwrap().name = Some("D".to_string());
+        tree.node_mut(d).unwrap().name = Some("D".to_string());
         let e = tree.add_node();
-        tree.get_node_mut(e).unwrap().name = Some("E".to_string());
+        tree.node_mut(e).unwrap().name = Some("E".to_string());
         tree.add_child(de, d).unwrap();
         tree.add_child(de, e).unwrap();
 
@@ -1004,13 +994,13 @@ mod tests {
 
         deladderize(&mut tree);
 
-        let root_children = &tree.get_node(root).unwrap().children;
+        let root_children = &tree.node(root).unwrap().children;
         assert_eq!(root_children.len(), 3);
         assert_eq!(root_children[0], f);
         assert_eq!(root_children[1], ab);
         assert_eq!(root_children[2], cde);
 
-        let cde_children = &tree.get_node(cde).unwrap().children;
+        let cde_children = &tree.node(cde).unwrap().children;
         assert_eq!(cde_children[0], de); // Larger one first (descending)
         assert_eq!(cde_children[1], c);
     }
@@ -1019,7 +1009,7 @@ mod tests {
     fn test_ladderize_is_stable() {
         // All children have the same size, so stable sort must preserve input order.
         let mut tree = Tree::from_newick("(Z,Y,X);").unwrap();
-        ladderize(&mut tree, false);
+        ladderize(&mut tree, SortOrder::Ascending);
         assert_eq!(tree.to_newick(), "(Z,Y,X);");
     }
 
@@ -1029,8 +1019,8 @@ mod tests {
         // alphabetical order; ladderize is stable and preserves that order
         // because all leaves have the same descendant count.
         let mut tree = Tree::from_newick("(D,C,B,A);").unwrap();
-        sort_by_name(&mut tree, false);
-        ladderize(&mut tree, false);
+        sort_by_name(&mut tree, SortOrder::Ascending);
+        ladderize(&mut tree, SortOrder::Ascending);
         assert_eq!(tree.to_newick(), "(A,B,C,D);");
     }
 
@@ -1044,7 +1034,7 @@ mod tests {
     #[test]
     fn prune_nodes_remove_root_yields_empty_tree() {
         let mut tree = Tree::from_newick("(A,B,(C,D));").unwrap();
-        let root = tree.get_root().unwrap();
+        let root = tree.root().unwrap();
         prune_nodes(&mut tree, vec![root]).unwrap();
         assert!(tree.is_empty());
         assert!(tree.to_newick().is_empty());
@@ -1068,9 +1058,9 @@ mod tests {
         // Invert-style pruning that leaves a single leaf should produce a
         // one-node tree without panic.
         let mut tree = Tree::from_newick("(A,B,(C,D));").unwrap();
-        let target = tree.get_node_by_name("A").unwrap();
+        let target = tree.node_by_name("A").unwrap();
         let keep = compute_keep_set(&tree, [target]);
-        let root = tree.get_root().unwrap();
+        let root = tree.root().unwrap();
         let to_remove: Vec<_> = tree
             .levelorder(root)
             .into_iter()
@@ -1168,7 +1158,7 @@ mod tests {
 
     /// Extract the leaf names in left-to-right order from a tree.
     fn leaf_name_order(tree: &Tree) -> Vec<String> {
-        tree.get_leaf_names()
+        tree.leaf_names()
             .into_iter()
             .map(|opt| opt.expect("leaf should have a name").to_string())
             .collect()

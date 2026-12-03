@@ -4,6 +4,44 @@
 
 ### Breaking Changes
 
+*   `NodeId` is a newtype instead of `pub type NodeId = usize`. It keeps
+    `Copy`/`Ord`/`Hash`, gains `index()` and `From<NodeId> for usize`, and
+    deliberately has no `From<usize>`, so a raw arena index cannot be passed
+    where a node id is expected. `NodeId` also implements `Display` and prints
+    the raw index, which keeps error messages reading `node 5 not found`.
+*   Every public `get_*` accessor lost its prefix: `Tree::get_root` → `root`,
+    `get_node` → `node`, `get_leaves` → `leaves`, `get_leaf_names` →
+    `leaf_names`, `get_names` → `names`, `get_name_id` → `name_id`,
+    `get_height` → `height`, `get_distance` → `distance`, `get_lca` → `lca`,
+    `get_common_ancestor` → `common_ancestor`, `get_path_from_root` →
+    `path_from_root`, `get_subtree` → `subtree`, `get_named_leaves` →
+    `named_leaves`, `get_node_by_name` → `node_by_name`, `get_property_values` →
+    `property_values`, `get_node_with_longest_edge` → `node_with_longest_edge`;
+    `Node::get_property` → `property`; `NamedMatrix::get_names` → `names`,
+    `get_index` → `index_of`, `get_diags` → `diags`. The `phylo::tree::query`
+    and `phylo::tree::stat` free functions follow (`query::get_lca` →
+    `query::lca`, `stat::get_leaf_names` → `stat::leaf_names`, …), as do the
+    `TreeComparison` and `DistanceMatrix` trait methods (`get_splits` →
+    `splits`, `get_distance` → `distance`). Kept on purpose: `MatrixView::get` /
+    `get_or` and `NamedMatrix::get_by_name`, which pair with them.
+*   `NamedMatrix::names` returns `Vec<&str>` instead of `Vec<&String>`, and
+    `NamedMatrix::diags` returns `Option<&[f32]>` instead of `Option<&Vec<f32>>`.
+*   `bool` flags that changed a computation became enums: `Tree::height`,
+    `Tree::node_distance_in`, `query::height`, and `stat::diameter` take
+    `Weighting::{Weighted, Unweighted}`; `algo::sort_by_name` and
+    `algo::ladderize` take `SortOrder::{Ascending, Descending}`.
+    `Weighting::for_tree(&tree)` reproduces the old automatic choice. The
+    single-switch flags stay `bool` and now document what `true` means:
+    `Tree::reroot_at(process_support_values)`,
+    `Tree::replace_annotations(skip_internal, skip_leaf)`, and
+    `feature::load_feature_vectors(is_bin)`.
+*   Container returns that used to be unordered are now ordered, so two runs
+    over the same input produce identical output: `Partition::assignment` and
+    `Partition::clusters` return `BTreeMap` (and cluster members are listed in
+    node-id order), `Coordinates::data` returns `&BTreeMap`, and
+    `compute_node_heights`, `compute_root_distances`, and
+    `compute_avg_clade_distances` return `BTreeMap`. The constructors still
+    accept a `HashMap`.
 *   `Algorithm`, `ScoreMode`, `ScoreConversion`, `EpsCriterion`, and `TreeError`
     are `#[non_exhaustive]`, so a downstream `match` over them needs a `_` arm.
     The variants themselves are unchanged: `TreeError` keeps `ParseError` and

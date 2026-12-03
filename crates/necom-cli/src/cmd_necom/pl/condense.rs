@@ -105,7 +105,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     // Read tree leaf names for filtering
     let trees = Tree::from_reader(crate::libs::io::reader(&abs_infile)?)?;
     let leaf_names: BTreeSet<String> = if let Some(tree) = trees.first() {
-        tree.get_leaf_names()
+        tree.leaf_names()
             .into_iter()
             .flatten()
             .map(str::to_string)

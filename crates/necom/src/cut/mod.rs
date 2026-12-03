@@ -206,7 +206,7 @@ fn cut_leaf_dist(tree: &Tree, which: LeafDepth, threshold: f64) -> Result<Partit
 /// and silently produce one cluster, so it is rejected instead.
 fn leaf_dist_magnitude(tree: &Tree, which: LeafDepth, threshold: f64) -> Result<f64> {
     ensure_threshold(which.label(), threshold)?;
-    let (min, max, avg) = crate::phylo::tree::stat::get_leaf_depth_stats(tree);
+    let (min, max, avg) = crate::phylo::tree::stat::leaf_depth_stats(tree);
     let magnitude = match which {
         LeafDepth::Max => max,
         LeafDepth::Min => min,
@@ -267,7 +267,7 @@ pub(crate) fn compute_heights(
 
     for id in post_order {
         let node = tree
-            .get_node(id)
+            .node(id)
             .ok_or_else(|| anyhow::anyhow!("node {} not found", id))?;
         if node.children.is_empty() {
             heights.insert(id, 0.0);
@@ -275,7 +275,7 @@ pub(crate) fn compute_heights(
             let mut max_h = 0.0;
             for &child in &node.children {
                 let child_node = tree
-                    .get_node(child)
+                    .node(child)
                     .ok_or_else(|| anyhow::anyhow!("node {} not found", child))?;
                 let len = child_node.finite_length();
                 let h = heights.get(&child).copied().unwrap_or(0.0) + len;
@@ -299,7 +299,7 @@ pub(crate) fn assign_clusters(
 
     for root in cluster_roots {
         cluster_id += 1;
-        let leaves = crate::phylo::tree::stat::get_leaves(tree, root);
+        let leaves = crate::phylo::tree::stat::leaves(tree, root);
         for leaf in leaves {
             assignment.insert(leaf, cluster_id);
         }
@@ -326,7 +326,7 @@ const SUPPORT_FILTER_SENTINEL: f64 = 1e20;
 ///
 /// Uses a finite sentinel (`SUPPORT_FILTER_SENTINEL`) rather than `f64::INFINITY`
 /// because `Node::finite_length()` — used by `stat::compute_node_heights`,
-/// `balance::compute_avg_clade_distances`, `query::get_height`, etc. — maps
+/// `balance::compute_avg_clade_distances`, `query::height`, etc. — maps
 /// non-finite lengths to `0.0`, which would silently disable the filter for
 /// `avg-clade`/`inconsistent`/`dynamic`/`hybrid` cut methods.
 ///
@@ -341,7 +341,7 @@ pub fn apply_support_filter(tree: &mut Tree, threshold: f64) -> Result<()> {
         );
     }
 
-    let root = match tree.get_root() {
+    let root = match tree.root() {
         Some(r) => r,
         None => return Ok(()),
     };
@@ -352,13 +352,13 @@ pub fn apply_support_filter(tree: &mut Tree, threshold: f64) -> Result<()> {
     // parent edge to mask — masking its `length` field would be a meaningless no-op.
     let mut to_mask = Vec::new();
     let mut stack = Vec::new();
-    if let Some(node) = tree.get_node(root) {
+    if let Some(node) = tree.node(root) {
         for &child in &node.children {
             stack.push(child);
         }
     }
     while let Some(id) = stack.pop() {
-        if let Some(node) = tree.get_node(id) {
+        if let Some(node) = tree.node(id) {
             if !node.children.is_empty() {
                 let support = node
                     .name
@@ -378,7 +378,7 @@ pub fn apply_support_filter(tree: &mut Tree, threshold: f64) -> Result<()> {
     // Second pass: apply the mask. This is kept separate so the first pass can
     // hold a shared borrow of the tree.
     for id in to_mask {
-        if let Some(node) = tree.get_node_mut(id) {
+        if let Some(node) = tree.node_mut(id) {
             node.length = Some(SUPPORT_FILTER_SENTINEL);
         }
     }
@@ -404,12 +404,12 @@ mod tests {
         // sentinel; after the fix, root.length must remain None.
         let nwk = "((A:0.1,B:0.1):0.1,C:0.2)50;";
         let mut tree = Tree::from_newick(nwk).expect("valid newick");
-        let root_id = tree.get_root().expect("tree has root");
-        assert!(tree.get_node(root_id).unwrap().length.is_none());
+        let root_id = tree.root().expect("tree has root");
+        assert!(tree.node(root_id).unwrap().length.is_none());
 
         apply_support_filter(&mut tree, 60.0).expect("valid threshold");
 
-        let root = tree.get_node(root_id).unwrap();
+        let root = tree.node(root_id).unwrap();
         assert!(
             root.length.is_none(),
             "root length must remain None after support filter, got {:?}",
@@ -430,10 +430,8 @@ mod tests {
         apply_support_filter(&mut tree, 60.0).expect("valid threshold");
 
         // Find the (C,D) internal node via its support-as-name label "50".
-        let node_id = tree
-            .get_node_by_name("50")
-            .expect("(C,D) node should exist");
-        let node = tree.get_node(node_id).unwrap();
+        let node_id = tree.node_by_name("50").expect("(C,D) node should exist");
+        let node = tree.node(node_id).unwrap();
         assert_eq!(
             node.length,
             Some(SUPPORT_FILTER_SENTINEL),
@@ -472,13 +470,13 @@ mod tests {
         // Threshold 0.0 means support < 0 is masked — no internal node has
         // negative support, so no node should be masked. Just verify the call
         // succeeds without altering the tree topology.
-        assert!(tree.get_root().is_some());
+        assert!(tree.root().is_some());
     }
 
     #[test]
     fn test_leaf_dist_methods_match_root_dist() {
         let tree = tiny_tree();
-        let (min, max, avg) = crate::phylo::tree::stat::get_leaf_depth_stats(&tree);
+        let (min, max, avg) = crate::phylo::tree::stat::leaf_depth_stats(&tree);
         assert_eq!(
             cut(&tree, Method::LeafDistMax(0.05)).unwrap(),
             cut(&tree, Method::RootDist(max - 0.05)).unwrap()
@@ -496,7 +494,7 @@ mod tests {
     #[test]
     fn test_leaf_dist_rejects_threshold_above_statistic() {
         let tree = tiny_tree();
-        let (min, max, avg) = crate::phylo::tree::stat::get_leaf_depth_stats(&tree);
+        let (min, max, avg) = crate::phylo::tree::stat::leaf_depth_stats(&tree);
         for method in [
             Method::LeafDistMax(max + 0.01),
             Method::LeafDistMin(min + 0.01),

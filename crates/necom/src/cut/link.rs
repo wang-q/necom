@@ -14,7 +14,7 @@ pub fn cut_single_linkage(tree: &Tree, threshold: f64) -> Result<Partition> {
     ensure_threshold("max-edge", threshold)?;
 
     let root = tree
-        .get_root()
+        .root()
         .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
     let mut assignment: HashMap<crate::phylo::node::NodeId, usize> = HashMap::new();
     let mut next_cluster_id = 0; // Starts from 0, incremented before use
@@ -31,7 +31,7 @@ pub fn cut_single_linkage(tree: &Tree, threshold: f64) -> Result<Partition> {
 
     while let Some((u, cid)) = stack.pop() {
         let node = tree
-            .get_node(u)
+            .node(u)
             .ok_or_else(|| anyhow::anyhow!("node {} not found", u))?;
 
         if node.children.is_empty() {
@@ -39,7 +39,7 @@ pub fn cut_single_linkage(tree: &Tree, threshold: f64) -> Result<Partition> {
         } else {
             for &v in &node.children {
                 let child_node = tree
-                    .get_node(v)
+                    .node(v)
                     .ok_or_else(|| anyhow::anyhow!("node {} not found", v))?;
                 let len = child_node.finite_length();
 
@@ -101,7 +101,7 @@ mod tests {
         let mut groups: HashMap<ClusterId, Vec<String>> = HashMap::new();
         for (&leaf_id, &cid) in &part.assignment {
             let name = tree
-                .get_node(leaf_id)
+                .node(leaf_id)
                 .and_then(|n| n.name.clone())
                 .unwrap_or_else(|| format!("Node_{}", leaf_id));
             groups.entry(cid).or_default().push(name);

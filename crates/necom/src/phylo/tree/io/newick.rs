@@ -49,7 +49,7 @@ pub fn from_reader<R: Read>(mut reader: R) -> anyhow::Result<Vec<Tree>> {
 ///
 /// let trees = necom::phylo::tree::from_file(&path)?;
 /// assert_eq!(trees.len(), 1);
-/// assert_eq!(trees[0].get_leaves().len(), 3);
+/// assert_eq!(trees[0].leaves().len(), 3);
 /// # Ok::<(), anyhow::Error>(())
 /// ```
 pub fn from_file<P: AsRef<Path>>(infile: P) -> anyhow::Result<Vec<Tree>> {
@@ -67,7 +67,7 @@ pub fn to_newick(tree: &Tree) -> String {
 /// Serialize tree to Newick string with custom formatting options.
 /// Currently supports indentation (empty for single line).
 pub fn to_newick_with_format(tree: &Tree, indent: &str) -> String {
-    if let Some(root) = tree.get_root() {
+    if let Some(root) = tree.root() {
         let mut s = String::new();
         write_newick(tree, root, indent, &mut s);
         s.push(';');
@@ -100,7 +100,7 @@ fn write_newick(tree: &Tree, root: NodeId, indent: &str, s: &mut String) {
     while let Some(task) = stack.pop() {
         match task {
             WriteTask::Node(node_id, depth) => {
-                let Some(node) = tree.get_node(node_id) else {
+                let Some(node) = tree.node(node_id) else {
                     continue;
                 };
                 let my_indent = if is_pretty {
@@ -147,7 +147,7 @@ fn write_newick(tree: &Tree, root: NodeId, indent: &str, s: &mut String) {
 
 /// Format node info: Label + Length + Comment.
 fn node_info(tree: &Tree, node_id: NodeId) -> String {
-    let Some(node) = tree.get_node(node_id) else {
+    let Some(node) = tree.node(node_id) else {
         return String::new();
     };
 
@@ -242,11 +242,11 @@ mod tests {
         tree.add_child(n0, n1).unwrap();
         tree.add_child(n0, n2).unwrap();
 
-        tree.get_node_mut(n0).unwrap().set_name("Root");
-        tree.get_node_mut(n1).unwrap().set_name("A");
-        tree.get_node_mut(n1).unwrap().length = Some(0.1);
-        tree.get_node_mut(n2).unwrap().set_name("B");
-        tree.get_node_mut(n2).unwrap().length = Some(0.2);
+        tree.node_mut(n0).unwrap().set_name("Root");
+        tree.node_mut(n1).unwrap().set_name("A");
+        tree.node_mut(n1).unwrap().length = Some(0.1);
+        tree.node_mut(n2).unwrap().set_name("B");
+        tree.node_mut(n2).unwrap().length = Some(0.2);
 
         // Compact output
         assert_eq!(to_newick(&tree), "(A:0.1,B:0.2)Root;");
@@ -271,17 +271,17 @@ mod tests {
         let b = tree.add_node();
 
         let _ = tree.set_root(root);
-        tree.get_node_mut(root).unwrap().set_name("Root");
+        tree.node_mut(root).unwrap().set_name("Root");
 
         tree.add_child(root, i1).unwrap();
         tree.add_child(root, c).unwrap();
-        tree.get_node_mut(i1).unwrap().set_name("I1");
-        tree.get_node_mut(c).unwrap().set_name("C");
+        tree.node_mut(i1).unwrap().set_name("I1");
+        tree.node_mut(c).unwrap().set_name("C");
 
         tree.add_child(i1, a).unwrap();
         tree.add_child(i1, b).unwrap();
-        tree.get_node_mut(a).unwrap().set_name("A");
-        tree.get_node_mut(b).unwrap().set_name("B");
+        tree.node_mut(a).unwrap().set_name("A");
+        tree.node_mut(b).unwrap().set_name("B");
 
         // Pretty output with tab indentation
         let expected = "(\n\t(\n\t\tA,\n\t\tB\n\t)I1,\n\tC\n)Root;";
@@ -293,11 +293,11 @@ mod tests {
         let mut tree = Tree::new();
         let n0 = tree.add_node();
         let _ = tree.set_root(n0);
-        tree.get_node_mut(n0).unwrap().set_name("Homo sapiens");
+        tree.node_mut(n0).unwrap().set_name("Homo sapiens");
 
         assert_eq!(to_newick(&tree), "'Homo sapiens';");
 
-        tree.get_node_mut(n0).unwrap().set_name("func(x)");
+        tree.node_mut(n0).unwrap().set_name("func(x)");
         assert_eq!(to_newick(&tree), "'func(x)';");
     }
 
@@ -306,8 +306,8 @@ mod tests {
         let mut tree = Tree::new();
         let n0 = tree.add_node();
         let _ = tree.set_root(n0);
-        tree.get_node_mut(n0).unwrap().set_name("A");
-        tree.get_node_mut(n0).unwrap().add_property("color", "red");
+        tree.node_mut(n0).unwrap().set_name("A");
+        tree.node_mut(n0).unwrap().add_property("color", "red");
 
         let output = to_newick(&tree);
         // Since BTreeMap order is deterministic (alphabetical keys), but we only have one key here.
@@ -319,20 +319,15 @@ mod tests {
         let mut tree = Tree::new();
         let n0 = tree.add_node();
         let _ = tree.set_root(n0);
-        tree.get_node_mut(n0).unwrap().set_name("A");
-        tree.get_node_mut(n0)
-            .unwrap()
-            .add_property("comment", "a]b\\c");
+        tree.node_mut(n0).unwrap().set_name("A");
+        tree.node_mut(n0).unwrap().add_property("comment", "a]b\\c");
 
         let output = to_newick(&tree);
         assert!(output.contains("A[&&NHX:comment=a\\]b\\\\c];"));
 
         let parsed = Tree::from_newick(&output).unwrap();
-        let root = parsed.get_node(parsed.get_root().unwrap()).unwrap();
-        assert_eq!(
-            root.get_property("comment").map(|s| s.as_str()),
-            Some("a]b\\c")
-        );
+        let root = parsed.node(parsed.root().unwrap()).unwrap();
+        assert_eq!(root.property("comment").map(|s| s.as_str()), Some("a]b\\c"));
     }
 
     #[test]
@@ -340,8 +335,8 @@ mod tests {
         let mut tree = Tree::new();
         let n0 = tree.add_node();
         let _ = tree.set_root(n0);
-        tree.get_node_mut(n0).unwrap().set_name("A");
-        tree.get_node_mut(n0)
+        tree.node_mut(n0).unwrap().set_name("A");
+        tree.node_mut(n0)
             .unwrap()
             .add_property("comment", "a:b=c;d,e");
 
@@ -349,9 +344,9 @@ mod tests {
         assert!(output.contains("A[&&NHX:comment=a\\:b\\=c\\;d\\,e];"));
 
         let parsed = Tree::from_newick(&output).unwrap();
-        let root = parsed.get_node(parsed.get_root().unwrap()).unwrap();
+        let root = parsed.node(parsed.root().unwrap()).unwrap();
         assert_eq!(
-            root.get_property("comment").map(|s| s.as_str()),
+            root.property("comment").map(|s| s.as_str()),
             Some("a:b=c;d,e")
         );
     }
@@ -363,20 +358,15 @@ mod tests {
         let mut tree = Tree::new();
         let n0 = tree.add_node();
         let _ = tree.set_root(n0);
-        tree.get_node_mut(n0).unwrap().set_name("A");
-        tree.get_node_mut(n0)
-            .unwrap()
-            .add_property("comment", "a[b");
+        tree.node_mut(n0).unwrap().set_name("A");
+        tree.node_mut(n0).unwrap().add_property("comment", "a[b");
 
         let output = to_newick(&tree);
         assert!(output.contains("A[&&NHX:comment=a\\[b];"));
 
         let parsed = Tree::from_newick(&output).unwrap();
-        let root = parsed.get_node(parsed.get_root().unwrap()).unwrap();
-        assert_eq!(
-            root.get_property("comment").map(|s| s.as_str()),
-            Some("a[b")
-        );
+        let root = parsed.node(parsed.root().unwrap()).unwrap();
+        assert_eq!(root.property("comment").map(|s| s.as_str()), Some("a[b"));
     }
 
     #[test]
@@ -387,26 +377,26 @@ mod tests {
         let _ = tree.set_root(root);
         tree.add_child(root, a).unwrap();
 
-        tree.get_node_mut(root).unwrap().set_name("Root");
-        tree.get_node_mut(a).unwrap().set_name("A");
+        tree.node_mut(root).unwrap().set_name("Root");
+        tree.node_mut(a).unwrap().set_name("A");
 
         // NaN, infinity, negative, and zero lengths are all omitted on output.
-        tree.get_node_mut(a).unwrap().length = Some(f64::NAN);
+        tree.node_mut(a).unwrap().length = Some(f64::NAN);
         assert_eq!(to_newick(&tree), "(A)Root;");
 
-        tree.get_node_mut(a).unwrap().length = Some(f64::INFINITY);
+        tree.node_mut(a).unwrap().length = Some(f64::INFINITY);
         assert_eq!(to_newick(&tree), "(A)Root;");
 
-        tree.get_node_mut(a).unwrap().length = Some(f64::NEG_INFINITY);
+        tree.node_mut(a).unwrap().length = Some(f64::NEG_INFINITY);
         assert_eq!(to_newick(&tree), "(A)Root;");
 
-        tree.get_node_mut(a).unwrap().length = Some(-1.0);
+        tree.node_mut(a).unwrap().length = Some(-1.0);
         assert_eq!(to_newick(&tree), "(A)Root;");
 
-        tree.get_node_mut(a).unwrap().length = Some(0.0);
+        tree.node_mut(a).unwrap().length = Some(0.0);
         assert_eq!(to_newick(&tree), "(A)Root;");
 
-        tree.get_node_mut(a).unwrap().length = Some(0.5);
+        tree.node_mut(a).unwrap().length = Some(0.5);
         assert_eq!(to_newick(&tree), "(A:0.5)Root;");
     }
 
@@ -445,10 +435,8 @@ mod tests {
             let trees = Tree::from_newick_multi(&newick).unwrap();
             assert_eq!(trees.len(), 1, "failed to parse: {}", newick);
             let tree = &trees[0];
-            let root = tree.get_root().unwrap();
-            let child = tree
-                .get_node(tree.get_node(root).unwrap().children[0])
-                .unwrap();
+            let root = tree.root().unwrap();
+            let child = tree.node(tree.node(root).unwrap().children[0]).unwrap();
             assert_eq!(child.name.as_deref(), Some(*label));
         }
     }

@@ -58,11 +58,11 @@ pub fn compute_all_bitsets(
     let num_leaves = leaf_map.len();
     let mut node_bitsets = HashMap::new();
 
-    if let Some(root) = tree.get_root() {
+    if let Some(root) = tree.root() {
         let traversal = tree.postorder(root);
 
         for id in traversal {
-            let Some(node) = tree.get_node(id) else {
+            let Some(node) = tree.node(id) else {
                 continue;
             };
             let mut bitset = Split::with_capacity(num_leaves);
@@ -135,7 +135,7 @@ pub fn annotate_support(
     let num_leaves = leaf_map.len();
     for (id, bs) in target_bitsets {
         let node = target
-            .get_node_mut(id)
+            .node_mut(id)
             .ok_or_else(|| anyhow::anyhow!("invalid node id"))?;
         let is_root = node.parent.is_none();
         if !node.is_leaf() && (override_root || !is_root) {
@@ -183,7 +183,7 @@ pub fn count_clades(
         let mut seen = HashSet::new();
 
         for (id, bs) in bitsets {
-            let Some(node) = tree.get_node(id) else {
+            let Some(node) = tree.node(id) else {
                 continue;
             };
             if !node.is_leaf() {
@@ -232,9 +232,9 @@ mod tests {
         let mut annotated = target;
         annotate_support(&mut annotated, &leaf_map, &counts, 1, false, false).unwrap();
 
-        let root = annotated.get_root().expect("root exists");
+        let root = annotated.root().expect("root exists");
         assert!(
-            annotated.get_node(root).unwrap().name.is_none(),
+            annotated.node(root).unwrap().name.is_none(),
             "root node should not be annotated with a support value"
         );
 
@@ -257,11 +257,8 @@ mod tests {
         let mut annotated = target;
         annotate_support(&mut annotated, &leaf_map, &counts, 1, false, false).unwrap();
 
-        let root = annotated.get_root().expect("root exists");
-        assert_eq!(
-            annotated.get_node(root).unwrap().name.as_deref(),
-            Some("Root")
-        );
+        let root = annotated.root().expect("root exists");
+        assert_eq!(annotated.node(root).unwrap().name.as_deref(), Some("Root"));
     }
 
     #[test]
@@ -342,9 +339,9 @@ mod tests {
         let mut annotated = target;
         annotate_support(&mut annotated, &leaf_map, &counts, 1, false, true).unwrap();
 
-        let root = annotated.get_root().expect("root exists");
+        let root = annotated.root().expect("root exists");
         assert_eq!(
-            annotated.get_node(root).unwrap().name.as_deref(),
+            annotated.node(root).unwrap().name.as_deref(),
             Some("1"),
             "root label should be overridden with support value"
         );

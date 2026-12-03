@@ -1,5 +1,6 @@
 use super::split::Split;
 use super::tree::Tree;
+use crate::phylo::node::NodeId;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Trait for tree comparison and topology analysis
@@ -11,7 +12,7 @@ pub trait TreeComparison {
     ///
     /// Splits are normalized (always include the first taxon) and trivial splits
     /// (separating one leaf from the rest) are excluded by default to focus on topology.
-    fn get_splits(&self, leaf_map: &BTreeMap<String, usize>) -> HashSet<Split>;
+    fn splits(&self, leaf_map: &BTreeMap<String, usize>) -> HashSet<Split>;
 
     /// Get splits with their associated branch lengths.
     ///
@@ -22,7 +23,7 @@ pub trait TreeComparison {
     /// edge, and does not change results for properly binary or
     /// multifurcating trees.
     /// Used for Weighted Robinson-Foulds and Kuhner-Felsenstein distances.
-    fn get_splits_with_values(
+    fn splits_with_values(
         &self,
         leaf_map: &BTreeMap<String, usize>,
     ) -> HashMap<Split, f64>;
@@ -74,7 +75,7 @@ fn check_leaves_and_build_map(
 ) -> anyhow::Result<BTreeMap<String, usize>> {
     fn validate_leaves(tree: &Tree) -> anyhow::Result<BTreeSet<String>> {
         let mut names = BTreeSet::new();
-        for name in tree.get_leaf_names() {
+        for name in tree.leaf_names() {
             let name =
                 name.ok_or_else(|| anyhow::anyhow!("tree contains an unnamed leaf"))?;
             if !names.insert(name.to_string()) {
@@ -106,9 +107,9 @@ fn check_leaves_and_build_map(
 }
 
 impl TreeComparison for Tree {
-    fn get_splits(&self, leaf_map: &BTreeMap<String, usize>) -> HashSet<Split> {
+    fn splits(&self, leaf_map: &BTreeMap<String, usize>) -> HashSet<Split> {
         let num_leaves = leaf_map.len();
-        self.get_splits_with_values(leaf_map)
+        self.splits_with_values(leaf_map)
             .into_keys()
             .filter(|split| {
                 let count = split.len();
@@ -117,14 +118,14 @@ impl TreeComparison for Tree {
             .collect()
     }
 
-    fn get_splits_with_values(
+    fn splits_with_values(
         &self,
         leaf_map: &BTreeMap<String, usize>,
     ) -> HashMap<Split, f64> {
         let mut splits = HashMap::new();
         let num_leaves = leaf_map.len();
 
-        let root_id = match self.get_root() {
+        let root_id = match self.root() {
             Some(id) => id,
             None => return splits,
         };
@@ -133,11 +134,11 @@ impl TreeComparison for Tree {
         let nodes = self.postorder(root_id);
 
         // Map NodeId -> Split (set of leaves under this node)
-        let mut node_leaves: BTreeMap<usize, Split> = BTreeMap::new();
+        let mut node_leaves: BTreeMap<NodeId, Split> = BTreeMap::new();
 
         for node_id in nodes {
             let mut bitset = Split::with_capacity(num_leaves);
-            let Some(node) = self.get_node(node_id) else {
+            let Some(node) = self.node(node_id) else {
                 continue;
             };
 
@@ -184,8 +185,8 @@ impl TreeComparison for Tree {
         let leaf_map = check_leaves_and_build_map(self, other)?;
 
         // Get splits
-        let splits1 = self.get_splits(&leaf_map);
-        let splits2 = other.get_splits(&leaf_map);
+        let splits1 = self.splits(&leaf_map);
+        let splits2 = other.splits(&leaf_map);
 
         // Calculate symmetric difference size
         // |A \ B| + |B \ A| = (A union B) - (A intersect B)
@@ -204,8 +205,8 @@ impl TreeComparison for Tree {
         let leaf_map = check_leaves_and_build_map(self, other)?;
 
         // Get splits with values
-        let splits1 = self.get_splits_with_values(&leaf_map);
-        let splits2 = other.get_splits_with_values(&leaf_map);
+        let splits1 = self.splits_with_values(&leaf_map);
+        let splits2 = other.splits_with_values(&leaf_map);
 
         let (splits1, splits2) = if include_trivial {
             (splits1, splits2)
@@ -240,8 +241,8 @@ impl TreeComparison for Tree {
         let leaf_map = check_leaves_and_build_map(self, other)?;
 
         // Get splits with values
-        let splits1 = self.get_splits_with_values(&leaf_map);
-        let splits2 = other.get_splits_with_values(&leaf_map);
+        let splits1 = self.splits_with_values(&leaf_map);
+        let splits2 = other.splits_with_values(&leaf_map);
 
         let (splits1, splits2) = if include_trivial {
             (splits1, splits2)
@@ -285,7 +286,7 @@ fn filter_trivial_splits(
 
 /// Compute RF, weighted RF, and Kuhner-Felsenstein metrics as formatted strings.
 ///
-/// Reuses the leaf map and per-tree splits (2 `get_splits_with_values` calls
+/// Reuses the leaf map and per-tree splits (2 `splits_with_values` calls
 /// instead of 6) to avoid redundant work when all three metrics are needed.
 ///
 /// # Errors
@@ -301,8 +302,8 @@ pub fn compute_tree_metrics(
     let num_leaves = leaf_map.len();
 
     // Compute splits-with-values once per tree (2 calls, was 6).
-    let raw_sv1 = t1.get_splits_with_values(&leaf_map);
-    let raw_sv2 = t2.get_splits_with_values(&leaf_map);
+    let raw_sv1 = t1.splits_with_values(&leaf_map);
+    let raw_sv2 = t2.splits_with_values(&leaf_map);
 
     // RF always uses non-trivial split keys (matches robinson_foulds()).
     let is_nontrivial = |count: usize| count > 1 && count < num_leaves.saturating_sub(1);

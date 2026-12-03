@@ -1,6 +1,7 @@
 use anyhow::Context;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use necom::phylo::tree::Tree;
+use necom::phylo::NodeId;
 use std::collections::BTreeMap;
 use std::io::Write;
 
@@ -73,7 +74,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     for tree in &mut trees {
         // ids with names
-        let id_of: BTreeMap<_, _> = tree.get_name_id();
+        let id_of: BTreeMap<_, _> = tree.name_id();
         let duplicates = necom::phylo::tree::stat::duplicate_names(tree);
 
         // all IDs to be modified
@@ -98,7 +99,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             for name in &lca_names {
                 super::common::warn_duplicate_name(&duplicates, name);
             }
-            let lca_ids: Vec<usize> = lca_names
+            let lca_ids: Vec<NodeId> = lca_names
                 .iter()
                 .filter_map(|name| id_of.get(*name).copied())
                 .collect();
@@ -110,7 +111,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
                 continue;
             }
 
-            let x = tree.get_lca(&lca_ids)?;
+            let x = tree.lca(&lca_ids)?;
             let rename = renames.get(len_names + i).ok_or_else(|| {
                 anyhow::anyhow!("rename entry missing at index {}", len_names + i)
             })?;

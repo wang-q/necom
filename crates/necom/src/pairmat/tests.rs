@@ -1,4 +1,4 @@
-use super::condensed::{get_condensed_index, CondensedMatrix};
+use super::condensed::{condensed_index, CondensedMatrix};
 use super::named::NamedMatrix;
 use super::scoring::ScoringMatrix;
 use super::transform::{TransformMethod, TransformSpec};
@@ -13,12 +13,12 @@ fn test_condensed_matrix_indexing() {
     // (1,3) -> 4
     // (2,3) -> 5
     let m = CondensedMatrix::new(4);
-    assert_eq!(get_condensed_index(m.size(), 0, 1), 0);
-    assert_eq!(get_condensed_index(m.size(), 0, 2), 1);
-    assert_eq!(get_condensed_index(m.size(), 0, 3), 2);
-    assert_eq!(get_condensed_index(m.size(), 1, 2), 3);
-    assert_eq!(get_condensed_index(m.size(), 1, 3), 4);
-    assert_eq!(get_condensed_index(m.size(), 2, 3), 5);
+    assert_eq!(condensed_index(m.size(), 0, 1), 0);
+    assert_eq!(condensed_index(m.size(), 0, 2), 1);
+    assert_eq!(condensed_index(m.size(), 0, 3), 2);
+    assert_eq!(condensed_index(m.size(), 1, 2), 3);
+    assert_eq!(condensed_index(m.size(), 1, 3), 4);
+    assert_eq!(condensed_index(m.size(), 2, 3), 5);
 }
 
 #[test]
@@ -154,8 +154,7 @@ fn test_named_matrix_from_parts_roundtrip() {
     assert_eq!(diags, Some(vec![1.0, 2.0, 3.0]));
 
     let rebuilt = NamedMatrix::from_parts(names, matrix, diags).unwrap();
-    let rebuilt_names: Vec<&str> =
-        rebuilt.get_names().iter().map(|s| s.as_str()).collect();
+    let rebuilt_names: Vec<&str> = rebuilt.names();
     assert_eq!(rebuilt_names, vec!["A", "B", "C"]);
     assert_eq!(rebuilt.get(0, 1), Some(0.25));
     assert_eq!(rebuilt.get(0, 2), Some(0.5));
@@ -167,7 +166,7 @@ fn test_named_matrix_from_parts_roundtrip() {
     // A second round trip is stable.
     let (names2, matrix2, diags2) = rebuilt.into_parts();
     let twice = NamedMatrix::from_parts(names2, matrix2, diags2).unwrap();
-    assert_eq!(twice.get_index("B"), Some(1));
+    assert_eq!(twice.index_of("B"), Some(1));
     assert_eq!(twice.get(1, 1), Some(2.0));
 }
 
@@ -230,14 +229,7 @@ fn test_from_relaxed_phylip_utf8_bom_header() {
     let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
     assert_eq!(matrix.size(), 2);
     assert!((matrix.get(0, 1).unwrap() - 0.1).abs() < 1e-6);
-    assert_eq!(
-        matrix
-            .get_names()
-            .iter()
-            .map(|name| name.as_str())
-            .collect::<Vec<_>>(),
-        vec!["A", "B"]
-    );
+    assert_eq!(matrix.names(), vec!["A", "B"]);
 }
 
 #[test]
@@ -249,14 +241,7 @@ fn test_from_relaxed_phylip_leading_blank_lines() {
 
     let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
     assert_eq!(matrix.size(), 2);
-    assert_eq!(
-        matrix
-            .get_names()
-            .iter()
-            .map(|name| name.as_str())
-            .collect::<Vec<_>>(),
-        vec!["A", "B"]
-    );
+    assert_eq!(matrix.names(), vec!["A", "B"]);
 }
 
 #[test]
@@ -632,7 +617,7 @@ fn test_from_relaxed_phylip_basic_full_matrix() {
     tmp.flush().unwrap();
 
     let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
-    assert_eq!(matrix.get_names(), vec!["A", "B", "C"]);
+    assert_eq!(matrix.names(), vec!["A", "B", "C"]);
     assert_eq!(matrix.get_by_name("A", "B"), Some(1.0));
     assert_eq!(matrix.get_by_name("A", "C"), Some(2.0));
     assert_eq!(matrix.get_by_name("B", "C"), Some(3.0));
@@ -790,7 +775,7 @@ fn test_empty_matrix_boundary() {
 
     let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
     assert_eq!(matrix.size(), 0);
-    assert!(matrix.get_names().is_empty());
+    assert!(matrix.names().is_empty());
 
     // write_phylip_matrix should emit just the count line "0\n".
     let mut buf = Vec::new();
@@ -926,7 +911,7 @@ fn test_single_element_matrix_boundary() {
 
     let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
     assert_eq!(matrix.size(), 1);
-    assert_eq!(matrix.get_names(), vec!["A"]);
+    assert_eq!(matrix.names(), vec!["A"]);
 
     // No off-diagonal elements; get(0,0) returns the stored diagonal.
     assert_eq!(matrix.get(0, 0), Some(0.0));
@@ -1131,7 +1116,7 @@ fn test_from_relaxed_phylip_numeric_name_with_values() {
 
     let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
     assert_eq!(matrix.size(), 2);
-    assert_eq!(matrix.get_names(), vec!["123", "456"]);
+    assert_eq!(matrix.names(), vec!["123", "456"]);
     assert_eq!(matrix.get_by_name("123", "456"), Some(0.5));
 }
 
@@ -1147,7 +1132,7 @@ fn test_from_relaxed_phylip_numeric_name_after_header() {
 
     let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
     assert_eq!(matrix.size(), 2);
-    assert_eq!(matrix.get_names(), vec!["123", "456"]);
+    assert_eq!(matrix.names(), vec!["123", "456"]);
     assert_eq!(matrix.get_by_name("123", "456"), Some(0.5));
 }
 
@@ -1189,7 +1174,7 @@ fn test_from_relaxed_phylip_numeric_header_ambiguity_warning() {
 
     let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
     assert_eq!(matrix.size(), 2);
-    assert_eq!(matrix.get_names(), vec!["3", "4"]);
+    assert_eq!(matrix.names(), vec!["3", "4"]);
     assert_eq!(matrix.get_by_name("3", "4"), Some(0.2));
 }
 
@@ -1223,7 +1208,7 @@ fn test_scipy_squareform_roundtrip() {
         // Diagonal is zero by contract.
         assert_eq!(m.get(i, i), Some(0.0));
         for j in (i + 1)..n {
-            let idx = get_condensed_index(n, i, j);
+            let idx = condensed_index(n, i, j);
             assert_eq!(m.get(i, j), Some(data[idx]));
             // Symmetric access: get(j, i) must equal get(i, j).
             assert_eq!(m.get(j, i), m.get(i, j));

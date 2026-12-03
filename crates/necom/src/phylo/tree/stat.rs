@@ -1,16 +1,16 @@
-use super::Tree;
+use super::{Tree, Weighting};
 use crate::phylo::node::NodeId;
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BinaryHeap, HashMap, HashSet};
 
 /// Get IDs of all leaves in subtree rooted at `id`, in document order
 /// (left to right in the Newick string).
-pub fn get_leaves(tree: &Tree, id: NodeId) -> Vec<NodeId> {
+pub fn leaves(tree: &Tree, id: NodeId) -> Vec<NodeId> {
     let mut leaves = Vec::new();
     let mut stack = vec![id];
 
     while let Some(curr) = stack.pop() {
-        if let Some(node) = tree.get_node(curr) {
+        if let Some(node) = tree.node(curr) {
             if node.children.is_empty() {
                 leaves.push(curr);
             } else {
@@ -25,26 +25,26 @@ pub fn get_leaves(tree: &Tree, id: NodeId) -> Vec<NodeId> {
 }
 
 /// Get names of all leaves in subtree, in document order.
-pub fn get_leaf_names(tree: &Tree, id: NodeId) -> Vec<Option<&str>> {
-    get_leaves(tree, id)
+pub fn leaf_names(tree: &Tree, id: NodeId) -> Vec<Option<&str>> {
+    leaves(tree, id)
         .into_iter()
-        .map(|leaf_id| tree.get_node(leaf_id).and_then(|n| n.name.as_deref()))
+        .map(|leaf_id| tree.node(leaf_id).and_then(|n| n.name.as_deref()))
         .collect()
 }
 
 /// Return all node names in the tree, in document order.
-pub fn get_names(tree: &Tree) -> Vec<&str> {
-    let Some(root) = tree.get_root() else {
+pub fn names(tree: &Tree) -> Vec<&str> {
+    let Some(root) = tree.root() else {
         return Vec::new();
     };
     super::traversal::preorder(tree, root)
         .into_iter()
-        .filter_map(|id| tree.get_node(id).and_then(|n| n.name.as_deref()))
+        .filter_map(|id| tree.node(id).and_then(|n| n.name.as_deref()))
         .collect()
 }
 
 /// Return a map from node name to node ID.
-pub fn get_name_id(tree: &Tree) -> BTreeMap<String, NodeId> {
+pub fn name_id(tree: &Tree) -> BTreeMap<String, NodeId> {
     tree.nodes
         .iter()
         .filter(|n| !n.deleted)
@@ -71,7 +71,7 @@ pub fn duplicate_names(tree: &Tree) -> HashSet<String> {
 }
 
 /// Return a map from node ID to property value for a given key.
-pub fn get_property_values(tree: &Tree, key: &str) -> BTreeMap<NodeId, String> {
+pub fn property_values(tree: &Tree, key: &str) -> BTreeMap<NodeId, String> {
     tree.nodes
         .iter()
         .filter(|n| !n.deleted)
@@ -85,8 +85,8 @@ pub fn get_property_values(tree: &Tree, key: &str) -> BTreeMap<NodeId, String> {
 }
 
 /// Return the node ID with the longest edge length.
-pub fn get_node_with_longest_edge(tree: &Tree) -> Option<NodeId> {
-    let root_id = tree.get_root();
+pub fn node_with_longest_edge(tree: &Tree) -> Option<NodeId> {
+    let root_id = tree.root();
     tree.nodes
         .iter()
         .filter(|n| !n.deleted)
@@ -128,8 +128,8 @@ pub fn is_binary(tree: &Tree) -> bool {
 /// tree: a multifurcating root is reported as unrooted even though the tree is
 /// still directed.
 pub fn is_rooted(tree: &Tree) -> bool {
-    if let Some(root_id) = tree.get_root() {
-        if let Some(node) = tree.get_node(root_id) {
+    if let Some(root_id) = tree.root() {
+        if let Some(node) = tree.node(root_id) {
             return node.children.len() == 2;
         }
     }
@@ -142,12 +142,12 @@ pub fn is_rooted(tree: &Tree) -> bool {
 /// calculations and visualization commands use this to decide between
 /// patristic and topological units.
 pub fn has_branch_lengths(tree: &Tree) -> bool {
-    if let Some(root) = tree.get_root() {
+    if let Some(root) = tree.root() {
         let ids = tree.preorder(root);
         ids.iter().any(|&id| {
             id != root
                 && tree
-                    .get_node(id)
+                    .node(id)
                     .map(|n| n.finite_length() > 0.0)
                     .unwrap_or(false)
         })
@@ -158,8 +158,10 @@ pub fn has_branch_lengths(tree: &Tree) -> bool {
 
 /// Calculate diameter (longest path between any two nodes).
 ///
-/// `None` for an empty tree.
-pub fn diameter(tree: &Tree, weighted: bool) -> Option<f64> {
+/// [`Weighting::Weighted`] sums branch lengths, [`Weighting::Unweighted`]
+/// counts edges. `None` for an empty tree.
+pub fn diameter(tree: &Tree, weighting: Weighting) -> Option<f64> {
+    let weighted = weighting.is_weighted();
     #[derive(Clone, Copy)]
     struct Dist(f64);
 
@@ -183,7 +185,7 @@ pub fn diameter(tree: &Tree, weighted: bool) -> Option<f64> {
         }
     }
 
-    let root = tree.get_root()?;
+    let root = tree.root()?;
 
     let get_furthest = |start: NodeId| -> (NodeId, f64) {
         let mut dist = HashMap::new();
@@ -197,7 +199,7 @@ pub fn diameter(tree: &Tree, weighted: bool) -> Option<f64> {
                 continue;
             }
 
-            let Some(node) = tree.get_node(u) else {
+            let Some(node) = tree.node(u) else {
                 continue;
             };
             let mut neighbors = node.children.clone();
@@ -207,9 +209,7 @@ pub fn diameter(tree: &Tree, weighted: bool) -> Option<f64> {
 
             for v in neighbors {
                 let weight = if weighted {
-                    if let (Some(v_node), Some(u_node)) =
-                        (tree.get_node(v), tree.get_node(u))
-                    {
+                    if let (Some(v_node), Some(u_node)) = (tree.node(v), tree.node(u)) {
                         if v_node.parent == Some(u) {
                             v_node.finite_length()
                         } else {
@@ -242,13 +242,13 @@ pub fn diameter(tree: &Tree, weighted: bool) -> Option<f64> {
 }
 
 /// Compute height of each node (max distance to a leaf in its subtree).
-pub fn compute_node_heights(tree: &Tree) -> HashMap<NodeId, f64> {
-    let mut heights = HashMap::new();
+pub fn compute_node_heights(tree: &Tree) -> BTreeMap<NodeId, f64> {
+    let mut heights = BTreeMap::new();
 
-    if let Some(root) = tree.get_root() {
+    if let Some(root) = tree.root() {
         let post_order = super::traversal::postorder(tree, root);
         for &id in &post_order {
-            if let Some(node) = tree.get_node(id) {
+            if let Some(node) = tree.node(id) {
                 if node.children.is_empty() {
                     // Leaf
                     heights.insert(id, 0.0);
@@ -257,7 +257,7 @@ pub fn compute_node_heights(tree: &Tree) -> HashMap<NodeId, f64> {
                     for &child in &node.children {
                         let child_h = *heights.get(&child).unwrap_or(&0.0);
                         let edge_len =
-                            tree.get_node(child).map_or(0.0, |n| n.finite_length());
+                            tree.node(child).map_or(0.0, |n| n.finite_length());
                         let h = child_h + edge_len;
                         if h > max_h {
                             max_h = h;
@@ -274,7 +274,7 @@ pub fn compute_node_heights(tree: &Tree) -> HashMap<NodeId, f64> {
 /// Calculate inconsistency index for each node.
 pub fn calculate_inconsistency(
     tree: &Tree,
-    heights: &HashMap<NodeId, f64>,
+    heights: &BTreeMap<NodeId, f64>,
     depth: usize,
 ) -> HashMap<NodeId, f64> {
     super::balance::calculate_inconsistency(tree, heights, depth)
@@ -296,20 +296,20 @@ pub fn colless(tree: &Tree) -> Option<f64> {
 }
 
 /// Compute average clade distances for each internal node.
-pub fn compute_avg_clade_distances(tree: &Tree) -> HashMap<NodeId, f64> {
+pub fn compute_avg_clade_distances(tree: &Tree) -> BTreeMap<NodeId, f64> {
     super::balance::compute_avg_clade_distances(tree)
 }
 
 /// Compute cumulative branch-length distance from root to each node.
-pub fn compute_root_distances(tree: &Tree) -> HashMap<NodeId, f64> {
-    let mut dists = HashMap::new();
-    if let Some(root) = tree.get_root() {
+pub fn compute_root_distances(tree: &Tree) -> BTreeMap<NodeId, f64> {
+    let mut dists = BTreeMap::new();
+    if let Some(root) = tree.root() {
         let mut stack = vec![(root, 0.0)];
         while let Some((node_id, d)) = stack.pop() {
             dists.insert(node_id, d);
-            if let Some(node) = tree.get_node(node_id) {
+            if let Some(node) = tree.node(node_id) {
                 for &child in &node.children {
-                    let len = tree.get_node(child).map_or(0.0, |n| n.finite_length());
+                    let len = tree.node(child).map_or(0.0, |n| n.finite_length());
                     stack.push((child, d + len));
                 }
             }
@@ -319,11 +319,11 @@ pub fn compute_root_distances(tree: &Tree) -> HashMap<NodeId, f64> {
 }
 
 /// Return (min, max, avg) root-to-leaf distances. Empty tree returns (0, 0, 0).
-pub fn get_leaf_depth_stats(tree: &Tree) -> (f64, f64, f64) {
+pub fn leaf_depth_stats(tree: &Tree) -> (f64, f64, f64) {
     let root_dists = compute_root_distances(tree);
     let mut depths = Vec::new();
     for (id, dist) in root_dists {
-        if let Some(node) = tree.get_node(id) {
+        if let Some(node) = tree.node(id) {
             if node.children.is_empty() {
                 depths.push(dist);
             }
@@ -460,10 +460,10 @@ pub fn tree_summary(tree: &Tree) -> TreeSummary {
     let mut edges_with_length = 0usize;
     let mut edges_without_length = 0usize;
 
-    if let Some(root) = tree.get_root() {
+    if let Some(root) = tree.root() {
         let ids = tree.preorder(root);
         for id in ids {
-            let Some(node) = tree.get_node(id) else {
+            let Some(node) = tree.node(id) else {
                 continue;
             };
             nodes += 1;
@@ -524,7 +524,7 @@ mod tests {
     use crate::phylo::tree::Tree;
 
     #[test]
-    fn get_node_with_longest_edge_nan() {
+    fn node_with_longest_edge_nan() {
         // B has NaN length, C has a real length; the longest edge should be C.
         let mut tree = Tree::new();
         let root = tree.add_node();
@@ -535,14 +535,14 @@ mod tests {
         tree.add_child(root, a).unwrap();
         tree.add_child(root, b).unwrap();
         tree.add_child(root, c).unwrap();
-        tree.get_node_mut(a).unwrap().set_name("A");
-        tree.get_node_mut(b).unwrap().set_name("B");
-        tree.get_node_mut(b).unwrap().length = Some(f64::NAN);
-        tree.get_node_mut(c).unwrap().set_name("C");
-        tree.get_node_mut(c).unwrap().length = Some(5.0);
+        tree.node_mut(a).unwrap().set_name("A");
+        tree.node_mut(b).unwrap().set_name("B");
+        tree.node_mut(b).unwrap().length = Some(f64::NAN);
+        tree.node_mut(c).unwrap().set_name("C");
+        tree.node_mut(c).unwrap().length = Some(5.0);
 
-        let longest = get_node_with_longest_edge(&tree);
-        let c_id = tree.get_node_by_name("C").unwrap();
+        let longest = node_with_longest_edge(&tree);
+        let c_id = tree.node_by_name("C").unwrap();
         assert_eq!(longest, Some(c_id));
     }
 
@@ -559,7 +559,7 @@ mod tests {
     }
 
     #[test]
-    fn get_node_with_longest_edge_ignores_root() {
+    fn node_with_longest_edge_ignores_root() {
         let mut tree = Tree::new();
         let root = tree.add_node();
         let a = tree.add_node();
@@ -567,11 +567,11 @@ mod tests {
         let _ = tree.set_root(root);
         tree.add_child(root, a).unwrap();
         tree.add_child(root, b).unwrap();
-        tree.get_node_mut(root).unwrap().length = Some(100.0);
-        tree.get_node_mut(a).unwrap().length = Some(1.0);
-        tree.get_node_mut(b).unwrap().length = Some(2.0);
+        tree.node_mut(root).unwrap().length = Some(100.0);
+        tree.node_mut(a).unwrap().length = Some(1.0);
+        tree.node_mut(b).unwrap().length = Some(2.0);
 
-        let longest = get_node_with_longest_edge(&tree);
+        let longest = node_with_longest_edge(&tree);
         assert_eq!(longest, Some(b));
     }
 
@@ -580,7 +580,7 @@ mod tests {
         // ((A,B),(C,D)) - unweighted diameter is 4 edges between any two leaves
         // across the root (e.g., A to C).
         let tree = Tree::from_newick("((A,B),(C,D));").unwrap();
-        assert_eq!(diameter(&tree, false), Some(4.0));
+        assert_eq!(diameter(&tree, Weighting::Unweighted), Some(4.0));
     }
 
     #[test]
@@ -589,7 +589,7 @@ mod tests {
         // BFS would prefer the node discovered first, but the true weighted
         // diameter is the longest root-to-leaf path sum: B -> root -> D = 0.9.
         let tree = Tree::from_newick("((A:0.1,B:0.5):0.2,(C:0.1,D:0.1):0.1);").unwrap();
-        let diam = diameter(&tree, true).expect("non-empty tree");
+        let diam = diameter(&tree, Weighting::Weighted).expect("non-empty tree");
         assert!(
             (diam - 0.9).abs() < 1e-9,
             "expected diameter 0.9, got {}",

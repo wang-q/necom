@@ -198,7 +198,7 @@ fn load_targets(
         let matrix =
             NamedMatrix::from_relaxed_phylip_reader(crate::libs::io::reader(path)?)?;
         let matrix_names: HashSet<String> =
-            matrix.get_names().into_iter().cloned().collect();
+            matrix.names().into_iter().map(str::to_string).collect();
         for partition in partitions {
             ensure_names_cover_partition(partition, &matrix_names, "--matrix")?;
         }
@@ -210,7 +210,7 @@ fn load_targets(
     let tree = if let Some(path) = args.get_one::<String>("tree") {
         let tree = load_single_tree(path)?;
         let tree_names: HashSet<String> = tree
-            .get_leaf_names()
+            .leaf_names()
             .into_iter()
             .flatten()
             .map(str::to_string)

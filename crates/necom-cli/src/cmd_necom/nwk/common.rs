@@ -7,7 +7,7 @@ use clap::ArgMatches;
 use necom::phylo::node::{Node, NodeId};
 use necom::phylo::tree::escape_nhx_value;
 use necom::phylo::tree::stat::duplicate_names;
-use necom::phylo::tree::Tree;
+use necom::phylo::tree::{Tree, Weighting};
 use regex::RegexBuilder;
 use std::fmt::Write as _;
 
@@ -44,14 +44,14 @@ pub(crate) fn format_label_columns(
                 let _ = write!(
                     out,
                     "\t{}",
-                    node.get_property("T").map(|s| s.as_str()).unwrap_or("")
+                    node.property("T").map(|s| s.as_str()).unwrap_or("")
                 );
             }
             "species" => {
                 let _ = write!(
                     out,
                     "\t{}",
-                    node.get_property("S").map(|s| s.as_str()).unwrap_or("")
+                    node.property("S").map(|s| s.as_str()).unwrap_or("")
                 );
             }
             "full" => {
@@ -99,7 +99,7 @@ fn collect_name_selection(
     name_list_key: &str,
     regex_key: &str,
 ) -> anyhow::Result<BTreeSet<NodeId>> {
-    let id_of: BTreeMap<_, _> = tree.get_name_id();
+    let id_of: BTreeMap<_, _> = tree.name_id();
     let duplicates = duplicate_names(tree);
     let mut ids = BTreeSet::new();
 
@@ -163,7 +163,7 @@ pub(crate) fn match_names(
         || args.try_contains_id("regex").unwrap_or(false);
 
     if !has_selector && default_to_all {
-        ids = tree.get_name_id().values().cloned().collect();
+        ids = tree.name_id().values().cloned().collect();
     }
 
     // Include all descendants of internal nodes
@@ -172,11 +172,11 @@ pub(crate) fn match_names(
     if is_descendants {
         let internal_ids: Vec<NodeId> = ids
             .iter()
-            .filter(|&&id| tree.get_node(id).map(|n| !n.is_leaf()).unwrap_or(false))
+            .filter(|&&id| tree.node(id).map(|n| !n.is_leaf()).unwrap_or(false))
             .copied()
             .collect();
         for id in &internal_ids {
-            for sid in tree.get_subtree(*id) {
+            for sid in tree.subtree(*id) {
                 ids.insert(sid);
             }
         }
@@ -196,13 +196,13 @@ pub(crate) fn match_positions(
     // all matched IDs
     let mut ids = BTreeSet::new();
 
-    let Some(root_id) = tree.get_root() else {
+    let Some(root_id) = tree.root() else {
         anyhow::bail!("tree has no root; cannot select nodes");
     };
     let preorder_ids = tree.preorder(root_id);
 
     preorder_ids.iter().for_each(|id| {
-        if let Some(node) = tree.get_node(*id) {
+        if let Some(node) = tree.node(*id) {
             if node.is_leaf() && !skip_leaf {
                 ids.insert(*id);
             }
@@ -226,7 +226,7 @@ pub(crate) fn match_nodes_and_lca(
     node_key: &str,
     lca_key: &str,
 ) -> anyhow::Result<BTreeSet<NodeId>> {
-    let id_of: BTreeMap<_, _> = tree.get_name_id();
+    let id_of: BTreeMap<_, _> = tree.name_id();
     let duplicates = duplicate_names(tree);
     let mut ids = collect_name_selection(tree, args, node_key, "name_list", "regex")?;
 
@@ -251,7 +251,7 @@ pub(crate) fn match_nodes_and_lca(
                 );
                 continue;
             }
-            let ancestor = tree.get_lca(&lca_ids)?;
+            let ancestor = tree.lca(&lca_ids)?;
             ids.insert(ancestor);
         }
     }
@@ -262,8 +262,8 @@ pub(crate) fn match_nodes_and_lca(
 /// Compute tree height for display, returning 0.0 when branch lengths are not used.
 pub(crate) fn display_height(tree: &Tree, use_branch_length: bool) -> f64 {
     if use_branch_length {
-        tree.get_root()
-            .and_then(|r| tree.get_height(r, true))
+        tree.root()
+            .and_then(|r| tree.height(r, Weighting::Weighted))
             .unwrap_or(0.0)
     } else {
         0.0
@@ -311,8 +311,8 @@ mod tests {
 
     /// Resolve a leaf by name; the label formatter takes a borrowed node.
     fn leaf_named<'a>(tree: &'a Tree, name: &str) -> &'a Node {
-        let id = tree.get_node_by_name(name).expect("leaf exists");
-        tree.get_node(id).expect("leaf id resolves")
+        let id = tree.node_by_name(name).expect("leaf exists");
+        tree.node(id).expect("leaf id resolves")
     }
 
     #[test]
@@ -357,10 +357,10 @@ mod tests {
         let out = format_label_columns(node, "A", &cols).unwrap();
         let newick = format!("{};", out.replace('\t', ""));
         let tree = Tree::from_newick(&newick).unwrap();
-        let root = tree.get_root().unwrap();
-        let parsed = tree.get_node(root).unwrap();
+        let root = tree.root().unwrap();
+        let parsed = tree.node(root).unwrap();
         assert_eq!(
-            parsed.get_property("comment").map(|s| s.as_str()),
+            parsed.property("comment").map(|s| s.as_str()),
             Some("a]b\\c:d=e;f,g")
         );
     }

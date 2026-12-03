@@ -191,10 +191,10 @@ pub fn transform_matrix(
     // Get original diagonals (used for normalize and for transforming diagonal elements).
     // Missing diagonals are treated as zeros.
     let diags: Vec<f32> = result
-        .get_diags()
-        .cloned()
+        .diags()
+        .map(<[f32]>::to_vec)
         .unwrap_or_else(|| vec![0.0; size]);
-    let has_diags = result.get_diags().is_some();
+    let has_diags = result.diags().is_some();
 
     // Warn if normalize is requested but diagonals are missing, non-positive,
     // or non-finite. Any of these conditions trigger the `d_i <= 1e-9` branch

@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 
 use super::Tree;
 use crate::phylo::node::NodeId;
@@ -15,10 +15,10 @@ pub fn cherries(tree: &Tree) -> usize {
         // Cherry: internal node with 2 leaf children
         if node.children.len() == 2 {
             // Children may point to deleted nodes in malformed trees; skip those.
-            let Some(c1) = tree.get_node(node.children[0]) else {
+            let Some(c1) = tree.node(node.children[0]) else {
                 continue;
             };
-            let Some(c2) = tree.get_node(node.children[1]) else {
+            let Some(c2) = tree.node(node.children[1]) else {
                 continue;
             };
             if c1.children.is_empty() && c2.children.is_empty() {
@@ -34,12 +34,12 @@ pub fn cherries(tree: &Tree) -> usize {
 /// Returns `None` if the tree has no root.
 pub fn sackin(tree: &Tree) -> Option<f64> {
     // Sum of depths of leaves (number of edges from root)
-    let root = tree.get_root()?;
+    let root = tree.root()?;
     let mut sum_depth = 0.0;
     let mut stack = vec![(root, 0)];
 
     while let Some((id, depth)) = stack.pop() {
-        if let Some(node) = tree.get_node(id) {
+        if let Some(node) = tree.node(id) {
             if node.children.is_empty() {
                 sum_depth += depth as f64;
             } else {
@@ -57,13 +57,13 @@ pub fn sackin(tree: &Tree) -> Option<f64> {
 /// Only defined for bifurcating trees. Returns `None` if the tree has no root.
 pub fn colless(tree: &Tree) -> Option<f64> {
     // Sum |nL - nR| for all internal nodes. Only defined for bifurcating trees.
-    let root = tree.get_root()?;
+    let root = tree.root()?;
     let mut leaf_counts: HashMap<NodeId, usize> = HashMap::new();
     let post_order = super::traversal::postorder(tree, root);
     let mut sum_diff = 0.0;
 
     for &id in &post_order {
-        if let Some(node) = tree.get_node(id) {
+        if let Some(node) = tree.node(id) {
             if node.children.is_empty() {
                 leaf_counts.insert(id, 1);
             } else {
@@ -93,20 +93,20 @@ pub fn colless(tree: &Tree) -> Option<f64> {
 ///
 /// Returns a map from node ID to the average distance for the clade rooted at
 /// that node.
-pub fn compute_avg_clade_distances(tree: &Tree) -> HashMap<NodeId, f64> {
+pub fn compute_avg_clade_distances(tree: &Tree) -> BTreeMap<NodeId, f64> {
     struct Stat {
         s: f64,
         d: f64,
         n: usize,
     }
 
-    let mut avg_dists = HashMap::new();
+    let mut avg_dists = BTreeMap::new();
     let mut stats: HashMap<NodeId, Stat> = HashMap::new();
 
-    if let Some(root) = tree.get_root() {
+    if let Some(root) = tree.root() {
         let post_order = super::traversal::postorder(tree, root);
         for &id in &post_order {
-            if let Some(node) = tree.get_node(id) {
+            if let Some(node) = tree.node(id) {
                 if node.children.is_empty() {
                     stats.insert(
                         id,
@@ -125,7 +125,7 @@ pub fn compute_avg_clade_distances(tree: &Tree) -> HashMap<NodeId, f64> {
                     for &child in &node.children {
                         if let Some(st) = stats.get(&child) {
                             let len =
-                                tree.get_node(child).map_or(0.0, |n| n.finite_length());
+                                tree.node(child).map_or(0.0, |n| n.finite_length());
                             let d_child_ext = st.d + st.n as f64 * len;
 
                             let cross =
@@ -166,7 +166,7 @@ pub fn compute_avg_clade_distances(tree: &Tree) -> HashMap<NodeId, f64> {
 /// `inconsistent(Z, d)`, where `d` counts the node itself as the first level.
 pub fn calculate_inconsistency(
     tree: &Tree,
-    heights: &HashMap<NodeId, f64>,
+    heights: &BTreeMap<NodeId, f64>,
     depth: usize,
 ) -> HashMap<NodeId, f64> {
     let mut inconsistency = HashMap::new();
@@ -177,8 +177,9 @@ pub fn calculate_inconsistency(
     // However, the function needs random access to `heights`.
 
     // We can iterate 0..tree.nodes.len()
-    for id in 0..tree.nodes.len() {
-        if let Some(node) = tree.get_node(id) {
+    for raw_id in 0..tree.nodes.len() {
+        let id = NodeId::new(raw_id);
+        if let Some(node) = tree.node(id) {
             if node.children.is_empty() {
                 continue;
             }
@@ -195,9 +196,9 @@ pub fn calculate_inconsistency(
                 if d >= depth.saturating_sub(1) {
                     continue;
                 }
-                if let Some(curr_node) = tree.get_node(curr) {
+                if let Some(curr_node) = tree.node(curr) {
                     for &child in &curr_node.children {
-                        if let Some(child_node) = tree.get_node(child) {
+                        if let Some(child_node) = tree.node(child) {
                             if !child_node.children.is_empty() {
                                 let ch = *heights.get(&child).unwrap_or(&0.0);
                                 sub_heights.push(ch);
@@ -242,9 +243,9 @@ mod tests {
     fn inconsistency_window_counts_the_node_itself() {
         let tree = nested_tree();
         let heights = compute_node_heights(&tree);
-        let root = tree.get_root().unwrap();
-        let x = tree.get_node(root).unwrap().children[0];
-        let y = tree.get_node(x).unwrap().children[0];
+        let root = tree.root().unwrap();
+        let x = tree.node(root).unwrap().children[0];
+        let y = tree.node(x).unwrap().children[0];
 
         // depth 2 = node plus one level below: Root sees {3, 2}.
         let d2 = calculate_inconsistency(&tree, &heights, 2);

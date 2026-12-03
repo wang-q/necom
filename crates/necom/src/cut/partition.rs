@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 
 use crate::clust::ClusterFormat;
@@ -58,7 +58,7 @@ impl std::fmt::Display for ClusterId {
 #[derive(Debug, Clone)]
 pub struct Partition {
     /// Map from Leaf NodeId to Cluster ID (1-based; `0` means unassigned).
-    pub(crate) assignment: HashMap<NodeId, ClusterId>,
+    pub(crate) assignment: BTreeMap<NodeId, ClusterId>,
 }
 
 /// Two partitions are equal when they assign every leaf to the same cluster.
@@ -80,7 +80,7 @@ impl Partition {
     /// Create a new empty partition.
     pub fn new() -> Self {
         Self {
-            assignment: HashMap::new(),
+            assignment: BTreeMap::new(),
         }
     }
 
@@ -89,7 +89,9 @@ impl Partition {
     /// Cluster ID [`ClusterId::UNASSIGNED`] marks unassigned leaves and is not
     /// counted by [`num_clusters`](Self::num_clusters).
     pub fn from_assignment(assignment: HashMap<NodeId, ClusterId>) -> Self {
-        Self { assignment }
+        Self {
+            assignment: assignment.into_iter().collect(),
+        }
     }
 
     /// Build a partition from raw 1-based cluster numbers.
@@ -99,7 +101,7 @@ impl Partition {
     pub(crate) fn from_raw_assignment(
         assignment: HashMap<NodeId, usize>,
     ) -> anyhow::Result<Self> {
-        let mut out = HashMap::with_capacity(assignment.len());
+        let mut out = BTreeMap::new();
         for (leaf, cid) in assignment {
             out.insert(leaf, ClusterId::from_usize(cid)?);
         }
@@ -107,7 +109,10 @@ impl Partition {
     }
 
     /// Read-only view of the leaf-to-cluster assignment.
-    pub fn assignment(&self) -> &HashMap<NodeId, ClusterId> {
+    ///
+    /// The map is a `BTreeMap`, so iteration is ordered by leaf id and two
+    /// runs over the same tree produce byte-identical output.
+    pub fn assignment(&self) -> &BTreeMap<NodeId, ClusterId> {
         &self.assignment
     }
 
@@ -132,8 +137,8 @@ impl Partition {
     /// Returns a map where keys are cluster IDs and values are lists of Leaf
     /// NodeIds. Keys are normally 1-based; a [`ClusterId::UNASSIGNED`] key
     /// appears only when some leaves were left unassigned.
-    pub fn clusters(&self) -> HashMap<ClusterId, Vec<NodeId>> {
-        let mut clusters = HashMap::new();
+    pub fn clusters(&self) -> BTreeMap<ClusterId, Vec<NodeId>> {
+        let mut clusters = BTreeMap::new();
         for (&node_id, &cluster_id) in &self.assignment {
             clusters
                 .entry(cluster_id)
@@ -238,7 +243,7 @@ pub fn find_representative(
     cluster: &Cluster,
     tree: &Tree,
     rep_mode: RepMode,
-    root_dists: &HashMap<NodeId, f64>,
+    root_dists: &BTreeMap<NodeId, f64>,
 ) -> Option<usize> {
     let members = &cluster.members;
     if members.is_empty() {
@@ -280,7 +285,7 @@ pub fn partition_to_clusters(
     let root_dists = if rep_mode == RepMode::Root {
         crate::phylo::tree::stat::compute_root_distances(tree)
     } else {
-        HashMap::new()
+        BTreeMap::new()
     };
 
     // Cluster ID 0 is reserved for unassigned leaves. To preserve the
@@ -300,7 +305,7 @@ pub fn partition_to_clusters(
         }
         let mut member_info: Vec<(NodeId, String)> = Vec::with_capacity(members.len());
         for &mid in members {
-            if let Some(node) = tree.get_node(mid) {
+            if let Some(node) = tree.node(mid) {
                 let name = node.name.clone().unwrap_or_else(|| format!("Leaf_{}", mid));
                 member_info.push((mid, name));
             }
@@ -317,17 +322,17 @@ pub fn partition_to_clusters(
 
     unassigned.sort_by(|a, b| {
         let name_a = tree
-            .get_node(*a)
+            .node(*a)
             .and_then(|n| n.name.clone())
             .unwrap_or_else(|| format!("Leaf_{}", a));
         let name_b = tree
-            .get_node(*b)
+            .node(*b)
             .and_then(|n| n.name.clone())
             .unwrap_or_else(|| format!("Leaf_{}", b));
         name_a.cmp(&name_b)
     });
     for &mid in &unassigned {
-        if let Some(node) = tree.get_node(mid) {
+        if let Some(node) = tree.node(mid) {
             let name = node.name.clone().unwrap_or_else(|| format!("Leaf_{}", mid));
             clusters.push(Cluster {
                 members: vec![(mid, name.clone())],
@@ -384,7 +389,7 @@ pub fn partition_to_labels(
             continue;
         }
         let node = tree
-            .get_node(node_id)
+            .node(node_id)
             .ok_or_else(|| anyhow::anyhow!("node {} not found or deleted", node_id))?;
         let name = node
             .name
@@ -481,7 +486,7 @@ pub fn format_scan_rows(
         if let Some(members) = clusters_map.get(&cid) {
             let mut member_names: Vec<String> = Vec::with_capacity(members.len());
             for &mid in members {
-                if let Some(node) = tree.get_node(mid) {
+                if let Some(node) = tree.node(mid) {
                     let name =
                         node.name.clone().unwrap_or_else(|| format!("Leaf_{}", mid));
                     member_names.push(name);
@@ -510,12 +515,17 @@ mod tests {
         ClusterId::from_u32(n)
     }
 
+    /// Shorthand for the arena indices these tests write by hand.
+    fn nid(n: usize) -> NodeId {
+        NodeId::new(n)
+    }
+
     #[test]
     fn test_partition_to_labels_uses_names() {
         let tree = parse_tree("((A:1,B:1):1,C:1);");
         let mut part = Partition::new();
-        for id in tree.get_leaves() {
-            let name = tree.get_node(id).unwrap().name.clone().unwrap();
+        for id in tree.leaves() {
+            let name = tree.node(id).unwrap().name.clone().unwrap();
             let cid = if name == "C" { cid(2) } else { cid(1) };
             part.assignment.insert(id, cid);
         }
@@ -531,9 +541,9 @@ mod tests {
     fn test_partition_to_labels_skips_unassigned_and_names_unnamed() {
         let tree = parse_tree("((:1,:1):1,C:1);");
         let unnamed: Vec<_> = tree
-            .get_leaves()
+            .leaves()
             .into_iter()
-            .filter(|&id| tree.get_node(id).unwrap().name.is_none())
+            .filter(|&id| tree.node(id).unwrap().name.is_none())
             .collect();
         assert_eq!(unnamed.len(), 2);
 
@@ -552,9 +562,9 @@ mod tests {
         let mut part = Partition::new();
         assert_eq!(part.stats(), (0, 0, 0, 0));
 
-        part.assignment.insert(0, cid(1));
-        part.assignment.insert(1, cid(1));
-        part.assignment.insert(2, cid(2));
+        part.assignment.insert(nid(0), cid(1));
+        part.assignment.insert(nid(1), cid(1));
+        part.assignment.insert(nid(2), cid(2));
         assert_eq!(part.stats(), (2, 1, 1, 2));
     }
 
@@ -563,10 +573,10 @@ mod tests {
         // Cluster IDs 1, 3, 5 (non-contiguous). sizes.len() = 3, but a naive
         // max-id implementation would report 5.
         let mut part = Partition::new();
-        part.assignment.insert(0, cid(1));
-        part.assignment.insert(1, cid(1));
-        part.assignment.insert(2, cid(3));
-        part.assignment.insert(3, cid(5));
+        part.assignment.insert(nid(0), cid(1));
+        part.assignment.insert(nid(1), cid(1));
+        part.assignment.insert(nid(2), cid(3));
+        part.assignment.insert(nid(3), cid(5));
         // (num_clusters, singletons, non_singletons, max_size)
         // Cluster 1 has 2 members (non-singleton); clusters 3 and 5 have 1 each.
         assert_eq!(part.stats(), (3, 2, 1, 2));
@@ -577,11 +587,11 @@ mod tests {
     fn test_partition_get_stats_with_unassigned() {
         // Cluster 0 is reserved for unassigned leaves and must not be counted.
         let mut part = Partition::new();
-        part.assignment.insert(0, cid(0)); // unassigned
-        part.assignment.insert(1, cid(0)); // unassigned
-        part.assignment.insert(2, cid(1)); // cluster 1 (size 1)
-        part.assignment.insert(3, cid(2)); // cluster 2 (size 2)
-        part.assignment.insert(4, cid(2));
+        part.assignment.insert(nid(0), cid(0)); // unassigned
+        part.assignment.insert(nid(1), cid(0)); // unassigned
+        part.assignment.insert(nid(2), cid(1)); // cluster 1 (size 1)
+        part.assignment.insert(nid(3), cid(2)); // cluster 2 (size 2)
+        part.assignment.insert(nid(4), cid(2));
         // 2 real clusters, 1 singleton, 1 non-singleton, max size 2.
         assert_eq!(part.stats(), (2, 1, 1, 2));
     }
@@ -589,10 +599,10 @@ mod tests {
     #[test]
     fn test_partition_from_assignment_recounts_clusters() {
         let mut assignment = HashMap::new();
-        assignment.insert(0, cid(1));
-        assignment.insert(1, cid(1));
-        assignment.insert(2, cid(3));
-        assignment.insert(3, cid(0)); // unassigned
+        assignment.insert(nid(0), cid(1));
+        assignment.insert(nid(1), cid(1));
+        assignment.insert(nid(2), cid(3));
+        assignment.insert(nid(3), cid(0)); // unassigned
         let part = Partition::from_assignment(assignment);
         assert_eq!(part.assignment().len(), 4);
         // Cluster IDs 1 and 3 are real; 0 is unassigned and not counted.
@@ -606,8 +616,8 @@ mod tests {
         let tree = parse_tree("((A:10,B:1):1,C:1);");
         let root_dists = crate::phylo::tree::stat::compute_root_distances(&tree);
         let members = vec![
-            (tree.get_node_by_name("A").unwrap(), "A".to_string()),
-            (tree.get_node_by_name("B").unwrap(), "B".to_string()),
+            (tree.node_by_name("A").unwrap(), "A".to_string()),
+            (tree.node_by_name("B").unwrap(), "B".to_string()),
         ];
         let cluster = Cluster {
             members,
@@ -623,8 +633,8 @@ mod tests {
         let tree = parse_tree("((A:1,B:1):1,C:1);");
         let root_dists = crate::phylo::tree::stat::compute_root_distances(&tree);
         let members = vec![
-            (tree.get_node_by_name("B").unwrap(), "B".to_string()),
-            (tree.get_node_by_name("A").unwrap(), "A".to_string()),
+            (tree.node_by_name("B").unwrap(), "B".to_string()),
+            (tree.node_by_name("A").unwrap(), "A".to_string()),
         ];
         let cluster = Cluster {
             members,
@@ -672,10 +682,10 @@ mod tests {
         // a swap(0, rep_idx) would produce.
         let clusters = vec![Cluster {
             members: vec![
-                (0, "A".to_string()),
-                (1, "B".to_string()),
-                (2, "C".to_string()),
-                (3, "D".to_string()),
+                (nid(0), "A".to_string()),
+                (nid(1), "B".to_string()),
+                (nid(2), "C".to_string()),
+                (nid(3), "D".to_string()),
             ],
             rep_index: Some(2),
         }];
@@ -689,9 +699,9 @@ mod tests {
         // original (alphabetical) member order.
         let clusters = vec![Cluster {
             members: vec![
-                (0, "A".to_string()),
-                (1, "B".to_string()),
-                (2, "C".to_string()),
+                (nid(0), "A".to_string()),
+                (nid(1), "B".to_string()),
+                (nid(2), "C".to_string()),
             ],
             rep_index: None,
         }];
@@ -704,10 +714,10 @@ mod tests {
         let tree = parse_tree("((A:1,B:1):1,(C:1,D:1):1);");
         let mut part = Partition::new();
         // Simulate dynamic-tree output: A,B in cluster 1; C,D unassigned (cluster 0).
-        let a = tree.get_node_by_name("A").unwrap();
-        let b = tree.get_node_by_name("B").unwrap();
-        let c = tree.get_node_by_name("C").unwrap();
-        let d = tree.get_node_by_name("D").unwrap();
+        let a = tree.node_by_name("A").unwrap();
+        let b = tree.node_by_name("B").unwrap();
+        let c = tree.node_by_name("C").unwrap();
+        let d = tree.node_by_name("D").unwrap();
         part.assignment.insert(a, cid(1));
         part.assignment.insert(b, cid(1));
         part.assignment.insert(c, cid(0));
@@ -727,10 +737,10 @@ mod tests {
         let tree = parse_tree("((A:1,B:1):1,(C:1,D:1):1);");
         let mut part = Partition::new();
         // Cluster 1: A,B. Cluster 0 (unassigned): C,D.
-        let a = tree.get_node_by_name("A").unwrap();
-        let b = tree.get_node_by_name("B").unwrap();
-        let c = tree.get_node_by_name("C").unwrap();
-        let d = tree.get_node_by_name("D").unwrap();
+        let a = tree.node_by_name("A").unwrap();
+        let b = tree.node_by_name("B").unwrap();
+        let c = tree.node_by_name("C").unwrap();
+        let d = tree.node_by_name("D").unwrap();
         part.assignment.insert(a, cid(1));
         part.assignment.insert(b, cid(1));
         part.assignment.insert(c, cid(0));
@@ -754,7 +764,7 @@ mod tests {
         // keeping one of them would drop a sample from every evaluation.
         let tree = parse_tree("((A:1,A:1):1,B:1);");
         let mut part = Partition::new();
-        for id in tree.get_leaves() {
+        for id in tree.leaves() {
             part.assignment.insert(id, cid(1));
         }
 
@@ -768,7 +778,7 @@ mod tests {
     fn test_partition_num_clusters_is_derived() {
         let tree = parse_tree("((A:1,B:1):1,C:1);");
         let mut assignment = std::collections::HashMap::new();
-        for id in tree.get_leaves() {
+        for id in tree.leaves() {
             assignment.insert(id, cid(1));
         }
 
@@ -779,14 +789,14 @@ mod tests {
         // Mutating the assignment is immediately visible in the count; there is
         // no cached value that can drift.
         let mut b = a.clone();
-        let extra = tree.get_leaves()[0];
+        let extra = tree.leaves()[0];
         b.assignment.insert(extra, cid(7));
         assert_eq!(b.num_clusters(), 2);
         assert_ne!(a, b, "different assignments must not compare equal");
 
         // Cluster 0 is not a cluster.
         let mut unassigned = Partition::new();
-        unassigned.assignment.insert(0, cid(0));
+        unassigned.assignment.insert(nid(0), cid(0));
         assert_eq!(unassigned.num_clusters(), 0);
     }
 }

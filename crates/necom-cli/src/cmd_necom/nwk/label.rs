@@ -1,6 +1,7 @@
 use anyhow::Context;
 use clap::{builder::PossibleValue, Arg, ArgAction, ArgMatches, Command};
 use necom::phylo::tree::Tree;
+use necom::phylo::NodeId;
 use std::collections::BTreeSet;
 use std::io::Write;
 
@@ -77,8 +78,8 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
         // Handle --root option
         if args.get_flag("root") {
-            let root_id = tree.get_root().context("tree has no root")?;
-            let root = tree.get_node(root_id).context("root node not found")?;
+            let root_id = tree.root().context("tree has no root")?;
+            let root = tree.node(root_id).context("root node not found")?;
             if let Some(name) = root.name() {
                 if !name.is_empty() {
                     let out_string =
@@ -107,10 +108,10 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         // All IDs matching names
         let ids_name = super::common::match_names(tree, args, true)?;
 
-        let ids: BTreeSet<usize> = ids_pos.intersection(&ids_name).cloned().collect();
+        let ids: BTreeSet<NodeId> = ids_pos.intersection(&ids_name).cloned().collect();
 
         // Print nothing if the selected nodes do not form a clade.
-        let ids_vec: Vec<usize> = ids.iter().cloned().collect();
+        let ids_vec: Vec<NodeId> = ids.iter().cloned().collect();
         if is_monophyly && !tree.is_clade(&ids_vec) {
             log::warn!(
                 "selected nodes do not form a clade (a clade requires at least two nodes); \
@@ -120,7 +121,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         }
 
         for id in ids.iter() {
-            let node = tree.get_node(*id).context("node not found")?;
+            let node = tree.node(*id).context("node not found")?;
             if let Some(x) = node.name().map(str::to_string) {
                 if !x.is_empty() {
                     let out_string =

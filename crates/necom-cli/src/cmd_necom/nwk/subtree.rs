@@ -1,6 +1,7 @@
 use anyhow::Context;
 use clap::{value_parser, Arg, ArgMatches, Command};
 use necom::phylo::tree::Tree;
+use necom::phylo::NodeId;
 use std::io::Write;
 
 /// Build the clap subcommand for subtree.
@@ -88,8 +89,8 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         }
 
         // Find LCA
-        let ids_vec: Vec<usize> = ids.iter().cloned().collect();
-        let mut sub_root_id = tree.get_lca(&ids_vec)?;
+        let ids_vec: Vec<NodeId> = ids.iter().cloned().collect();
+        let mut sub_root_id = tree.lca(&ids_vec)?;
 
         // Monophyly check: selected nodes must form a clade with at least two
         // terminal (leaf) nodes, matching the documented behavior.
@@ -102,7 +103,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             }
             let leaf_count = ids_vec
                 .iter()
-                .filter(|&&id| tree.get_node(id).map(|n| n.is_leaf()).unwrap_or(false))
+                .filter(|&&id| tree.node(id).map(|n| n.is_leaf()).unwrap_or(false))
                 .count();
             if leaf_count < 2 {
                 log::warn!(
@@ -117,7 +118,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             .get_one::<usize>("context")
             .ok_or_else(|| anyhow::anyhow!("missing required argument: context"))?;
         for _ in 0..context_levels {
-            if let Some(node) = tree.get_node(sub_root_id) {
+            if let Some(node) = tree.node(sub_root_id) {
                 if let Some(parent) = node.parent() {
                     sub_root_id = parent;
                 } else {
@@ -134,9 +135,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             let member_count = ids
                 .iter()
                 .filter(|&&id| {
-                    tree.get_node(id)
-                        .map(|n| n.name().is_some())
-                        .unwrap_or(false)
+                    tree.node(id).map(|n| n.name().is_some()).unwrap_or(false)
                 })
                 .count();
             tree.condense_subtree(sub_root_id, name, member_count)?;

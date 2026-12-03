@@ -39,27 +39,27 @@ fn test_tree_distance() {
 
     let a = tree.add_node();
     let b = tree.add_node();
-    tree.get_node_mut(a).unwrap().name = Some("A".to_string());
-    tree.get_node_mut(b).unwrap().name = Some("B".to_string());
+    tree.node_mut(a).unwrap().name = Some("A".to_string());
+    tree.node_mut(b).unwrap().name = Some("B".to_string());
     tree.add_child(g, a).unwrap();
     tree.add_child(g, b).unwrap();
 
-    tree.get_node_mut(a).unwrap().length = Some(2.0);
-    tree.get_node_mut(b).unwrap().length = Some(4.0);
-    tree.get_node_mut(g).unwrap().length = Some(2.0);
+    tree.node_mut(a).unwrap().length = Some(2.0);
+    tree.node_mut(b).unwrap().length = Some(4.0);
+    tree.node_mut(g).unwrap().length = Some(2.0);
 
     let td = TreeDistance::new(tree).unwrap();
 
     // Patristic distance A-B = 2 + 4 = 6.
-    assert_eq!(td.get_distance("A", "B"), Some(6.0));
+    assert_eq!(td.distance("A", "B"), Some(6.0));
 
     // Same-name query returns 0 (path of length zero from a node to itself).
-    assert_eq!(td.get_distance("A", "A"), Some(0.0));
+    assert_eq!(td.distance("A", "A"), Some(0.0));
 
     // Missing names report "no value" rather than a stand-in number.
-    assert_eq!(td.get_distance("A", "X"), None);
-    assert_eq!(td.get_distance("X", "A"), None);
-    assert_eq!(td.get_distance("X", "Y"), None);
+    assert_eq!(td.distance("A", "X"), None);
+    assert_eq!(td.distance("X", "A"), None);
+    assert_eq!(td.distance("X", "Y"), None);
 }
 
 #[test]
@@ -79,9 +79,9 @@ fn test_tree_distance_cladogram() {
     let tree = Tree::from_newick("((A:0.0,B:0.0):0.0,C:0.0);").unwrap();
     let td = TreeDistance::new(tree).unwrap();
 
-    assert_eq!(td.get_distance("A", "C"), Some(3.0));
-    assert_eq!(td.get_distance("A", "B"), Some(2.0));
-    assert_eq!(td.get_distance("A", "A"), Some(0.0));
+    assert_eq!(td.distance("A", "C"), Some(3.0));
+    assert_eq!(td.distance("A", "B"), Some(2.0));
+    assert_eq!(td.distance("A", "A"), Some(0.0));
 }
 
 #[test]
@@ -882,11 +882,11 @@ fn test_tree_distance_ignores_internal_node_names() {
     let td = TreeDistance::new(tree).unwrap();
 
     // A to leaf X: path A -> g -> root -> X = 2.0 + 2.0 + 1.0 = 5.0.
-    assert_eq!(td.get_distance("A", "X"), Some(5.0));
+    assert_eq!(td.distance("A", "X"), Some(5.0));
     // A to B: 2.0 + 4.0 = 6.0.
-    assert_eq!(td.get_distance("A", "B"), Some(6.0));
+    assert_eq!(td.distance("A", "B"), Some(6.0));
     // Internal node name alone should not resolve.
-    assert_eq!(td.get_distance("A", "g"), None);
+    assert_eq!(td.distance("A", "g"), None);
 }
 
 #[test]

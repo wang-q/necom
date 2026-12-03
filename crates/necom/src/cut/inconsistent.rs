@@ -17,7 +17,7 @@ pub fn cut_inconsistent(tree: &Tree, threshold: f64, depth: usize) -> Result<Par
     ensure_depth(depth)?;
 
     let root = tree
-        .get_root()
+        .root()
         .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
 
     // 1. Compute node heights
@@ -32,7 +32,7 @@ pub fn cut_inconsistent(tree: &Tree, threshold: f64, depth: usize) -> Result<Par
     let post_order = crate::phylo::tree::traversal::postorder(tree, root);
 
     for id in post_order {
-        if let Some(node) = tree.get_node(id) {
+        if let Some(node) = tree.node(id) {
             let my_inc = *inconsistencies.get(&id).unwrap_or(&0.0);
             let mut max_inc = my_inc;
 
@@ -59,7 +59,7 @@ pub fn cut_inconsistent(tree: &Tree, threshold: f64, depth: usize) -> Result<Par
         } else {
             // Violation somewhere in subtree.
             // Check children.
-            if let Some(node) = tree.get_node(node_id) {
+            if let Some(node) = tree.node(node_id) {
                 if node.children.is_empty() {
                     // Leaf has max_inc=0 usually.
                     clusters.push(node_id);
@@ -90,7 +90,7 @@ mod tests {
         let mut groups: HashMap<ClusterId, Vec<String>> = HashMap::new();
         for (&leaf_id, &cid) in &part.assignment {
             let name = tree
-                .get_node(leaf_id)
+                .node(leaf_id)
                 .and_then(|n| n.name.clone())
                 .unwrap_or_else(|| format!("Node_{}", leaf_id));
             groups.entry(cid).or_default().push(name);

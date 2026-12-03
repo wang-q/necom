@@ -115,7 +115,11 @@ impl std::fmt::Display for FeatureVector {
     }
 }
 
-/// Load feature vectors from a reader, optionally binarizing values to 0.0/1.0.
+/// Load feature vectors from a reader.
+///
+/// `is_bin` is `true` to binarize every value to `0.0`/`1.0` (non-zero becomes
+/// `1.0`) and `false` to keep the parsed values. Kept as a `bool` because it is
+/// a single switch, not a mode.
 ///
 /// Blank and `#` lines produce an empty vector and are skipped.
 ///
@@ -147,7 +151,10 @@ pub fn load_feature_vectors_from_reader<R: BufRead>(
     Ok(entries)
 }
 
-/// Load feature vectors from a file, optionally binarizing values to 0.0/1.0.
+/// Load feature vectors from a file.
+///
+/// `is_bin` is `true` to binarize every value to `0.0`/`1.0`, `false` to keep
+/// the parsed values.
 ///
 /// # Errors
 ///

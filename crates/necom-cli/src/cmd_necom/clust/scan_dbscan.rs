@@ -75,7 +75,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         opt_same,
         opt_missing,
     )?;
-    let names: Vec<String> = matrix.get_names().into_iter().cloned().collect();
+    let names: Vec<String> = matrix.names().into_iter().map(str::to_string).collect();
     let opt_min_points = resolve_min_points(args, names.len())?;
 
     // 3. Scan

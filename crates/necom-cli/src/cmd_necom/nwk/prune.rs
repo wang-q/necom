@@ -52,7 +52,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
                 Vec::new()
             } else {
                 let keep = algo::compute_keep_set(&tree, target_ids.iter().copied());
-                match tree.get_root() {
+                match tree.root() {
                     Some(root) => {
                         let all_ids = tree.levelorder(root);
                         all_ids

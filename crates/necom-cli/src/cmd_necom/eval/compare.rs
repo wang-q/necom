@@ -51,7 +51,7 @@ fn load_trees(infile: &str) -> anyhow::Result<Vec<Tree>> {
 /// partial output file behind.
 fn canonical_leaf_set(tree: &Tree) -> anyhow::Result<BTreeSet<String>> {
     let mut names = BTreeSet::new();
-    for name in tree.get_leaf_names() {
+    for name in tree.leaf_names() {
         let name =
             name.ok_or_else(|| anyhow::anyhow!("tree contains an unnamed leaf"))?;
         if !names.insert(name.to_string()) {

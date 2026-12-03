@@ -17,9 +17,9 @@ pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
     }
 
     let root = tree
-        .get_root()
+        .root()
         .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
-    let leaves = crate::phylo::tree::stat::get_leaves(tree, root);
+    let leaves = crate::phylo::tree::stat::leaves(tree, root);
     let n_leaves = leaves.len();
 
     if k >= n_leaves {
@@ -81,7 +81,7 @@ pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
             break;
         };
         let node = tree
-            .get_node(top.id)
+            .node(top.id)
             .ok_or_else(|| anyhow::anyhow!("node {} not found", top.id))?;
         if node.children.is_empty() {
             continue;
@@ -104,7 +104,7 @@ pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
             for &child in &children {
                 cut_children.insert(child);
                 if tree
-                    .get_node(child)
+                    .node(child)
                     .map(|n| !n.children.is_empty())
                     .unwrap_or(false)
                 {
@@ -137,7 +137,7 @@ pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
     let mut stack = vec![(root, 0usize)];
     while let Some((node_id, cluster_id)) = stack.pop() {
         let node = tree
-            .get_node(node_id)
+            .node(node_id)
             .ok_or_else(|| anyhow::anyhow!("node {} not found", node_id))?;
         if node.children.is_empty() {
             assignment.insert(node_id, cluster_id);
@@ -181,7 +181,7 @@ pub fn cut_height(tree: &Tree, h: f64) -> Result<Partition> {
     ensure_threshold("height", h)?;
 
     let root = tree
-        .get_root()
+        .root()
         .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
     let heights = compute_heights(tree, root)?;
 
@@ -191,7 +191,7 @@ pub fn cut_height(tree: &Tree, h: f64) -> Result<Partition> {
     while let Some(node_id) = stack.pop() {
         let height = heights[&node_id];
         let node = tree
-            .get_node(node_id)
+            .node(node_id)
             .ok_or_else(|| anyhow::anyhow!("node {} not found", node_id))?;
 
         if height <= h {
@@ -224,7 +224,7 @@ pub fn cut_root_dist(tree: &Tree, d: f64) -> Result<Partition> {
     ensure_threshold("root-dist", d)?;
 
     let root = tree
-        .get_root()
+        .root()
         .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
 
     // We traverse from root.
@@ -244,7 +244,7 @@ pub fn cut_root_dist(tree: &Tree, d: f64) -> Result<Partition> {
         }
 
         let node = tree
-            .get_node(node_id)
+            .node(node_id)
             .ok_or_else(|| anyhow::anyhow!("node {} not found", node_id))?;
 
         if node.children.is_empty() {
@@ -253,7 +253,7 @@ pub fn cut_root_dist(tree: &Tree, d: f64) -> Result<Partition> {
         } else {
             for &child in &node.children {
                 let child_node = tree
-                    .get_node(child)
+                    .node(child)
                     .ok_or_else(|| anyhow::anyhow!("node {} not found", child))?;
                 let len = child_node.finite_length();
                 let child_dist = dist + len;
@@ -287,7 +287,7 @@ mod tests {
         let mut groups: HashMap<ClusterId, Vec<String>> = HashMap::new();
         for (&leaf_id, &cid) in &part.assignment {
             let name = tree
-                .get_node(leaf_id)
+                .node(leaf_id)
                 .and_then(|n| n.name.clone())
                 .unwrap_or_else(|| format!("Node_{}", leaf_id));
             groups.entry(cid).or_default().push(name);

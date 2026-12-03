@@ -1,7 +1,61 @@
 use std::collections::BTreeMap;
 
-/// Index into the Tree's node arena (Copy, lightweight, no pointers).
-pub type NodeId = usize;
+/// Index into the [`Tree`](crate::phylo::Tree) node arena.
+///
+/// A `NodeId` is only meaningful for the tree that produced it. Two trees can
+/// hand out the same id for different nodes, and
+/// [`Tree::compact`](crate::phylo::Tree::compact) renumbers the arena, so every
+/// id obtained before a compaction must be treated as invalid afterwards.
+///
+/// The wrapper exists so that a node id cannot be confused with a leaf index
+/// ([`Split`](crate::phylo::Split) uses `usize`), a row number, or a
+/// cluster id. There is deliberately no `From<usize>`: turn a raw index into an
+/// id only through the tree (`add_node`, `node_by_name`, …), and read it
+/// back with [`NodeId::index`].
+///
+/// # Example
+///
+/// ```
+/// use necom::phylo::Tree;
+///
+/// let tree = Tree::from_newick("(A:1,B:2);")?;
+/// let root = tree.root().expect("parsed trees have a root");
+/// let first_child = tree.node(root).unwrap().children()[0];
+///
+/// assert_eq!(tree.node(root).unwrap().id(), root);
+/// assert_eq!(root.index() + 1, first_child.index());
+/// assert_eq!(usize::from(first_child), 1);
+/// # Ok::<(), necom::phylo::TreeError>(())
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct NodeId(usize);
+
+impl NodeId {
+    /// Wrap a raw arena index.
+    ///
+    /// Crate-internal: an id is only valid if the tree produced it.
+    pub(crate) fn new(index: usize) -> Self {
+        Self(index)
+    }
+
+    /// The raw arena index this id wraps.
+    pub fn index(self) -> usize {
+        self.0
+    }
+}
+
+impl From<NodeId> for usize {
+    fn from(id: NodeId) -> Self {
+        id.0
+    }
+}
+
+/// Prints the raw index, so error messages read `node 5 not found`.
+impl std::fmt::Display for NodeId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
 
 /// A node in a phylogenetic tree.
 #[derive(Debug, Clone)]
@@ -152,7 +206,7 @@ impl Node {
     }
 
     /// Get the value of a property by key.
-    pub fn get_property(&self, key: &str) -> Option<&String> {
+    pub fn property(&self, key: &str) -> Option<&String> {
         self.properties.as_ref().and_then(|p| p.get(key))
     }
 
@@ -168,8 +222,8 @@ mod tests {
 
     #[test]
     fn test_node_creation() {
-        let node = Node::new(10);
-        assert_eq!(node.id, 10);
+        let node = Node::new(NodeId::new(10));
+        assert_eq!(node.id.index(), 10);
         assert!(node.children.is_empty());
         assert!(node.name.is_none());
         assert!(node.length.is_none());
@@ -179,7 +233,9 @@ mod tests {
 
     #[test]
     fn test_builder_methods() {
-        let node = Node::new(1).with_name("Species_A").with_length(0.12345);
+        let node = Node::new(NodeId::new(1))
+            .with_name("Species_A")
+            .with_length(0.12345);
 
         assert_eq!(node.name, Some("Species_A".to_string()));
         assert_eq!(node.length, Some(0.12345));
@@ -187,53 +243,53 @@ mod tests {
 
     #[test]
     fn test_set_name() {
-        let mut node = Node::new(1);
+        let mut node = Node::new(NodeId::new(1));
         node.set_name("Species_B");
         assert_eq!(node.name, Some("Species_B".to_string()));
     }
 
     #[test]
     fn test_properties() {
-        let mut node = Node::new(1);
+        let mut node = Node::new(NodeId::new(1));
 
         // Test add_property
         node.add_property("key1", "value1");
-        assert_eq!(node.get_property("key1"), Some(&"value1".to_string()));
+        assert_eq!(node.property("key1"), Some(&"value1".to_string()));
 
         // Test add_property_from_str single
         node.add_property_from_str("key2=value2");
-        assert_eq!(node.get_property("key2"), Some(&"value2".to_string()));
+        assert_eq!(node.property("key2"), Some(&"value2".to_string()));
 
         // Test add_property_from_str multiple
         node.add_property_from_str("key3=value3:key4=value4");
-        assert_eq!(node.get_property("key3"), Some(&"value3".to_string()));
-        assert_eq!(node.get_property("key4"), Some(&"value4".to_string()));
+        assert_eq!(node.property("key3"), Some(&"value3".to_string()));
+        assert_eq!(node.property("key4"), Some(&"value4".to_string()));
 
         // Test overwrite
         node.add_property("key1", "new_value");
-        assert_eq!(node.get_property("key1"), Some(&"new_value".to_string()));
+        assert_eq!(node.property("key1"), Some(&"new_value".to_string()));
 
         // Test malformed string (should be ignored)
         node.add_property_from_str("malformed_entry");
-        assert_eq!(node.get_property("malformed_entry"), None);
+        assert_eq!(node.property("malformed_entry"), None);
 
         // Test malformed string with only key
         node.add_property_from_str("onlykey=");
-        assert_eq!(node.get_property("onlykey"), Some(&"".to_string()));
+        assert_eq!(node.property("onlykey"), Some(&"".to_string()));
     }
 
     #[test]
     fn test_is_leaf() {
-        let mut node = Node::new(1);
+        let mut node = Node::new(NodeId::new(1));
         assert!(node.is_leaf());
 
-        node.children.push(2);
+        node.children.push(NodeId::new(2));
         assert!(!node.is_leaf());
     }
 
     #[test]
     fn test_set_length_normalization() {
-        let mut node = Node::new(1);
+        let mut node = Node::new(NodeId::new(1));
 
         node.set_length(1.5);
         assert_eq!(node.length, Some(1.5));

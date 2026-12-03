@@ -1,6 +1,6 @@
 use anyhow::Context;
 use clap::{builder, Arg, ArgAction, ArgGroup, ArgMatches, Command, Id};
-use necom::phylo::tree::{algo, Tree};
+use necom::phylo::tree::{algo, SortOrder, Tree};
 use std::collections::HashSet;
 use std::io::Write;
 
@@ -146,7 +146,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             algo::optimal_leaf_order(tree, matrix)?;
         } else {
             if !names.is_empty() {
-                let leaf_name_vec = tree.get_leaf_names();
+                let leaf_name_vec = tree.leaf_names();
                 let leaf_names: HashSet<&str> =
                     leaf_name_vec.iter().filter_map(|n| *n).collect();
                 let missing: Vec<&str> = names
@@ -163,10 +163,24 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
                 algo::sort_by_list(tree, &names);
             }
             if default_an || !opt_an.is_empty() {
-                algo::sort_by_name(tree, opt_an == "alphanumeric_rev");
+                algo::sort_by_name(
+                    tree,
+                    if opt_an == "alphanumeric_rev" {
+                        SortOrder::Descending
+                    } else {
+                        SortOrder::Ascending
+                    },
+                );
             }
             if !opt_nd.is_empty() {
-                algo::ladderize(tree, opt_nd == "num_descendants_rev");
+                algo::ladderize(
+                    tree,
+                    if opt_nd == "num_descendants_rev" {
+                        SortOrder::Descending
+                    } else {
+                        SortOrder::Ascending
+                    },
+                );
             }
             if is_deladderize {
                 algo::deladderize(tree);
