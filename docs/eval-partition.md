@@ -68,6 +68,10 @@ clustering results from any source.
   centroids/medoids.
   The library reports these as "no value"; non-finite values arriving from other paths (e.g.
   `necom mat compare`) are rendered as `NA` for the same reason, keeping the TSV parseable.
+- External metrics are the exception: they follow scikit-learn and always return a number. Two
+  degenerate but identical partitions — every sample in one cluster, or every sample its own
+  cluster — score `1.0` on every normalized metric; `mi` is the exception within the row, being
+  the partition's entropy (`0` for a single cluster, `ln n` for all singletons).
 
 ## Core Metrics
 

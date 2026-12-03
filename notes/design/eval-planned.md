@@ -425,8 +425,8 @@ necom eval tree tree.nwk --dist matrix.phy --metrics cophenet > fit.tsv
 
 1. ✅ 创建 `crates/necom-cli/src/cmd_necom/eval/` 目录：已含 `mod.rs` + `compare.rs` + `partition.rs`（`tree.rs`
    尚未创建）。
-2. ✅ 顶层命令注册：[necom.rs](../../src/necom.rs) `.subcommand(cmd_necom::eval::make_subcommand())`、
-   [necom.rs](../../src/necom.rs) dispatch、[necom.rs](../../src/necom.rs) after_help 文本
+2. ✅ 顶层命令注册：[necom.rs](../../crates/necom-cli/src/necom.rs) `.subcommand(cmd_necom::eval::make_subcommand())`、
+   [necom.rs](../../crates/necom-cli/src/necom.rs) dispatch、[necom.rs](../../crates/necom-cli/src/necom.rs) after_help 文本
    `* eval - Metrics: compare, partition`。
 3. ☐ 实现 `necom eval tree` 的 Phase 1（几何核心），它没有已存在的 CLI 需要兼容。
 

@@ -19,7 +19,10 @@ to `stdout`.
 | `feature` | `FeatureVector` input type for pairwise scoring |
 | `linalg` | Distance and similarity primitives |
 
-All fallible functions return `anyhow::Result`.
+Every fallible function returns `necom::Result<T>`, whose error type is the
+`necom::Error` enum, so a caller can `match` on the failure kind instead of
+parsing a message. Newick syntax errors keep their own `TreeError` type and
+arrive wrapped in `Error::Parse`.
 
 ## Example
 
@@ -27,7 +30,7 @@ All fallible functions return `anyhow::Result`.
 use necom::clust::{linkage, to_tree, Linkage};
 use necom::pairmat::CondensedMatrix;
 
-fn main() -> anyhow::Result<()> {
+fn main() -> necom::Result<()> {
     // Condensed upper triangle: d(A,B) = 1, d(A,C) = 4, d(B,C) = 4.
     let matrix = CondensedMatrix::from_vec(3, vec![1.0, 4.0, 4.0])?;
     let steps = linkage(&matrix, Linkage::Average)?;
@@ -44,7 +47,8 @@ fn main() -> anyhow::Result<()> {
 
 * `NodeId` is an arena index and is invalidated by `Tree::compact()`.
 * Matrix distances are `f32`; tree branch lengths are `f64`.
-* Leaf order from `leaves()` is traversal order, not input order.
+* Leaf order from `leaves()` is document order (left to right in the Newick
+  string), which may differ from the row order of an input matrix.
 * The command-line binary lives in the `necom-cli` crate.
 
 ## Documentation

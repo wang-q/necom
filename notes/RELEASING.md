@@ -66,6 +66,15 @@ cargo login          # 每台机器一次
 
 crates.io 对**新 crate** 的限流比已有 crate 的新版本严格得多：先允许连发 5 个，之后大约每 10 分钟 1 个。本 workspace 只发两个 crate，首发落在连发额度之内。
 
+### 首发的一次性文案清理
+
+`cargo release` 只改 `Current release:` 行和 CHANGELOG，下面几处要手动改，否则 crates.io 与文档站会继续写“尚未发布”：
+
+* `README.md`：删掉 “Until the first crates.io release lands, use the `--path` form above.”，并把 Library 段的 `necom = "0.4"` 改成实际发布的版本要求。
+* `docs/library.md`：删掉 “The crate is not published on crates.io yet…” 那一段，同步上面的版本要求。
+* `docs/README.md` 由 `scripts/build-docs.sh` 从根 README 生成，不要手改。
+* `crates/*/README.md` 用的是绝对链接，crates.io 页面可直接访问；根 README 里的相对 `docs/` 链接只影响 GitHub，不用动。
+
 ## 上传中途失败时
 
 `cargo publish` 不是原子的。若在第二个 crate 上失败，第一个已经上传，无法撤回。

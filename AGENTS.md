@@ -96,7 +96,7 @@
 
 - **完成判据**：`cargo fmt`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace` 三者 clean 才算完成。
 - 公共 API（`pub fn` / `pub struct` / `pub enum` / `pub trait`）写一行英文 doc comment；trait 定义或复杂不变量可例外。
-- 函数返回 `anyhow::Result<T>`，错误用 `anyhow::bail!` / `anyhow::anyhow!` 构造。
+- 库（`crates/necom`）的公开函数返回 `crate::error::Result<T>`，错误用 `Error` 的具体变体构造，不拼字符串；CLI（`crates/necom-cli`）仍用 `anyhow::Result` / `anyhow::bail!`，面向终端的错误不需要 typed。
 - 不写冗余注释 — 函数名和类型签名已经说明行为时不要画蛇添足。
 - 不用 `unsafe`。
 - 同一模式出现三次再抽象；不为"可能"的未来需求设计。
@@ -107,6 +107,8 @@
 - 不引入新依赖，除非用户明确要求（现有依赖见"依赖"）。
 - 默认不主动 `git commit` / `git push`，只有用户明确要求时才提交。
 - 不写反向兼容的 shim（rename `_vars`、re-export 旧类型等）。
+- 不提交临时的规划 / 草稿文件：一次性的 TODO、方案草稿、审核笔记只服务当前对话，留在工作区供参考，不进 git（例：`notes/TODO.md`）。
+- 不碰版本号与发版机制：不改 `Cargo.toml` 的 `version`、不改 CHANGELOG 的版本标题、不改 `release.toml`、不建议"应该发哪个版本"、不动 tag。版本号与 tag 由用户用 `cargo release` 统一处理，tag 形如 `necom-v<version>` / `necom-cli-v<version>` 是预期结果，不需修正。除非用户在本轮对话中明确要求，否则连提醒都不必。
 
 ## 项目概览
 
@@ -150,7 +152,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 
 ### 源代码组织 (Workspace)
 
-- **依赖声明**：`[workspace.dependencies]` 只是版本表，条目要经 `foo.workspace = true` 才进入某个 crate 的依赖图。只有**两个以上 crate 都声明**的依赖放这里（如 `anyhow`、`log`、`tempfile`），只被一个 crate 用的直接写在该 crate 的 `[dependencies]` 里——否则读依赖要翻两个文件。改完用 `cargo tree -p <crate> --depth 1` 复核归属。
+- **依赖声明**：`[workspace.dependencies]` 只是版本表，条目要经 `foo.workspace = true` 才进入某个 crate 的依赖图。只有**两个以上 crate 都声明**的依赖放这里（如 `log`、`tempfile`），只被一个 crate 用的直接写在该 crate 的 `[dependencies]` 里——否则读依赖要翻两个文件。改完用 `cargo tree -p <crate> --depth 1` 复核归属。
 - **`crates/necom/`** — 核心算法库。
   - **`src/lib.rs`** — 库入口，声明 `pub mod clust / cut / eval / feature / linalg / pairmat / phylo;`。下游直接 `use necom::clust::...`。`clust` / `cut` / `eval` / `pairmat` / `phylo::tree` 的**子模块私有**，公开符号只在根 re-export（`cut::scan` 是唯一例外，按模块 doc 声明保留深路径）。
   - **`src/` 下的模块** — 库的全部实现，没有中间层目录；新增模块要同时加进 `lib.rs` 的 `pub mod` 列表与 crate 文档的模块表：
@@ -164,7 +166,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 - **`crates/necom-cli/`** — 命令行工具。
   - **`src/necom.rs`** — bin 入口（`[[bin]] name = "necom"`），负责 `clap` 解析与分发。
   - **`src/cmd_necom/`** — 命令实现：`clust`、`cut`、`eval`、`mat`、`nwk`、`pl`，每个文件只做参数解析 → 调用库 → 输出。
-  - **`src/libs/`** — CLI 内部的共享工具，不属任何命令族：`args.rs`（跨子命令的 `clap::Arg` 构建器）、`io.rs`（用户路径与 `"stdin"` / `"stdout"` 到流的转换）、`par.rs`（写线程 + rayon 池 + 成对迭代，`mat from-vector` 用）、`ctx.rs` / `paths.rs`（`pl condense` 的工作目录上下文与路径工具）。依赖 `cmd_lib` / `tempfile` / `rayon` / `crossbeam-channel`，不进 `crates/necom/`。
+  - **`src/libs/`** — CLI 内部的共享工具，不属任何命令族：`args.rs`（跨子命令的 `clap::Arg` 构建器）、`io.rs`（用户路径与 `"stdin"` / `"stdout"` 到流的转换）、`par.rs`（写线程 + rayon 池 + 成对迭代，`mat from-vector` 用）、`err.rs`（`anyhow::Error` → `necom::Error` 的唯一转换点，给要求回调返回 typed error 的库入口用）、`ctx.rs` / `paths.rs`（`pl condense` 的工作目录上下文与路径工具）。依赖 `cmd_lib` / `tempfile` / `rayon` / `crossbeam-channel`，不进 `crates/necom/`。
   - **`src/assets/template.tex`** — `nwk to-tex` 的 LaTeX 模板。
   - **`help/`** — 每个子命令的 `--help` after_help 文本（`include_str!` 内嵌）。**唯一手写源**，随 crate 一起发布；`docs/help/` 是构建时生成的镜像。
   - **`tests/`** — 集成测试与测试数据。
@@ -182,7 +184,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 
 ## 依赖
 
-- **库（`crates/necom`）**：`nom`（Newick 解析）、`petgraph`（图）、`indexmap`（保序名称→id）、`wide`（SIMD，取代了旧的 `portable_simd`）、`fixedbitset`、`rand`、`log`、`regex`、`anyhow`。库不依赖 `clap`，也不带线程池（`rayon` / `crossbeam-channel` 只属 CLI）。
+- **库（`crates/necom`）**：`nom`（Newick 解析）、`petgraph`（图）、`indexmap`（保序名称→id）、`wide`（SIMD，取代了旧的 `portable_simd`）、`fixedbitset`、`rand`、`log`、`regex`。库不依赖 `clap`，不依赖 `anyhow`（错误类型是 `necom::Error`），也不带线程池（`rayon` / `crossbeam-channel` 只属 CLI）。
 - **CLI（`crates/necom-cli`）**：`clap`（`cargo` feature）、`env_logger`、`cmd_lib` + `tempfile`（`pl condense` 流程）、`rayon` + `crossbeam-channel`（`src/libs/par.rs` 的写线程与线程池）、`log`、`regex`、`anyhow`。
 - **测试/基准**：`assert_cmd`、`rand`（dev）、`criterion`、`tempfile`（dev）。
 
@@ -246,6 +248,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 
 - **`docs/`**：用户向文档（英文），由 `book.toml` 组成 mdBook 站点（`src = "docs"`），入口 `docs/SUMMARY.md`。目录内每个 md 都会出现在站点里，维护者向文档不放这里。
 - **`notes/`**：开发者向笔记（中文）。`notes/design/README.md` 是索引。
+  - **一次性草稿不入库**：规划 / 排期 / 审核类临时文件（如 `notes/TODO.md`）留在工作区，不 `git add`；只有 `notes/design/` 下的正式设计笔记才入库并登记到索引。
   - **`dependencies.md`**：依赖与 `Cargo.lock` 策略（为什么提交 lock、升级节奏、何时改回不入库）。
   - **`RELEASING.md`**：发版手册（中文，命令与输出保持原文），放在 `notes/` 顶层、不进 mdBook。
   - **已冻结**：`phylo.md`（`phylo` 架构规范）、`clust-impl.md`（`clust` 内存布局与算法）、`denied.md`（跨命令已决策不实现的功能）。

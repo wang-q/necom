@@ -154,7 +154,7 @@ necom pl condense --taxon crates/necom-cli/tests/pipeline/strains.taxon.tsv \
 use necom::clust::{linkage, to_tree, Linkage};
 use necom::pairmat::CondensedMatrix;
 
-fn main() -> anyhow::Result<()> {
+fn main() -> necom::Result<()> {
     // Condensed upper triangle: d(A,B) = 1, d(A,C) = 4, d(B,C) = 4.
     let matrix = CondensedMatrix::from_vec(3, vec![1.0, 4.0, 4.0])?;
     let steps = linkage(&matrix, Linkage::Average)?;
@@ -168,8 +168,8 @@ fn main() -> anyhow::Result<()> {
 ```
 
 All algorithms live directly under the crate root (`clust`, `cut`, `eval`, `pairmat`, `phylo`,
-`feature`, `linalg`), and every fallible function returns `anyhow::Result` except the Newick
-parse entry points, which return `TreeError`. See
+`feature`, `linalg`), and every fallible function returns `necom::Result`; the error type is the
+`necom::Error` enum. Newick syntax errors keep their own `TreeError`, wrapped in `Error::Parse`. See
 [`docs/library.md`](library.md) for the module map, more examples, and the `NodeId`
 invalidation rules that apply after `Tree::compact()`.
 

@@ -45,40 +45,53 @@ the canonical name for the tree type; `phylo::tree::Tree` is the same type.
 | `feature` | `FeatureVector` for `mat from-vector` and coordinate metrics |
 | `linalg` | Distance and similarity primitives |
 
-All fallible functions return `anyhow::Result`, so a `main` returning `anyhow::Result<()>` can use
-`?` directly. The Newick parse entry points (`Tree::from_newick`, `Tree::from_newick_multi`) are
-the exception: they return `TreeError`. That type stays reachable through `Tree::from_file`'s
-`anyhow::Error`, so a syntax error can be told apart from an I/O error:
+Every fallible function returns `necom::Result<T>`, so a `main` returning `necom::Result<()>` can use
+`?` directly. The error type is the `necom::Error` enum, which is `#[non_exhaustive]`: match on the
+variants you handle and let a `_` arm cover the rest. The Newick parse entry points
+(`Tree::from_newick`, `Tree::from_newick_multi`) keep their own `TreeError`; `Tree::from_file`
+wraps it in `Error::Parse`, so a syntax error can be told apart from an I/O error:
 
 ```rust
-use necom::phylo::{Tree, TreeError};
+use necom::phylo::Tree;
+use necom::Error;
 
 fn parse_or_report(path: &str) {
     if let Err(err) = Tree::from_file(path) {
-        match err.downcast_ref::<TreeError>() {
-            Some(TreeError::ParseError { line, column, .. }) => {
-                eprintln!("bad Newick at {line}:{column}")
-            }
-            Some(other) => eprintln!("tree error: {other}"),
+        match err {
+            Error::Parse(tree_err) => eprintln!("bad Newick: {tree_err}"),
             // I/O failure: the file could not be opened or read.
-            None => eprintln!("cannot read {path}: {err}"),
+            other => eprintln!("cannot read {path}: {other}"),
         }
     }
 }
 ```
 
-A downstream `match` on `TreeError` needs a `_` arm: the enum is `#[non_exhaustive]`.
+A downstream `match` on `TreeError` needs a `_` arm too: that enum is `#[non_exhaustive]` as well.
 
-There is no crate-wide `necom::Error`. Everything else fails with `anyhow`, because the only thing a
-caller can do with those failures is print them; a second enum would change dozens of return types
-to say the same thing.
+The variants group by what a caller can do about them:
+
+| Variant | Means |
+| --- | --- |
+| `NodeNotFound`, `NoRoot`, `TreeInvariant` | the id or the tree was not usable |
+| `DimensionMismatch`, `DuplicateName`, `Malformed`, `InputMismatch` | the data did not fit |
+| `InvalidParameter`, `UnknownVariant` | an argument was rejected |
+| `Parse`, `Io` | the input could not be read |
+| `Context` | wrapper that names the operation that failed |
+
+`Context` is built with `Error::context("group g1")`. `Display` is the whole report — the wrapped
+`TreeError` or `io::Error` is part of the text — so `std::error::Error::source` stays `None` and a
+report is printed once; match the variant when you need the structured cause.
+
+A CLI that speaks `anyhow` can still call the library: `Error` implements `std::error::Error`, so
+`?` converts it into `anyhow::Error` without a shim. The reverse — handing an `anyhow::Error` to a
+library callback — is the one direction that needs a conversion at the call site.
 
 ## Parse a tree and query it
 
 ```rust
 use necom::phylo::tree::Tree;
 
-fn main() -> anyhow::Result<()> {
+fn main() -> necom::Result<()> {
     let tree = Tree::from_newick("((A:1,B:2)AB:3,C:4)Root;")?;
 
     println!("{} nodes", tree.len()); // 5
@@ -123,7 +136,7 @@ reuses its buffer instead of copying it, which matters for large matrices.
 use necom::clust::{linkage, to_tree, Linkage};
 use necom::pairmat::CondensedMatrix;
 
-fn main() -> anyhow::Result<()> {
+fn main() -> necom::Result<()> {
     // Condensed upper triangle: d(A,B) = 1, d(A,C) = 4, d(B,C) = 4.
     let matrix = CondensedMatrix::from_vec(3, vec![1.0, 4.0, 4.0])?;
 
@@ -145,7 +158,7 @@ To start from a file instead of a vector, read a PHYLIP matrix with
 use necom::clust::{linkage_inplace, to_tree, Linkage};
 use necom::pairmat::NamedMatrix;
 
-fn main() -> anyhow::Result<()> {
+fn main() -> necom::Result<()> {
     let matrix = NamedMatrix::from_relaxed_phylip("dist.phy")?;
     let (names, condensed, _) = matrix.into_parts();
 
@@ -186,7 +199,7 @@ Cluster IDs are 1-based; unassigned leaves keep ID `0`.
 use necom::cut::{self, Method};
 use necom::phylo::tree::Tree;
 
-fn main() -> anyhow::Result<()> {
+fn main() -> necom::Result<()> {
     let tree = Tree::from_newick("((A:1,B:1):1,C:4);")?;
 
     let partition = cut::cut(&tree, Method::K(2))?;
@@ -238,7 +251,7 @@ twelve external metrics at once.
 ```rust
 use necom::eval::{evaluate, LabelMap};
 
-fn main() -> anyhow::Result<()> {
+fn main() -> necom::Result<()> {
     let mut truth = LabelMap::new();
     truth.insert("A".to_string(), 0);
     truth.insert("B".to_string(), 0);
