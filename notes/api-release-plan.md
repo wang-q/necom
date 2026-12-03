@@ -331,6 +331,14 @@ cargo package -p necom --list --allow-dirty
 
 顺带收掉批次 B 遗留的 `EvalTarget` 例外：给 `DistanceMatrix` 加 `Send + Sync` 超 trait（两个实现都是纯数据，天然满足），`&dyn DistanceMatrix` 随之可跨线程，`tests/api_assertions.rs` 里 `EvalTarget<'static>` 进入断言清单，文件头那段「无法列入」的说明改写。这是给公开 trait 加约束，属破坏性改动，已进 `CHANGELOG.md` 的 Breaking 段。
 
+### 三批之后的硬门槛（本机实跑，2026-12-03）
+
+`cargo fmt --all --check`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace -- --test-threads=1`、`RUSTDOCFLAGS="-D warnings" cargo doc --no-deps -p necom`、`cargo package -p necom`（69 个文件，含重新编译校验）、`cargo package -p necom --list` 里没有 `ref/` `target/` `.screenshots/` `.idea/` `.trae/`、`cargo publish --dry-run -p necom` 全部通过。
+
+Windows 上 `TEMP` / `TMP` 必须传 Windows 路径（`cygpath -w`），否则 `tempfile` 回落到 `%LOCALAPPDATA%\Temp` 并因权限被拒，表现为几十个测试同时失败——不是代码问题。
+
+剩下的是发布动作本身，由维护者做：定版本号 → `CHANGELOG.md` 的 `Unreleased` 段落位 → `cargo release` → 外部试用（§5 的「首发前」判据）。另有一处未定：`CondensedMatrix` 是否补 `impl MatrixView<f32>`（见上文 B 第 6 项）。
+
 ## 附录 外部依据
 
 | 来源 | 用途 |
