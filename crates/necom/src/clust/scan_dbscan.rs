@@ -2,12 +2,12 @@
 
 use crate::clust::Dbscan;
 use crate::cut::scan::MAX_SCAN_STEPS;
+use crate::error::{Error, Result};
 use crate::eval::{davies_bouldin_distance_score, silhouette_score, LabelMap};
 use crate::pairmat::NamedMatrix;
-use anyhow::Result;
 
 /// Internal metrics for one epsilon value.
-#[derive(Debug)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ScanRow {
     /// Epsilon value.
     pub eps: f32,
@@ -56,13 +56,9 @@ impl EpsCriterion {
 pub fn eps_values(start: f64, end: f64, step: f64) -> Result<Vec<f32>> {
     let n_steps_f = ((end - start) / step).floor();
     if !n_steps_f.is_finite() || n_steps_f < 0.0 || n_steps_f >= MAX_SCAN_STEPS as f64 {
-        anyhow::bail!(
-            "scan range too large: start={}, end={}, step={} (maximum {} steps)",
-            start,
-            end,
-            step,
-            MAX_SCAN_STEPS
-        );
+        return Err(Error::InvalidParameter(format!(
+            "scan range too large: start={start}, end={end}, step={step} (maximum {MAX_SCAN_STEPS} steps)"
+        )));
     }
     let n_steps = n_steps_f as usize;
 

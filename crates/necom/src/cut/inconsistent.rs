@@ -1,6 +1,6 @@
 use super::{assign_clusters, ensure_depth, ensure_threshold, Partition};
+use crate::error::{Error, Result};
 use crate::phylo::tree::Tree;
-use anyhow::Result;
 use std::collections::HashMap;
 
 /// Cut tree based on inconsistent coefficient threshold.
@@ -16,9 +16,7 @@ pub fn cut_inconsistent(tree: &Tree, threshold: f64, depth: usize) -> Result<Par
     ensure_threshold("inconsistent", threshold)?;
     ensure_depth(depth)?;
 
-    let root = tree
-        .root()
-        .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
+    let root = tree.root().ok_or(Error::NoRoot)?;
 
     // 1. Compute node heights
     let heights = crate::phylo::tree::stat::compute_node_heights(tree);

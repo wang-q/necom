@@ -1,6 +1,6 @@
 use super::LabelMap;
+use crate::error::{Error, Result};
 use crate::feature::FeatureVector;
-use anyhow::Context;
 use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
@@ -27,16 +27,15 @@ impl Coordinates {
     /// # Errors
     ///
     /// Returns an error if two vectors differ in length.
-    pub fn new(data: HashMap<String, Vec<f64>>) -> anyhow::Result<Self> {
+    pub fn new(data: HashMap<String, Vec<f64>>) -> Result<Self> {
         let dim = data.values().next().map(|v| v.len()).unwrap_or(0);
         for (name, vec) in &data {
             if vec.len() != dim {
-                anyhow::bail!(
-                    "Inconsistent dimensions for sample {}: expected {}, got {}",
-                    name,
-                    dim,
-                    vec.len()
-                );
+                log::debug!("sample {name} has {} values, expected {dim}", vec.len());
+                return Err(Error::DimensionMismatch {
+                    expected: dim,
+                    actual: vec.len(),
+                });
             }
         }
         Ok(Self {
@@ -73,7 +72,7 @@ impl Coordinates {
     /// `Name<tab>Val1<tab>Val2...`, if a value is not a finite number, if a
     /// sample name repeats, if the input holds no data row, or if the rows
     /// disagree on dimension.
-    pub fn from_reader<R: BufRead>(reader: R) -> anyhow::Result<Self> {
+    pub fn from_reader<R: BufRead>(reader: R) -> Result<Self> {
         let mut data = HashMap::new();
         let mut dim = 0;
         // 1-based row number for user-facing error messages, counting only
@@ -87,17 +86,19 @@ impl Coordinates {
             }
 
             // Only support FeatureVector format: name \t v1 \t v2 \t v3 (pure TSV)
-            let fv = FeatureVector::parse(&line).with_context(|| {
-                format!("failed to parse coordinate data row {}", data_line_no)
-            })?;
+            let fv = FeatureVector::parse(&line)
+                .map_err(|e| e.context(format!("coordinate data row {data_line_no}")))?;
             if !fv.name().is_empty() {
                 let vec: Vec<f64> = fv.list().iter().map(|&v| v as f64).collect();
                 if vec.iter().any(|v| !v.is_finite()) {
-                    anyhow::bail!(
-                        "non-finite value (NaN/Inf) in coordinate data row {}: {}",
-                        data_line_no,
-                        fv.name()
-                    );
+                    return Err(Error::Malformed {
+                        kind: "coordinate row",
+                        message: format!(
+                            "row {} ({}) holds a non-finite value (NaN/Inf)",
+                            data_line_no,
+                            fv.name()
+                        ),
+                    });
                 }
                 // Initialize dim on the first data row (not line index), so that
                 // leading comment/blank lines do not cause false "inconsistent
@@ -105,32 +106,39 @@ impl Coordinates {
                 if dim == 0 {
                     dim = vec.len();
                 } else if vec.len() != dim {
-                    return Err(anyhow::anyhow!(
-                        "Inconsistent dimensions at data row {}: expected {}, got {}",
-                        data_line_no,
-                        dim,
-                        vec.len()
-                    ));
+                    return Err(Error::Malformed {
+                        kind: "coordinate row",
+                        message: format!(
+                            "row {} ({}) has {} values, expected {dim}",
+                            data_line_no,
+                            fv.name(),
+                            vec.len()
+                        ),
+                    });
                 }
                 if data.contains_key(fv.name()) {
-                    anyhow::bail!(
-                        "Duplicate sample name at data row {}: {}",
-                        data_line_no,
-                        fv.name()
-                    );
+                    return Err(Error::DuplicateName {
+                        kind: "sample",
+                        name: fv.name().to_string(),
+                    });
                 }
                 data.insert(fv.name().to_string(), vec);
                 data_line_no += 1;
             } else {
-                return Err(anyhow::anyhow!(
-                    "Invalid FeatureVector format at data row {}: expected 'Name<tab>Val1<tab>Val2...'",
-                    data_line_no
-                ));
+                return Err(Error::Malformed {
+                    kind: "coordinate row",
+                    message: format!(
+                        "row {data_line_no} has no sample name: expected 'Name<tab>Val1<tab>Val2...'"
+                    ),
+                });
             }
         }
 
         if data.is_empty() {
-            return Err(anyhow::anyhow!("No coordinate data found"));
+            return Err(Error::Malformed {
+                kind: "coordinate data",
+                message: "no rows found".to_string(),
+            });
         }
 
         Coordinates::new(data)
@@ -142,7 +150,7 @@ impl Coordinates {
     ///
     /// Returns an error if the file cannot be opened or read, or for any reason
     /// listed on [`Coordinates::from_reader`].
-    pub fn from_path<P: AsRef<Path>>(path: P) -> anyhow::Result<Self> {
+    pub fn from_path<P: AsRef<Path>>(path: P) -> Result<Self> {
         let reader = BufReader::new(File::open(path)?);
         Self::from_reader(reader)
     }

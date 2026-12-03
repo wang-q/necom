@@ -7,14 +7,18 @@ use indexmap::IndexMap;
 
 use super::condensed::{condensed_index, CondensedMatrix};
 use super::MatrixView;
+use crate::error::{Error, Result};
 
 /// Build a name-to-index map from a list of unique sequence names.
-fn build_name_map(names: Vec<String>) -> anyhow::Result<IndexMap<String, usize>> {
+fn build_name_map(names: Vec<String>) -> Result<IndexMap<String, usize>> {
     let size = names.len();
     let mut map = IndexMap::with_capacity(size);
     for (i, name) in names.into_iter().enumerate() {
         if map.insert(name.clone(), i).is_some() {
-            anyhow::bail!("duplicate sequence name: {}", name);
+            return Err(Error::DuplicateName {
+                kind: "sequence name",
+                name,
+            });
         }
     }
     Ok(map)
@@ -37,7 +41,7 @@ impl NamedMatrix {
     /// # Errors
     ///
     /// Returns an error if a name appears twice.
-    pub fn new(names: Vec<String>) -> anyhow::Result<Self> {
+    pub fn new(names: Vec<String>) -> Result<Self> {
         let names_map = build_name_map(names)?;
         let matrix = CondensedMatrix::new(names_map.len());
 
@@ -54,10 +58,7 @@ impl NamedMatrix {
     ///
     /// Returns an error if a name appears twice, or if `values` does not hold
     /// exactly `n * (n - 1) / 2` entries for `n` names.
-    pub fn new_from_values(
-        names: Vec<String>,
-        values: Vec<f32>,
-    ) -> anyhow::Result<Self> {
+    pub fn new_from_values(names: Vec<String>, values: Vec<f32>) -> Result<Self> {
         let names_map = build_name_map(names)?;
         let matrix = CondensedMatrix::from_vec(names_map.len(), values)?;
 
@@ -104,27 +105,28 @@ impl NamedMatrix {
         names: Vec<String>,
         matrix: CondensedMatrix,
         diags: Option<Vec<f32>>,
-    ) -> anyhow::Result<Self> {
+    ) -> Result<Self> {
         if names.len() != matrix.size() {
-            anyhow::bail!(
-                "name count {} does not match matrix size {}",
-                names.len(),
-                matrix.size()
-            );
+            return Err(Error::DimensionMismatch {
+                expected: matrix.size(),
+                actual: names.len(),
+            });
         }
         if let Some(ref diagonal) = diags {
             if diagonal.len() != matrix.size() {
-                anyhow::bail!(
-                    "diagonal length {} does not match matrix size {}",
-                    diagonal.len(),
-                    matrix.size()
-                );
+                return Err(Error::DimensionMismatch {
+                    expected: matrix.size(),
+                    actual: diagonal.len(),
+                });
             }
         }
         let mut names_map = IndexMap::with_capacity(names.len());
         for (index, name) in names.into_iter().enumerate() {
             if names_map.insert(name.clone(), index).is_some() {
-                anyhow::bail!("duplicate sequence name: {}", name);
+                return Err(Error::DuplicateName {
+                    kind: "sequence name",
+                    name,
+                });
             }
         }
 
@@ -163,15 +165,13 @@ impl NamedMatrix {
     ///
     /// Bails when either index is out of bounds, and when `row == col` without a
     /// diagonal vector (`set_diags` must be called first).
-    pub fn set(&mut self, row: usize, col: usize, value: f32) -> anyhow::Result<()> {
+    pub fn set(&mut self, row: usize, col: usize, value: f32) -> Result<()> {
         if row >= self.size() || col >= self.size() {
-            anyhow::bail!(
-                "index ({}, {}) out of bounds for a {}x{} matrix",
-                row,
-                col,
+            return Err(Error::InvalidParameter(format!(
+                "index ({row}, {col}) out of bounds for a {}x{} matrix",
                 self.size(),
                 self.size()
-            );
+            )));
         }
         if row == col {
             match self.diags {
@@ -179,9 +179,9 @@ impl NamedMatrix {
                     diags[row] = value;
                     Ok(())
                 }
-                None => {
-                    anyhow::bail!("NamedMatrix has no diagonal; call `set_diags` first")
-                }
+                None => Err(Error::InvalidParameter(
+                    "NamedMatrix has no diagonal; call `set_diags` first".to_string(),
+                )),
             }
         } else {
             self.matrix.set(row, col, value)
@@ -219,13 +219,12 @@ impl NamedMatrix {
     /// them (`sqrt` of a negative diagonal, `log` of zero), and a value the
     /// caller stored must read back as itself — `get(i, i)` returns
     /// `Some(NaN)`, never `None`.
-    pub fn set_diags(&mut self, diags: Vec<f32>) -> anyhow::Result<()> {
+    pub fn set_diags(&mut self, diags: Vec<f32>) -> Result<()> {
         if diags.len() != self.size() {
-            anyhow::bail!(
-                "diagonal length {} does not match matrix size {}",
-                diags.len(),
-                self.size()
-            );
+            return Err(Error::DimensionMismatch {
+                expected: self.size(),
+                actual: diags.len(),
+            });
         }
         self.diags = Some(diags);
         Ok(())
@@ -273,16 +272,15 @@ impl NamedMatrix {
     /// # Errors
     ///
     /// Returns an error if either name is absent from the matrix.
-    pub fn set_by_name(
-        &mut self,
-        name1: &str,
-        name2: &str,
-        value: f32,
-    ) -> anyhow::Result<()> {
+    pub fn set_by_name(&mut self, name1: &str, name2: &str, value: f32) -> Result<()> {
         match (self.names.get(name1), self.names.get(name2)) {
             (Some(&i), Some(&j)) => self.set(i, j, value),
-            (None, _) => anyhow::bail!("Name not found: {}", name1),
-            (_, None) => anyhow::bail!("Name not found: {}", name2),
+            (None, _) => Err(Error::InvalidParameter(format!(
+                "unknown sequence name: {name1}"
+            ))),
+            (_, None) => Err(Error::InvalidParameter(format!(
+                "unknown sequence name: {name2}"
+            ))),
         }
     }
 
@@ -310,7 +308,7 @@ impl NamedMatrix {
         reader: R,
         same: f32,
         missing: f32,
-    ) -> anyhow::Result<Self> {
+    ) -> Result<Self> {
         let (names, entries) = super::parse_pair_scores(reader)?;
 
         let size = names.len();
@@ -382,7 +380,7 @@ impl NamedMatrix {
         infile: P,
         same: f32,
         missing: f32,
-    ) -> anyhow::Result<Self> {
+    ) -> Result<Self> {
         let reader = BufReader::new(File::open(infile)?);
         Self::from_pair_scores_reader(reader, same, missing)
     }
@@ -396,7 +394,7 @@ impl NamedMatrix {
     /// let data = "3\nA\nB\t1.0\nC\t2.0\t3.0\n";
     /// let matrix = NamedMatrix::from_relaxed_phylip_reader(Cursor::new(data))?;
     /// assert_eq!(matrix.size(), 3);
-    /// # Ok::<(), anyhow::Error>(())
+    /// # Ok::<(), necom::Error>(())
     /// ```
     ///
     /// # Errors
@@ -405,7 +403,7 @@ impl NamedMatrix {
     /// sequence count disagrees with the number of data rows, if a row carries
     /// too few values, if a value is not a number, or if a full matrix is not
     /// symmetric within `1e-6`.
-    pub fn from_relaxed_phylip_reader<R: BufRead>(reader: R) -> anyhow::Result<Self> {
+    pub fn from_relaxed_phylip_reader<R: BufRead>(reader: R) -> Result<Self> {
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         enum Layout {
             Full,
@@ -438,7 +436,10 @@ impl NamedMatrix {
                 declared_size = Some(size);
             } else if let Some((name, values)) = Self::process_phylip_line(&line)? {
                 if !seen.insert(name.clone()) {
-                    anyhow::bail!("duplicate sequence name in PHYLIP matrix: {}", name);
+                    return Err(Error::DuplicateName {
+                        kind: "sequence name",
+                        name,
+                    });
                 }
                 rows.push((name, values));
             }
@@ -449,7 +450,10 @@ impl NamedMatrix {
             let line = line?;
             if let Some((name, values)) = Self::process_phylip_line(&line)? {
                 if !seen.insert(name.clone()) {
-                    anyhow::bail!("duplicate sequence name in PHYLIP matrix: {}", name);
+                    return Err(Error::DuplicateName {
+                        kind: "sequence name",
+                        name,
+                    });
                 }
                 rows.push((name, values));
             }
@@ -458,18 +462,18 @@ impl NamedMatrix {
         let size = declared_size.unwrap_or(rows.len());
         if rows.len() != size {
             match declared_size {
-                Some(d) => anyhow::bail!(
-                    "PHYLIP matrix declares {} sequences but found {} data rows. \
-                     If the first line is a sequence name rather than the count, \
-                     add an explicit count header before the first data row",
-                    d,
-                    rows.len()
-                ),
-                None => anyhow::bail!(
-                    "could not infer PHYLIP size: expected {} data rows, found {}",
-                    size,
-                    rows.len()
-                ),
+                Some(d) => {
+                    return Err(Error::InvalidParameter(format!(
+                        "PHYLIP matrix declares {d} sequences but has {} data rows; if the first line is a sequence name rather than the count, add an explicit count header",
+                        rows.len()
+                    )))
+                }
+                None => {
+                    return Err(Error::DimensionMismatch {
+                        expected: size,
+                        actual: rows.len(),
+                    })
+                }
             }
         }
 
@@ -511,12 +515,10 @@ impl NamedMatrix {
                 Layout::LowerWithoutDiagonal => i,
             };
             if values.len() < expected {
-                anyhow::bail!(
-                    "malformed PHYLIP line for '{}': expected {} value(s), found {}",
-                    name,
-                    expected,
+                return Err(Error::InvalidParameter(format!(
+                    "malformed PHYLIP line for '{name}': expected {expected} value(s), found {}",
                     values.len()
-                );
+                )));
             }
             if values.len() > expected {
                 log::warn!(
@@ -568,13 +570,10 @@ impl NamedMatrix {
                     if value.is_nan() != expected.is_nan()
                         || (value - expected).abs() > 1e-6
                     {
-                        anyhow::bail!(
-                            "asymmetric PHYLIP matrix at ('{}', '{}'): {} vs {}",
-                            name,
-                            rows[j].0,
-                            value,
-                            expected
-                        );
+                        return Err(Error::InvalidParameter(format!(
+                            "asymmetric PHYLIP matrix at ('{name}', '{}'): {value} vs {expected}",
+                            rows[j].0
+                        )));
                     }
                 }
             }
@@ -594,14 +593,14 @@ impl NamedMatrix {
     ///
     /// Returns an error if the file cannot be opened or read, or for any reason
     /// listed on [`NamedMatrix::from_relaxed_phylip_reader`].
-    pub fn from_relaxed_phylip<P: AsRef<Path>>(infile: P) -> anyhow::Result<Self> {
+    pub fn from_relaxed_phylip<P: AsRef<Path>>(infile: P) -> Result<Self> {
         let reader = BufReader::new(File::open(infile)?);
         Self::from_relaxed_phylip_reader(reader)
     }
 
     /// Parse a single non-empty PHYLIP data line into `(name, raw_values)`.
     /// Returns `Ok(None)` for empty or whitespace-only lines.
-    fn process_phylip_line(line: &str) -> anyhow::Result<Option<(String, Vec<f32>)>> {
+    fn process_phylip_line(line: &str) -> Result<Option<(String, Vec<f32>)>> {
         let parts: Vec<&str> = line.split_whitespace().collect();
         if parts.is_empty() {
             return Ok(None);
@@ -611,10 +610,12 @@ impl NamedMatrix {
         let values: Vec<f32> = parts[1..]
             .iter()
             .map(|&s| {
-                s.parse::<f32>()
-                    .map_err(|e| anyhow::anyhow!("parse error: {e}"))
+                s.parse::<f32>().map_err(|e| Error::Malformed {
+                    kind: "PHYLIP value",
+                    message: format!("'{s}' is not a number ({e})"),
+                })
             })
-            .collect::<anyhow::Result<Vec<f32>>>()?;
+            .collect::<Result<Vec<f32>>>()?;
 
         Ok(Some((name, values)))
     }

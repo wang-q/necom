@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::io::Write;
 
 use super::{MatrixView, NamedMatrix};
+use crate::error::{Error, Result};
 
 /// PHYLIP matrix output format.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -27,14 +28,17 @@ impl MatrixFormat {
 }
 
 impl std::str::FromStr for MatrixFormat {
-    type Err = anyhow::Error;
+    type Err = Error;
 
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
         match s.to_lowercase().as_str() {
             "full" => Ok(MatrixFormat::Full),
             "lower" => Ok(MatrixFormat::Lower),
             "strict" => Ok(MatrixFormat::Strict),
-            _ => anyhow::bail!("unknown matrix format: {}", s),
+            _ => Err(Error::UnknownVariant {
+                kind: "matrix format",
+                value: s.to_string(),
+            }),
         }
     }
 }
@@ -67,17 +71,14 @@ fn truncate_strict_name(name: &str) -> &str {
 /// # Errors
 ///
 /// Returns an error if two names share their first 10 bytes.
-pub fn check_strict_names(m: &NamedMatrix) -> anyhow::Result<()> {
+pub fn check_strict_names(m: &NamedMatrix) -> Result<()> {
     let mut seen: HashMap<&str, &str> = HashMap::new();
     for name in m.names().iter().take(m.size()) {
         let truncated = truncate_strict_name(name);
         if let Some(previous) = seen.insert(truncated, name) {
-            anyhow::bail!(
-                "strict PHYLIP truncates names to 10 bytes: '{}' and '{}' both become '{}'; use `MatrixFormat::Full` or `MatrixFormat::Lower` instead",
-                previous,
-                name,
-                truncated
-            );
+            return Err(Error::InvalidParameter(format!(
+                "strict PHYLIP truncates names to 10 bytes: '{previous}' and '{name}' both become '{truncated}'; use `MatrixFormat::Full` or `MatrixFormat::Lower` instead"
+            )));
         }
     }
     Ok(())
@@ -101,7 +102,7 @@ pub fn write_phylip_matrix<W: Write>(
     fmt: MatrixFormat,
     precision: Option<usize>,
     writer: &mut W,
-) -> anyhow::Result<()> {
+) -> Result<()> {
     if fmt == MatrixFormat::Strict {
         check_strict_names(m)?;
     }
@@ -165,7 +166,7 @@ pub fn write_subset<W: Write>(
     names: &[String],
     precision: Option<usize>,
     writer: &mut W,
-) -> anyhow::Result<Vec<String>> {
+) -> Result<Vec<String>> {
     let all_names = m.names();
     let mut indices = Vec::new();
     let mut missing = Vec::new();
@@ -184,7 +185,7 @@ pub fn write_subset<W: Write>(
 
     writeln!(writer, "{}", indices.len())?;
 
-    let write_value = |writer: &mut W, value: f32| -> anyhow::Result<()> {
+    let write_value = |writer: &mut W, value: f32| -> Result<()> {
         match precision {
             Some(p) => write!(writer, "{:.1$}", value, p)?,
             None => write!(writer, "{}", value)?,
@@ -218,7 +219,7 @@ pub fn write_subset<W: Write>(
 pub fn extract_common_lower_triangle(
     m1: &NamedMatrix,
     m2: &NamedMatrix,
-) -> anyhow::Result<(Vec<String>, Vec<f32>, Vec<f32>)> {
+) -> Result<(Vec<String>, Vec<f32>, Vec<f32>)> {
     let names1 = m1.names();
     let names2 = m2.names();
     let names2_set: HashSet<&str> = names2.iter().copied().collect();
@@ -229,22 +230,22 @@ pub fn extract_common_lower_triangle(
         .collect();
 
     if common_names.len() < 2 {
-        anyhow::bail!(
+        return Err(Error::InvalidParameter(format!(
             "at least 2 common sequence names required for comparison, found {}",
             common_names.len()
-        );
+        )));
     }
 
     // Pre-compute (idx_in_m1, idx_in_m2) for each common name so the O(N^2)
     // pairwise loop uses direct indexing instead of hash lookups.
     let mut indices: Vec<(usize, usize)> = Vec::with_capacity(common_names.len());
     for name in &common_names {
-        let i1 = m1
-            .index_of(name)
-            .ok_or_else(|| anyhow::anyhow!("common name missing in m1: {}", name))?;
-        let i2 = m2
-            .index_of(name)
-            .ok_or_else(|| anyhow::anyhow!("common name missing in m2: {}", name))?;
+        let i1 = m1.index_of(name).ok_or_else(|| {
+            Error::InvalidParameter(format!("shared name missing in m1: {name}"))
+        })?;
+        let i2 = m2.index_of(name).ok_or_else(|| {
+            Error::InvalidParameter(format!("shared name missing in m2: {name}"))
+        })?;
         indices.push((i1, i2));
     }
 

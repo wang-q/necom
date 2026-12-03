@@ -99,7 +99,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             opt_rep,
             false,
             opt_format,
-        )?;
+        );
 
         writer.write_all(out.as_bytes())?;
     } else {

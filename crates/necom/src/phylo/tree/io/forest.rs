@@ -3,6 +3,7 @@
 use super::super::Tree;
 use super::util::{compute_depths, compute_heights};
 use super::visual::{format_display_text, parse_visual_props};
+use crate::error::{Error, Result};
 use crate::phylo::node::NodeId;
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -40,7 +41,7 @@ fn latex_escape(s: &str) -> String {
 ///
 /// Returns an error if a node id stops resolving while the tree is walked. An
 /// empty tree yields an empty string.
-pub fn to_forest(tree: &Tree, height: f64) -> anyhow::Result<String> {
+pub fn to_forest(tree: &Tree, height: f64) -> Result<String> {
     if let Some(root) = tree.root() {
         let depths = compute_depths(tree);
         let heights = compute_heights(tree);
@@ -59,7 +60,7 @@ fn to_forest_recursive(
     depths: &HashMap<NodeId, usize>,
     heights: &HashMap<NodeId, usize>,
     s: &mut String,
-) -> anyhow::Result<()> {
+) -> Result<()> {
     let Some(node) = tree.node(id) else {
         return Ok(());
     };
@@ -97,7 +98,7 @@ fn to_forest_node_props(
     id: NodeId,
     height: f64,
     heights: &HashMap<NodeId, usize>,
-) -> anyhow::Result<String> {
+) -> Result<String> {
     let Some(node) = tree.node(id) else {
         return Ok(String::new());
     };
@@ -190,16 +191,17 @@ fn to_forest_node_props(
 }
 
 // relative length
-fn calc_length(edge: f64, height: f64) -> anyhow::Result<i32> {
+fn calc_length(edge: f64, height: f64) -> Result<i32> {
     if height <= 0.0 {
-        anyhow::bail!("tree height must be positive for branch-length scaling");
+        return Err(Error::InvalidParameter(
+            "tree height must be positive for branch-length scaling".to_string(),
+        ));
     }
     let scaled = (edge * 100.0 / height).round();
     if !scaled.is_finite() || scaled < i32::MIN as f64 || scaled > i32::MAX as f64 {
-        anyhow::bail!(
-            "relative branch length {} is out of range for Forest output",
-            scaled
-        );
+        return Err(Error::InvalidParameter(format!(
+            "relative branch length {scaled} is out of range for Forest output"
+        )));
     }
     Ok(scaled as i32)
 }

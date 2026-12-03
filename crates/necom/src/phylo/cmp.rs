@@ -1,5 +1,6 @@
 use super::split::Split;
 use super::tree::Tree;
+use crate::error::{Error, Result};
 use crate::phylo::node::NodeId;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -39,7 +40,7 @@ pub trait TreeComparison {
     /// Bails when either tree has duplicate leaf names, or when the two trees
     /// do not have the same leaf set — splits are only comparable over the same
     /// taxa.
-    fn robinson_foulds(&self, other: &Self) -> anyhow::Result<usize>;
+    fn robinson_foulds(&self, other: &Self) -> Result<usize>;
 
     /// Compute the Weighted Robinson-Foulds (WRF) distance.
     ///
@@ -51,7 +52,7 @@ pub trait TreeComparison {
     ///
     /// Bails for the same reasons as [`Self::robinson_foulds`]: duplicate leaf
     /// names, or leaf sets that differ between the trees.
-    fn weighted_robinson_foulds(&self, other: &Self) -> anyhow::Result<f64> {
+    fn weighted_robinson_foulds(&self, other: &Self) -> Result<f64> {
         self.weighted_robinson_foulds_with_trivial(other, false)
     }
 
@@ -65,7 +66,7 @@ pub trait TreeComparison {
         &self,
         other: &Self,
         include_trivial: bool,
-    ) -> anyhow::Result<f64>;
+    ) -> Result<f64>;
 
     /// Compute the Kuhner-Felsenstein (KF) distance (Branch Score Distance).
     ///
@@ -76,7 +77,7 @@ pub trait TreeComparison {
     ///
     /// Bails for the same reasons as [`Self::robinson_foulds`]: duplicate leaf
     /// names, or leaf sets that differ between the trees.
-    fn kuhner_felsenstein(&self, other: &Self) -> anyhow::Result<f64> {
+    fn kuhner_felsenstein(&self, other: &Self) -> Result<f64> {
         self.kuhner_felsenstein_with_trivial(other, false)
     }
 
@@ -90,21 +91,22 @@ pub trait TreeComparison {
         &self,
         other: &Self,
         include_trivial: bool,
-    ) -> anyhow::Result<f64>;
+    ) -> Result<f64>;
 }
 
 /// Check leaf-set equality and build a sorted leaf_map for split comparison.
-fn check_leaves_and_build_map(
-    t1: &Tree,
-    t2: &Tree,
-) -> anyhow::Result<BTreeMap<String, usize>> {
-    fn validate_leaves(tree: &Tree) -> anyhow::Result<BTreeSet<String>> {
+fn check_leaves_and_build_map(t1: &Tree, t2: &Tree) -> Result<BTreeMap<String, usize>> {
+    fn validate_leaves(tree: &Tree) -> Result<BTreeSet<String>> {
         let mut names = BTreeSet::new();
         for name in tree.leaf_names() {
-            let name =
-                name.ok_or_else(|| anyhow::anyhow!("tree contains an unnamed leaf"))?;
+            let name = name.ok_or_else(|| {
+                Error::InvalidParameter("tree contains an unnamed leaf".to_string())
+            })?;
             if !names.insert(name.to_string()) {
-                anyhow::bail!("duplicate leaf name: {}", name);
+                return Err(Error::DuplicateName {
+                    kind: "leaf name",
+                    name: name.to_string(),
+                });
             }
         }
         Ok(names)
@@ -116,11 +118,10 @@ fn check_leaves_and_build_map(
     if leaves_self != leaves_other {
         let diff1: Vec<_> = leaves_self.difference(&leaves_other).cloned().collect();
         let diff2: Vec<_> = leaves_other.difference(&leaves_self).cloned().collect();
-        anyhow::bail!(
-            "Leaf sets do not match.\nIn Tree1 but not Tree2: {:?}\nIn Tree2 but not Tree1: {:?}",
-            diff1,
-            diff2
-        );
+        return Err(Error::InvalidParameter(format!(
+            "leaf sets do not match: only in the first tree {:?}; only in the second {:?}",
+            diff1, diff2
+        )));
     }
 
     let mut leaf_map = BTreeMap::new();
@@ -206,7 +207,7 @@ impl TreeComparison for Tree {
         splits
     }
 
-    fn robinson_foulds(&self, other: &Self) -> anyhow::Result<usize> {
+    fn robinson_foulds(&self, other: &Self) -> Result<usize> {
         let leaf_map = check_leaves_and_build_map(self, other)?;
 
         // Get splits
@@ -226,7 +227,7 @@ impl TreeComparison for Tree {
         &self,
         other: &Self,
         include_trivial: bool,
-    ) -> anyhow::Result<f64> {
+    ) -> Result<f64> {
         let leaf_map = check_leaves_and_build_map(self, other)?;
 
         // Get splits with values
@@ -262,7 +263,7 @@ impl TreeComparison for Tree {
         &self,
         other: &Self,
         include_trivial: bool,
-    ) -> anyhow::Result<f64> {
+    ) -> Result<f64> {
         let leaf_map = check_leaves_and_build_map(self, other)?;
 
         // Get splits with values
@@ -322,7 +323,7 @@ pub fn compute_tree_metrics(
     t1: &Tree,
     t2: &Tree,
     include_trivial: bool,
-) -> anyhow::Result<(String, String, String)> {
+) -> Result<(String, String, String)> {
     let leaf_map = check_leaves_and_build_map(t1, t2)?;
     let num_leaves = leaf_map.len();
 
@@ -586,10 +587,13 @@ mod tests {
         let t2 = Tree::from_newick("((A,B),(C,E));").unwrap();
 
         let err = t1.robinson_foulds(&t2).unwrap_err();
+        assert!(
+            matches!(err, Error::InvalidParameter(_)),
+            "mismatched leaf sets are a precondition violation: {err:?}"
+        );
         let msg = err.to_string();
-        assert!(msg.contains("Leaf sets do not match"));
-        assert!(msg.contains("D"));
-        assert!(msg.contains("E"));
+        assert!(msg.contains('D'), "{msg}");
+        assert!(msg.contains('E'), "{msg}");
     }
 
     #[test]
@@ -598,7 +602,10 @@ mod tests {
         let t2 = Tree::from_newick("((A,B),(C,D));").unwrap();
 
         let err = t1.robinson_foulds(&t2).unwrap_err();
-        assert!(err.to_string().contains("duplicate leaf name"));
+        assert!(
+            matches!(&err, Error::DuplicateName { kind: "leaf name", name } if name == "A"),
+            "{err:?}"
+        );
     }
 
     #[test]

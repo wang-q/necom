@@ -1,4 +1,5 @@
 use super::Partition;
+use crate::error::{Error, Result};
 use crate::phylo::node::NodeId;
 use crate::phylo::tree::stat::compute_node_heights;
 use crate::phylo::tree::Tree;
@@ -48,10 +49,7 @@ impl DynamicTreeOptions {
 ///
 /// Returns an error if the tree has no root to start from, or if a node id
 /// stops resolving during the traversal.
-pub fn cut_dynamic_tree(
-    tree: &Tree,
-    options: DynamicTreeOptions,
-) -> anyhow::Result<Partition> {
+pub fn cut_dynamic_tree(tree: &Tree, options: DynamicTreeOptions) -> Result<Partition> {
     if tree.is_empty() {
         return Ok(Partition::new());
     }
@@ -214,10 +212,8 @@ fn cutere_static(
     node_heights: &BTreeMap<NodeId, f64>,
     cut_height: f64,
     min_size: usize,
-) -> anyhow::Result<HashMap<NodeId, usize>> {
-    let root = tree
-        .root()
-        .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
+) -> Result<HashMap<NodeId, usize>> {
+    let root = tree.root().ok_or(Error::NoRoot)?;
     let mut cluster_roots = Vec::new();
     let mut stack = vec![root];
 

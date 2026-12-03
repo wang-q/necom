@@ -1,6 +1,7 @@
 //! Parameter-scan support for tree cutting.
 
 use crate::cut::CutSpec;
+use crate::error::{Error, Result};
 use crate::phylo::tree::Tree;
 use std::io::Write;
 
@@ -47,9 +48,9 @@ pub fn run_scan<F>(
     stats_writer: &mut Option<Box<dyn Write>>,
     params: &ScanParams,
     make_dispatch: F,
-) -> anyhow::Result<()>
+) -> Result<()>
 where
-    F: Fn(f64) -> anyhow::Result<CutSpec>,
+    F: Fn(f64) -> Result<CutSpec>,
 {
     // Validate the scan range before writing any output headers.
     let n_steps = compute_n_steps(params.start, params.end, params.step)?;
@@ -92,7 +93,7 @@ where
             ))?;
         }
 
-        let rows = crate::cut::format_scan_rows(&partition, tree, &group_label)?;
+        let rows = crate::cut::format_scan_rows(&partition, tree, &group_label);
         writer.write_all(rows.as_bytes())?;
     }
 
@@ -109,16 +110,12 @@ pub const MAX_SCAN_STEPS: usize = 1_000_000;
 
 /// Compute the number of scan steps using integer arithmetic to avoid
 /// floating-point drift.
-fn compute_n_steps(start: f64, end: f64, step: f64) -> anyhow::Result<usize> {
+fn compute_n_steps(start: f64, end: f64, step: f64) -> Result<usize> {
     let n_steps_f = ((end - start) / step).floor();
     if !n_steps_f.is_finite() || n_steps_f < 0.0 || n_steps_f >= MAX_SCAN_STEPS as f64 {
-        anyhow::bail!(
-            "scan range too large: start={}, end={}, step={} (maximum {} steps)",
-            start,
-            end,
-            step,
-            MAX_SCAN_STEPS
-        );
+        return Err(Error::InvalidParameter(format!(
+            "scan range too large: start={start}, end={end}, step={step} (maximum {MAX_SCAN_STEPS} steps)"
+        )));
     }
     Ok(n_steps_f as usize)
 }
@@ -140,7 +137,7 @@ mod tests {
         Tree::from_newick("((A:0.1,B:0.1):0.1,C:0.2);").expect("valid newick")
     }
 
-    fn height_spec(val: f64) -> anyhow::Result<CutSpec> {
+    fn height_spec(val: f64) -> Result<CutSpec> {
         Ok(CutSpec::Standard(Method::Height(val)))
     }
 
@@ -239,7 +236,9 @@ mod tests {
             label: "height",
         };
         let result = run_scan(&tree, &mut output, &mut stats, &params, |_| {
-            anyhow::bail!("method name required for non-dynamic scan")
+            Err(Error::InvalidParameter(
+                "method name required for non-dynamic scan".to_string(),
+            ))
         });
         assert!(result.is_err(), "expected error, got {:?}", result);
         let msg = result.err().unwrap().to_string();
@@ -294,10 +293,9 @@ mod tests {
         };
         let result = run_scan(&tree, &mut output, &mut stats, &params, |val| {
             if val < 0.0 {
-                anyhow::bail!(
-                    "height threshold must be a non-negative finite number, got {}",
-                    val
-                );
+                return Err(Error::InvalidParameter(format!(
+                    "height threshold must be a non-negative finite number, got {val}"
+                )));
             }
             height_spec(val)
         });

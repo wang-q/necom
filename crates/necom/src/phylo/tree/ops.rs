@@ -1,4 +1,5 @@
 use super::Tree;
+use crate::error::{Error, Result};
 use crate::phylo::node::NodeId;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
@@ -26,12 +27,10 @@ fn is_ancestor_of(tree: &Tree, ancestor: NodeId, descendant: NodeId) -> bool {
 /// * every non-root node has exactly one parent and appears in that parent's
 ///   children list,
 /// * the root has no parent.
-fn validate_tree_integrity(tree: &Tree) -> anyhow::Result<()> {
-    let root = tree
-        .root()
-        .ok_or_else(|| anyhow::anyhow!("tree has no root"))?;
+fn validate_tree_integrity(tree: &Tree) -> Result<()> {
+    let root = tree.root().ok_or(Error::NoRoot)?;
     if tree.node(root).is_none() {
-        anyhow::bail!("root node {} is deleted", root);
+        return Err(Error::NodeNotFound { id: root });
     }
 
     // Reachability from root.
@@ -42,11 +41,11 @@ fn validate_tree_integrity(tree: &Tree) -> anyhow::Result<()> {
             continue;
         }
         let Some(node) = tree.node(id) else {
-            anyhow::bail!("reachable node {} not found", id);
+            return Err(Error::NodeNotFound { id });
         };
         for &child in &node.children {
             if tree.node(child).is_none() {
-                anyhow::bail!("node {} has deleted child {}", id, child);
+                return Err(Error::NodeNotFound { id: child });
             }
             stack.push(child);
         }
@@ -58,22 +57,28 @@ fn validate_tree_integrity(tree: &Tree) -> anyhow::Result<()> {
             continue;
         }
         if !reachable.contains(&id) {
-            anyhow::bail!("node {} is not reachable from root", id);
+            return Err(Error::TreeInvariant(format!(
+                "node {id} is not reachable from root"
+            )));
         }
         if id == root {
             if node.parent.is_some() {
-                anyhow::bail!("root node {} has a parent", id);
+                return Err(Error::TreeInvariant(format!(
+                    "root node {id} has a parent"
+                )));
             }
             continue;
         }
-        let parent = node
-            .parent
-            .ok_or_else(|| anyhow::anyhow!("non-root node {} has no parent", id))?;
-        let parent_node = tree.node(parent).ok_or_else(|| {
-            anyhow::anyhow!("parent {} of node {} is deleted", parent, id)
+        let parent = node.parent.ok_or_else(|| {
+            Error::TreeInvariant(format!("non-root node {id} has no parent"))
         })?;
+        let parent_node = tree
+            .node(parent)
+            .ok_or(Error::NodeNotFound { id: parent })?;
         if !parent_node.children.contains(&id) {
-            anyhow::bail!("node {} is not listed as a child of parent {}", id, parent);
+            return Err(Error::TreeInvariant(format!(
+                "node {id} is not listed as a child of parent {parent}"
+            )));
         }
     }
 
@@ -88,37 +93,35 @@ fn validate_tree_integrity(tree: &Tree) -> anyhow::Result<()> {
 /// Returns an error if either node id does not resolve, if `parent_id` equals
 /// `child_id`, if the child already has a parent, or if the move would create
 /// a cycle.
-pub fn add_child(
-    tree: &mut Tree,
-    parent_id: NodeId,
-    child_id: NodeId,
-) -> anyhow::Result<()> {
+pub fn add_child(tree: &mut Tree, parent_id: NodeId, child_id: NodeId) -> Result<()> {
     if parent_id == child_id {
-        anyhow::bail!("Cannot add node as child of itself");
+        return Err(Error::InvalidParameter(
+            "a node cannot be its own child".to_string(),
+        ));
     }
     if tree.node(parent_id).is_none() {
-        anyhow::bail!("Parent node {} not found or deleted", parent_id);
+        return Err(Error::NodeNotFound { id: parent_id });
     }
     if tree.node(child_id).is_none() {
-        anyhow::bail!("Child node {} not found or deleted", child_id);
+        return Err(Error::NodeNotFound { id: child_id });
     }
 
     // Check if child already has a parent
     let child_parent = {
-        let child = tree.node(child_id).ok_or_else(|| {
-            anyhow::anyhow!("Child node {} not found or deleted", child_id)
-        })?;
+        let child = tree
+            .node(child_id)
+            .ok_or(Error::NodeNotFound { id: child_id })?;
         child.parent
     };
     if let Some(old_parent) = child_parent {
-        anyhow::bail!("Node {} already has parent {}", child_id, old_parent);
+        return Err(Error::TreeInvariant(format!(
+            "node {child_id} already has parent {old_parent}"
+        )));
     }
     if is_ancestor_of(tree, child_id, parent_id) {
-        anyhow::bail!(
-            "Cannot add node {} as child of {}; it would create a cycle",
-            child_id,
-            parent_id
-        );
+        return Err(Error::TreeInvariant(format!(
+            "adding node {child_id} as a child of {parent_id} would create a cycle"
+        )));
     }
 
     if let Some(child) = tree.node_mut(child_id) {
@@ -217,12 +220,14 @@ pub(crate) fn remove_keeping_children(tree: &mut Tree, id: NodeId) {
 ///
 /// Returns an error if the node id does not resolve, or if it is the root
 /// (which has no parent to connect the children to).
-pub fn collapse_node(tree: &mut Tree, id: NodeId) -> anyhow::Result<()> {
+pub fn collapse_node(tree: &mut Tree, id: NodeId) -> Result<()> {
     if tree.node(id).is_none() {
-        anyhow::bail!("Node {} not found", id);
+        return Err(Error::NodeNotFound { id });
     }
     if tree.root == Some(id) {
-        anyhow::bail!("Cannot collapse root node");
+        return Err(Error::TreeInvariant(
+            "the root has no parent to collapse into".to_string(),
+        ));
     }
 
     // 1. Get info. `finite_length()` normalizes non-finite/negative/zero
@@ -230,12 +235,10 @@ pub fn collapse_node(tree: &mut Tree, id: NodeId) -> anyhow::Result<()> {
     // normalized value for both "has length" and "length value" decisions so
     // that a `Some(0.0)` parent edge is treated the same as an absent length.
     let (parent_id, parent_len) = {
-        let node = tree
-            .node(id)
-            .ok_or_else(|| anyhow::anyhow!("Node {} not found or deleted", id))?;
-        let parent_id = node
-            .parent
-            .ok_or_else(|| anyhow::anyhow!("Node {} has no parent", id))?;
+        let node = tree.node(id).ok_or(Error::NodeNotFound { id })?;
+        let parent_id = node.parent.ok_or_else(|| {
+            Error::TreeInvariant(format!("node {id} has no parent edge"))
+        })?;
         (parent_id, node.finite_length())
     };
     let children_info: Vec<(NodeId, f64)> = tree
@@ -280,11 +283,9 @@ pub fn collapse_node(tree: &mut Tree, id: NodeId) -> anyhow::Result<()> {
             .iter()
             .position(|&x| x == id)
             .ok_or_else(|| {
-                anyhow::anyhow!(
-                    "node {} is not recorded as a child of parent {}",
-                    id,
-                    parent_id
-                )
+                Error::TreeInvariant(format!(
+                    "node {id} is not recorded as a child of parent {parent_id}"
+                ))
             })?;
         parent.children.splice(pos..pos + 1, new_children_ids);
     }
@@ -360,13 +361,11 @@ pub fn compact(tree: &mut Tree) {
 ///
 /// Returns an error if the node id does not resolve, or if the node is the
 /// root and therefore has no parent edge to split.
-pub fn insert_parent(tree: &mut Tree, id: NodeId) -> anyhow::Result<NodeId> {
-    let node = tree
-        .node(id)
-        .ok_or_else(|| anyhow::anyhow!("Node {} not found", id))?;
-    let parent = node
-        .parent
-        .ok_or_else(|| anyhow::anyhow!("Node {} has no parent", id))?;
+pub fn insert_parent(tree: &mut Tree, id: NodeId) -> Result<NodeId> {
+    let node = tree.node(id).ok_or(Error::NodeNotFound { id })?;
+    let parent = node.parent.ok_or_else(|| {
+        Error::TreeInvariant(format!("node {id} has no parent edge to split"))
+    })?;
     let half_len = node.finite_length() / 2.0;
 
     let new_node = tree.add_node();
@@ -403,37 +402,27 @@ pub fn insert_parent(tree: &mut Tree, id: NodeId) -> anyhow::Result<NodeId> {
 /// Returns an error if the nodes do not share the same parent, or if either
 /// node is not found. Restricting this to siblings prevents creating cycles
 /// when one node is an ancestor of the other.
-pub fn insert_parent_pair(
-    tree: &mut Tree,
-    id1: NodeId,
-    id2: NodeId,
-) -> anyhow::Result<NodeId> {
+pub fn insert_parent_pair(tree: &mut Tree, id1: NodeId, id2: NodeId) -> Result<NodeId> {
     if id1 == id2 {
-        anyhow::bail!("Cannot insert a common parent for the same node {}", id1);
+        return Err(Error::InvalidParameter(format!(
+            "a common parent needs two distinct nodes, got {id1} twice"
+        )));
     }
 
-    let node1 = tree
-        .node(id1)
-        .ok_or_else(|| anyhow::anyhow!("Node {} not found", id1))?;
-    let node2 = tree
-        .node(id2)
-        .ok_or_else(|| anyhow::anyhow!("Node {} not found", id2))?;
+    let node1 = tree.node(id1).ok_or(Error::NodeNotFound { id: id1 })?;
+    let node2 = tree.node(id2).ok_or(Error::NodeNotFound { id: id2 })?;
 
     let parent1 = node1
         .parent
-        .ok_or_else(|| anyhow::anyhow!("Node {} has no parent", id1))?;
+        .ok_or_else(|| Error::TreeInvariant(format!("node {id1} has no parent edge")))?;
     let parent2 = node2
         .parent
-        .ok_or_else(|| anyhow::anyhow!("Node {} has no parent", id2))?;
+        .ok_or_else(|| Error::TreeInvariant(format!("node {id2} has no parent edge")))?;
 
     if parent1 != parent2 {
-        anyhow::bail!(
-            "Nodes {} and {} are not siblings (parents {} and {} differ)",
-            id1,
-            id2,
-            parent1,
-            parent2
-        );
+        return Err(Error::TreeInvariant(format!(
+            "nodes {id1} and {id2} are not siblings (parents {parent1} and {parent2} differ)"
+        )));
     }
 
     let old = parent1;
@@ -478,7 +467,7 @@ pub fn insert_parent_pair(
 ///
 /// Returns an error if a collapse fails, which cannot happen for a node found
 /// by the degree-2 scan (it always has a parent and is not the root).
-pub fn remove_degree_two_nodes(tree: &mut Tree) -> anyhow::Result<()> {
+pub fn remove_degree_two_nodes(tree: &mut Tree) -> Result<()> {
     // Collect all degree-2 nodes in one pass.
     // Collapsing a degree-2 node replaces it with its child in the parent's
     // children list, so the parent's degree is unchanged and no new degree-2
@@ -515,11 +504,11 @@ pub fn remove_degree_two_nodes(tree: &mut Tree) -> anyhow::Result<()> {
 /// # Errors
 ///
 /// Returns an error if the tree is empty or the root node id stops resolving.
-pub fn deroot(tree: &mut Tree) -> anyhow::Result<()> {
-    let root = tree.root.ok_or_else(|| anyhow::anyhow!("Empty tree"))?;
+pub fn deroot(tree: &mut Tree) -> Result<()> {
+    let root = tree.root.ok_or(Error::NoRoot)?;
     let children = tree
         .node(root)
-        .ok_or_else(|| anyhow::anyhow!("root node {} not found", root))?
+        .ok_or(Error::NodeNotFound { id: root })?
         .children
         .clone();
 
@@ -545,9 +534,9 @@ pub fn deroot(tree: &mut Tree) -> anyhow::Result<()> {
         } else {
             to_delete.push(child_id);
             let (parent_len, grandchildren) = {
-                let child = tree.node(child_id).ok_or_else(|| {
-                    anyhow::anyhow!("child node {} not found", child_id)
-                })?;
+                let child = tree
+                    .node(child_id)
+                    .ok_or(Error::NodeNotFound { id: child_id })?;
                 (child.finite_length(), child.children.clone())
             };
             for &grandchild_id in &grandchildren {
@@ -592,14 +581,12 @@ pub fn reroot_at(
     tree: &mut Tree,
     new_root_id: NodeId,
     process_support_values: bool,
-) -> anyhow::Result<()> {
+) -> Result<()> {
     if tree.node(new_root_id).is_none() {
-        anyhow::bail!("Node {} not found", new_root_id);
+        return Err(Error::NodeNotFound { id: new_root_id });
     }
 
-    let old_root_id = tree
-        .root
-        .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
+    let old_root_id = tree.root.ok_or(Error::NoRoot)?;
     if old_root_id == new_root_id {
         return Ok(());
     }
@@ -622,9 +609,7 @@ pub fn reroot_at(
         // Capture original names
         let mut names = Vec::with_capacity(path.len());
         for &id in &path {
-            let node = tree
-                .node(id)
-                .ok_or_else(|| anyhow::anyhow!("path node {} not found", id))?;
+            let node = tree.node(id).ok_or(Error::NodeNotFound { id })?;
             names.push(node.name.clone());
         }
 
@@ -663,9 +648,7 @@ pub fn reroot_at(
     // path[i]'s length represents edge (path[i-1] -> path[i])
     let mut lengths = Vec::with_capacity(path.len());
     for &id in &path {
-        let node = tree
-            .node(id)
-            .ok_or_else(|| anyhow::anyhow!("path node {} not found", id))?;
+        let node = tree.node(id).ok_or(Error::NodeNotFound { id })?;
         lengths.push(node.length);
     }
 
@@ -681,11 +664,9 @@ pub fn reroot_at(
             .map(|n| n.children.contains(&parent_id))
             .unwrap_or(false)
         {
-            anyhow::bail!(
-                "reroot would create a cycle between nodes {} and {}",
-                parent_id,
-                child_id
-            );
+            return Err(Error::TreeInvariant(format!(
+                "rerooting would create a cycle between nodes {parent_id} and {child_id}"
+            )));
         }
 
         // a. Remove child from parent's children
@@ -753,10 +734,10 @@ pub fn condense_subtree(
     sub_root_id: NodeId,
     name: &str,
     member_count: usize,
-) -> anyhow::Result<()> {
+) -> Result<()> {
     let sub_root = tree
         .node(sub_root_id)
-        .ok_or_else(|| anyhow::anyhow!("Node {} not found", sub_root_id))?;
+        .ok_or(Error::NodeNotFound { id: sub_root_id })?;
     let parent_id_opt = sub_root.parent;
     let edge_len = sub_root.length;
 
@@ -797,11 +778,14 @@ pub fn condense_subtree(
 /// # Errors
 ///
 /// Returns an error if `pattern` is not a valid regular expression.
-pub fn remove_properties_matching(tree: &mut Tree, pattern: &str) -> anyhow::Result<()> {
+pub fn remove_properties_matching(tree: &mut Tree, pattern: &str) -> Result<()> {
     let re = regex::RegexBuilder::new(pattern)
         .case_insensitive(true)
         .unicode(false)
-        .build()?;
+        .build()
+        .map_err(|err| {
+            Error::InvalidParameter(format!("bad property pattern: {err}"))
+        })?;
 
     for i in 0..tree.nodes.len() {
         if let Some(node) = tree.node_mut(NodeId::new(i)) {
@@ -877,7 +861,7 @@ pub fn replace_annotations(
     mapping: &BTreeMap<String, Vec<String>>,
     skip_internal: bool,
     skip_leaf: bool,
-) -> anyhow::Result<()> {
+) -> Result<()> {
     let duplicates = super::stat::duplicate_names(tree);
     for (original, replacements) in mapping {
         let Some(id) = tree.node_by_name(original) else {
@@ -993,7 +977,7 @@ pub fn reroot_at_lca(
     target_ids: &BTreeSet<NodeId>,
     lax: bool,
     process_support: bool,
-) -> anyhow::Result<()> {
+) -> Result<()> {
     if target_ids.is_empty() {
         return Ok(());
     }
@@ -1001,9 +985,7 @@ pub fn reroot_at_lca(
     let nodes: Vec<NodeId> = target_ids.iter().cloned().collect();
     let mut sub_root_id = tree.lca(&nodes)?;
 
-    let old_root = tree
-        .root()
-        .ok_or_else(|| anyhow::anyhow!("tree has no root"))?;
+    let old_root = tree.root().ok_or(Error::NoRoot)?;
 
     if old_root == sub_root_id && lax {
         if let Some(comp_lca) =
@@ -1031,10 +1013,7 @@ pub fn reroot_at_lca(
 ///
 /// Returns an error if the longest edge cannot be found or if the reroot
 /// itself fails.
-pub fn reroot_at_longest_branch(
-    tree: &mut Tree,
-    process_support: bool,
-) -> anyhow::Result<()> {
+pub fn reroot_at_longest_branch(tree: &mut Tree, process_support: bool) -> Result<()> {
     // Skip when no meaningful branch lengths exist (cladogram); otherwise
     // node_with_longest_edge would return an arbitrary node due to
     // tie-breaking, producing a meaningless reroot.

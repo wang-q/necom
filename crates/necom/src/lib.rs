@@ -34,7 +34,7 @@
 //! let names: Vec<String> = ["A", "B", "C"].iter().map(|s| s.to_string()).collect();
 //! let tree = to_tree(&steps, &names)?;
 //! assert_eq!(tree.to_newick(), "(C:2,(A:0.5,B:0.5):1.5);");
-//! # Ok::<(), anyhow::Error>(())
+//! # Ok::<(), necom::Error>(())
 //! ```
 //!
 //! The same pipeline is available as `necom clust hier`. See `docs/library.md`
@@ -43,28 +43,32 @@
 //!
 //! # Errors
 //!
-//! Fallible functions return `anyhow::Result`, so callers can use `?` without
-//! naming an error type. Newick parsing is the one typed exception: those
-//! entry points return [`TreeError`](phylo::TreeError), and
-//! [`Tree::from_file`](phylo::tree::Tree::from_file) keeps it reachable inside
-//! the `anyhow::Error`, so a caller can tell a syntax error from an I/O error.
+//! Fallible functions return [`Result`], whose error type is the crate's
+//! [`Error`] enum, so callers can use `?` and match on the failure kind. Newick
+//! parsing has its own [`TreeError`](phylo::TreeError) type for syntax detail;
+//! [`Error::Parse`] carries it so a caller can tell a syntax error from an I/O
+//! error.
 //!
 //! ```
-//! use necom::phylo::{Tree, TreeError};
+//! use necom::Error;
+//! use necom::phylo::Tree;
 //!
 //! let dir = tempfile::tempdir()?;
 //! let path = dir.path().join("bad.nwk");
 //! std::fs::write(&path, "(A,B")?;
 //!
 //! let err = Tree::from_file(&path).unwrap_err();
-//! assert!(err.downcast_ref::<TreeError>().is_some());
-//! # Ok::<(), anyhow::Error>(())
+//! assert!(matches!(err, Error::Parse(_)));
+//! # Ok::<(), necom::Error>(())
 //! ```
 
 pub mod clust;
 pub mod cut;
+pub mod error;
 pub mod eval;
 pub mod feature;
 pub mod linalg;
 pub mod pairmat;
 pub mod phylo;
+
+pub use error::{Error, Result};

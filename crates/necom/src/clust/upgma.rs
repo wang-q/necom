@@ -1,7 +1,9 @@
+use crate::error::{Error, Result};
 use crate::pairmat::{MatrixView, NamedMatrix};
 use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
-use anyhow::Result;
+
+use super::pair_distance as distance;
 
 /// Build a tree from a distance matrix using the UPGMA algorithm.
 ///
@@ -27,7 +29,7 @@ pub fn upgma(matrix: &NamedMatrix) -> Result<Tree> {
         tree.set_root(root)?;
         let node = tree
             .node_mut(root)
-            .ok_or_else(|| anyhow::anyhow!("node {} not found", root))?;
+            .ok_or(Error::NodeNotFound { id: root })?;
         node.name = Some(names[0].to_string());
         return Ok(tree);
     }
@@ -43,9 +45,7 @@ pub fn upgma(matrix: &NamedMatrix) -> Result<Tree> {
     // Initialize leaves
     for name in &names {
         let id = tree.add_node();
-        let node = tree
-            .node_mut(id)
-            .ok_or_else(|| anyhow::anyhow!("node {} not found", id))?;
+        let node = tree.node_mut(id).ok_or(Error::NodeNotFound { id })?;
         node.name = Some(name.to_string());
         active_nodes.push(id);
         node_heights.push(0.0);
@@ -107,16 +107,14 @@ pub fn upgma(matrix: &NamedMatrix) -> Result<Tree> {
 
         // Add children
         // Note: id1 and id2 are already in the tree. We set their parent to new_node.
-        tree.add_child(new_node, id1)
-            .map_err(|e| anyhow::anyhow!(e))?;
-        tree.add_child(new_node, id2)
-            .map_err(|e| anyhow::anyhow!(e))?;
+        tree.add_child(new_node, id1)?;
+        tree.add_child(new_node, id2)?;
 
         tree.node_mut(id1)
-            .ok_or_else(|| anyhow::anyhow!("node {} not found", id1))?
+            .ok_or(Error::NodeNotFound { id: id1 })?
             .set_length(len1);
         tree.node_mut(id2)
-            .ok_or_else(|| anyhow::anyhow!("node {} not found", id2))?
+            .ok_or(Error::NodeNotFound { id: id2 })?
             .set_length(len2);
 
         // Update cluster size
@@ -134,24 +132,8 @@ pub fn upgma(matrix: &NamedMatrix) -> Result<Tree> {
                 continue;
             }
 
-            let d1 = *dists
-                .get(&(id1.min(other_id), id1.max(other_id)))
-                .ok_or_else(|| {
-                    anyhow::anyhow!(
-                        "missing distance for pair ({}, {})",
-                        id1.min(other_id),
-                        id1.max(other_id)
-                    )
-                })?;
-            let d2 = *dists
-                .get(&(id2.min(other_id), id2.max(other_id)))
-                .ok_or_else(|| {
-                    anyhow::anyhow!(
-                        "missing distance for pair ({}, {})",
-                        id2.min(other_id),
-                        id2.max(other_id)
-                    )
-                })?;
+            let d1 = distance(&dists, id1, other_id)?;
+            let d2 = distance(&dists, id2, other_id)?;
 
             // UPGMA formula
             let d_new = (d1 * size1 as f64 + d2 * size2 as f64) / new_size as f64;

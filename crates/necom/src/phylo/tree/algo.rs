@@ -1,5 +1,6 @@
 use super::ops;
 use super::{SortOrder, Tree};
+use crate::error::{Error, Result};
 use crate::pairmat::NamedMatrix;
 use crate::phylo::node::NodeId;
 use std::cmp::Reverse;
@@ -292,7 +293,7 @@ pub fn deladderize(tree: &mut Tree) {
 ///
 /// Returns an error if a leaf is missing from `dist`, if a distance is not
 /// finite, or if the tree cannot be re-ordered. An empty tree is a no-op.
-pub fn optimal_leaf_order(tree: &mut Tree, dist: &NamedMatrix) -> anyhow::Result<()> {
+pub fn optimal_leaf_order(tree: &mut Tree, dist: &NamedMatrix) -> Result<()> {
     if tree.is_empty() {
         return Ok(());
     }
@@ -309,19 +310,23 @@ pub fn optimal_leaf_order(tree: &mut Tree, dist: &NamedMatrix) -> anyhow::Result
     let mut leaf_names: Vec<String> = Vec::with_capacity(leaf_ids.len());
     let mut seen_names: HashSet<String> = HashSet::new();
     for id in &leaf_ids {
-        let name = tree
-            .node(*id)
-            .and_then(|n| n.name.clone())
-            .ok_or_else(|| anyhow::anyhow!("leaf node {} has no name", id))?;
+        let name = tree.node(*id).and_then(|n| n.name.clone()).ok_or_else(|| {
+            Error::InvalidParameter(format!("leaf node {id} has no name"))
+        })?;
         if !seen_names.insert(name.clone()) {
-            anyhow::bail!("duplicate leaf name: {}", name);
+            return Err(Error::DuplicateName {
+                kind: "leaf name",
+                name,
+            });
         }
         leaf_names.push(name);
     }
 
     for name in &leaf_names {
         if dist.index_of(name).is_none() {
-            anyhow::bail!("distance matrix missing leaf: {}", name);
+            return Err(Error::InvalidParameter(format!(
+                "distance matrix missing leaf: {name}"
+            )));
         }
     }
 
@@ -360,13 +365,13 @@ fn current_leaf_order(tree: &Tree, root: NodeId) -> Vec<NodeId> {
 fn build_sorted_distance_matrix(
     leaf_names: &[String],
     dist: &NamedMatrix,
-) -> anyhow::Result<Vec<Vec<f32>>> {
+) -> Result<Vec<Vec<f32>>> {
     let n = leaf_names.len();
     let mut indices = Vec::with_capacity(n);
     for name in leaf_names {
-        let idx = dist
-            .index_of(name)
-            .ok_or_else(|| anyhow::anyhow!("distance matrix missing leaf: {}", name))?;
+        let idx = dist.index_of(name).ok_or_else(|| {
+            Error::InvalidParameter(format!("distance matrix missing leaf: {name}"))
+        })?;
         indices.push(idx);
     }
 
@@ -374,18 +379,16 @@ fn build_sorted_distance_matrix(
     for i in 0..n {
         for j in 0..n {
             let value = dist.get(indices[i], indices[j]).ok_or_else(|| {
-                anyhow::anyhow!(
+                Error::InvalidParameter(format!(
                     "distance matrix has no value for ('{}', '{}')",
-                    leaf_names[i],
-                    leaf_names[j]
-                )
+                    leaf_names[i], leaf_names[j]
+                ))
             })?;
             if !value.is_finite() {
-                anyhow::bail!(
+                return Err(Error::InvalidParameter(format!(
                     "non-finite distance between '{}' and '{}'",
-                    leaf_names[i],
-                    leaf_names[j]
-                );
+                    leaf_names[i], leaf_names[j]
+                )));
             }
             sorted_d[i][j] = value;
         }
@@ -411,7 +414,7 @@ fn build_binary_linkage(
     tree: &Tree,
     root: NodeId,
     leaf_ids: &[NodeId],
-) -> anyhow::Result<(Vec<[usize; 3]>, Vec<[usize; 2]>)> {
+) -> Result<(Vec<[usize; 3]>, Vec<[usize; 2]>)> {
     let n_leaves = leaf_ids.len();
     let mut leaf_index: HashMap<NodeId, usize> = HashMap::with_capacity(n_leaves);
     for (i, &id) in leaf_ids.iter().enumerate() {
@@ -425,9 +428,9 @@ fn build_binary_linkage(
         id: NodeId,
         leaf_index: &HashMap<NodeId, usize>,
         internals: &mut Vec<BinaryNode>,
-    ) -> anyhow::Result<usize> {
+    ) -> Result<usize> {
         let Some(node) = tree.node(id) else {
-            anyhow::bail!("node {} not found", id);
+            return Err(Error::NodeNotFound { id });
         };
 
         if node.is_leaf() {
@@ -435,7 +438,9 @@ fn build_binary_linkage(
         }
 
         if node.children.is_empty() {
-            anyhow::bail!("internal node {} has no children", id);
+            return Err(Error::TreeInvariant(format!(
+                "internal node {id} has no children"
+            )));
         }
 
         let mut child_roots: Vec<usize> = Vec::with_capacity(node.children.len());
@@ -727,7 +732,7 @@ where
 ///
 /// Returns an error if a node id in `to_remove` no longer resolves, or if a
 /// removal fails (for example removing the root of a non-empty tree).
-pub fn prune_nodes(tree: &mut Tree, to_remove: Vec<NodeId>) -> anyhow::Result<()> {
+pub fn prune_nodes(tree: &mut Tree, to_remove: Vec<NodeId>) -> Result<()> {
     // 1. Snapshot internal nodes before pruning, so we can detect those that
     //    become leaves after removal.
     let mut old_internals = Vec::new();
@@ -1118,8 +1123,10 @@ mod tests {
         let dist = NamedMatrix::new_from_values(names, values).unwrap();
 
         let err = optimal_leaf_order(&mut tree, &dist).unwrap_err();
-        assert!(err.to_string().contains("distance matrix missing leaf"));
-        assert!(err.to_string().contains("C"));
+        assert!(
+            matches!(&err, Error::InvalidParameter(msg) if msg.contains('C')),
+            "{err:?}"
+        );
     }
 
     #[test]

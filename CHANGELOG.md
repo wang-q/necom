@@ -52,6 +52,18 @@ public name; the list stays at that level rather than naming each renamed item.
     `TransformSpec`, `VectorScoreSpec`, `StripTopology`, `SvgOptions`, and the
     three cut options), so building one from a literal needs `..`. No variant
     was renamed or removed.
+*   Fallible functions return `necom::Result<T>` over one `necom::Error` enum
+    instead of `anyhow::Error`. The enum is `#[non_exhaustive]`: match the
+    variants you handle (`NodeNotFound`, `NoRoot`, `TreeInvariant`,
+    `DuplicateName`, `DimensionMismatch`, `InvalidParameter`, `UnknownVariant`,
+    `Malformed`, `InputMismatch`, `Parse`, `Context`, `Io`) and let a `_` arm
+    cover the rest. `Error::Parse` still carries `TreeError`, so a syntax error
+    stays distinguishable from an I/O error. `Display` is the whole report and
+    `std::error::Error::source` stays `None` on purpose — a chain printer such
+    as `anyhow`'s `Debug` would otherwise repeat the wrapped message — so reach
+    the cause by matching the variant. `Error` implements
+    `std::error::Error`, so a caller that speaks `anyhow` can keep using `?`;
+    the library itself no longer depends on `anyhow`.
 
 ### Changed
 
@@ -76,6 +88,11 @@ public name; the list stays at that level rather than naming each renamed item.
     the `eval` distance metrics agree.
 *   The SIMD kernels use the `wide` crate instead of nightly `portable_simd`,
     so `necom` builds on stable Rust.
+*   The cluster formatters (`clust::format_flat_clusters`,
+    `clust::format_flat_clusters_with_rep`, `cut::format_clusters`,
+    `cut::format_scan_rows`) return `String`. The only step they could fail at
+    was writing into a `String`, which cannot fail, so the `Result` wrapper is
+    gone and callers drop the `?`.
 
 ### Added
 

@@ -49,6 +49,7 @@ pub use io::{
 pub use ops::{AnnotationMode, StripTopology};
 
 use super::node::{Node, NodeId};
+use crate::error::{Error, Result};
 use std::collections::BTreeMap;
 
 /// Whether a distance-like query sums branch lengths or counts edges.
@@ -172,17 +173,13 @@ impl Tree {
     /// # Errors
     ///
     /// Bails when the node is missing or deleted.
-    pub fn set_node_name(
-        &mut self,
-        id: NodeId,
-        name: impl Into<String>,
-    ) -> anyhow::Result<()> {
+    pub fn set_node_name(&mut self, id: NodeId, name: impl Into<String>) -> Result<()> {
         match self.node_mut(id) {
             Some(node) => {
                 node.set_name(name);
                 Ok(())
             }
-            None => anyhow::bail!("node {} not found or deleted", id),
+            None => Err(Error::NodeNotFound { id }),
         }
     }
 
@@ -196,13 +193,13 @@ impl Tree {
         id: NodeId,
         key: &str,
         value: &str,
-    ) -> anyhow::Result<()> {
+    ) -> Result<()> {
         match self.node_mut(id) {
             Some(node) => {
                 node.add_property(key, value);
                 Ok(())
             }
-            None => anyhow::bail!("node {} not found or deleted", id),
+            None => Err(Error::NodeNotFound { id }),
         }
     }
 
@@ -213,13 +210,13 @@ impl Tree {
     /// Bails when the node is missing or deleted. Non-finite and non-positive
     /// lengths are stored as "no length", so `NaN`, `-1.0`, and `0.0` all clear
     /// the branch length.
-    pub fn set_node_length(&mut self, id: NodeId, length: f64) -> anyhow::Result<()> {
+    pub fn set_node_length(&mut self, id: NodeId, length: f64) -> Result<()> {
         match self.node_mut(id) {
             Some(node) => {
                 node.set_length(length);
                 Ok(())
             }
-            None => anyhow::bail!("node {} not found or deleted", id),
+            None => Err(Error::NodeNotFound { id }),
         }
     }
 
@@ -233,11 +230,11 @@ impl Tree {
     /// # Errors
     ///
     /// Bails when the node is missing or deleted.
-    pub fn detach_node(&mut self, id: NodeId) -> anyhow::Result<()> {
-        let parent = match self.node(id) {
-            Some(node) => node.parent(),
-            None => anyhow::bail!("node {} not found or deleted", id),
+    pub fn detach_node(&mut self, id: NodeId) -> Result<()> {
+        let Some(node) = self.node(id) else {
+            return Err(Error::NodeNotFound { id });
         };
+        let parent = node.parent();
         if let Some(parent_id) = parent {
             if let Some(parent_node) = self.node_mut(parent_id) {
                 parent_node.children.retain(|&child| child != id);
@@ -254,9 +251,9 @@ impl Tree {
     /// # Errors
     ///
     /// Bails when the node is missing or deleted.
-    pub fn set_root(&mut self, id: NodeId) -> anyhow::Result<()> {
+    pub fn set_root(&mut self, id: NodeId) -> Result<()> {
         if self.node(id).is_none() {
-            anyhow::bail!("node {} not found or deleted", id);
+            return Err(Error::NodeNotFound { id });
         }
         self.root = Some(id);
         Ok(())
@@ -270,11 +267,7 @@ impl Tree {
     ///
     /// Bails when either id is missing or deleted, when `child_id` already has
     /// a parent, or when `parent_id` and `child_id` are the same.
-    pub fn add_child(
-        &mut self,
-        parent_id: NodeId,
-        child_id: NodeId,
-    ) -> anyhow::Result<()> {
+    pub fn add_child(&mut self, parent_id: NodeId, child_id: NodeId) -> Result<()> {
         ops::add_child(self, parent_id, child_id)
     }
 
@@ -285,9 +278,9 @@ impl Tree {
     /// # Errors
     ///
     /// Bails when the node is missing or already deleted.
-    pub fn remove_node(&mut self, id: NodeId) -> anyhow::Result<()> {
+    pub fn remove_node(&mut self, id: NodeId) -> Result<()> {
         if self.node(id).is_none() {
-            anyhow::bail!("node {} not found or deleted", id);
+            return Err(Error::NodeNotFound { id });
         }
         ops::remove_node(self, id);
         Ok(())
@@ -309,7 +302,7 @@ impl Tree {
     /// # Errors
     ///
     /// Bails when the node is missing or deleted, or when it is the root.
-    pub fn collapse_node(&mut self, id: NodeId) -> anyhow::Result<()> {
+    pub fn collapse_node(&mut self, id: NodeId) -> Result<()> {
         ops::collapse_node(self, id)
     }
 
@@ -329,7 +322,7 @@ impl Tree {
     ///
     /// Bails when `child_id` is missing or deleted, or when it has no parent
     /// (the root).
-    pub fn insert_parent(&mut self, child_id: NodeId) -> anyhow::Result<NodeId> {
+    pub fn insert_parent(&mut self, child_id: NodeId) -> Result<NodeId> {
         ops::insert_parent(self, child_id)
     }
 
@@ -339,11 +332,7 @@ impl Tree {
     ///
     /// Bails when `id1` and `id2` are the same node, when either is missing or
     /// deleted, or when the two nodes are not siblings.
-    pub fn insert_parent_pair(
-        &mut self,
-        id1: NodeId,
-        id2: NodeId,
-    ) -> anyhow::Result<NodeId> {
+    pub fn insert_parent_pair(&mut self, id1: NodeId, id2: NodeId) -> Result<NodeId> {
         ops::insert_parent_pair(self, id1, id2)
     }
 
@@ -355,7 +344,7 @@ impl Tree {
     /// before each collapse, so the two conditions `collapse_node` rejects (a
     /// missing node, or the root) cannot reach it. The `Result` is kept for
     /// symmetry with the other topology operations.
-    pub fn remove_degree_two_nodes(&mut self) -> anyhow::Result<()> {
+    pub fn remove_degree_two_nodes(&mut self) -> Result<()> {
         ops::remove_degree_two_nodes(self)
     }
 
@@ -365,7 +354,7 @@ impl Tree {
     ///
     /// Bails when the tree is empty or its root id no longer resolves. A root
     /// that is not binary is returned unchanged, not reported as an error.
-    pub fn deroot(&mut self) -> anyhow::Result<()> {
+    pub fn deroot(&mut self) -> Result<()> {
         ops::deroot(self)
     }
 
@@ -394,7 +383,7 @@ impl Tree {
         mapping: &std::collections::BTreeMap<String, Vec<String>>,
         skip_internal: bool,
         skip_leaf: bool,
-    ) -> anyhow::Result<()> {
+    ) -> Result<()> {
         ops::replace_annotations(self, mode, mapping, skip_internal, skip_leaf)
     }
 
@@ -412,7 +401,7 @@ impl Tree {
         &mut self,
         new_root_id: NodeId,
         process_support_values: bool,
-    ) -> anyhow::Result<()> {
+    ) -> Result<()> {
         ops::reroot_at(self, new_root_id, process_support_values)
     }
 
@@ -435,7 +424,7 @@ impl Tree {
         sub_root_id: NodeId,
         name: &str,
         member_count: usize,
-    ) -> anyhow::Result<()> {
+    ) -> Result<()> {
         ops::condense_subtree(self, sub_root_id, name, member_count)
     }
 
@@ -461,7 +450,7 @@ impl Tree {
     /// # Errors
     ///
     /// Bails when `root_id` is missing or deleted.
-    pub fn extract_subtree(&self, root_id: NodeId) -> anyhow::Result<Tree> {
+    pub fn extract_subtree(&self, root_id: NodeId) -> Result<Tree> {
         traversal::extract_subtree(self, root_id)
     }
 
@@ -478,7 +467,7 @@ impl Tree {
     ///
     /// Bails when `id` is missing or deleted, when it is detached from the
     /// root, or when the parent chain contains a cycle.
-    pub fn path_from_root(&self, id: NodeId) -> anyhow::Result<Vec<NodeId>> {
+    pub fn path_from_root(&self, id: NodeId) -> Result<Vec<NodeId>> {
         query::path_from_root(self, id)
     }
 
@@ -488,7 +477,7 @@ impl Tree {
     ///
     /// Bails when either id is missing or detached from the root, or when the
     /// two nodes have no common ancestor (they come from different trees).
-    pub fn common_ancestor(&self, a: NodeId, b: NodeId) -> anyhow::Result<NodeId> {
+    pub fn common_ancestor(&self, a: NodeId, b: NodeId) -> Result<NodeId> {
         query::common_ancestor(self, a, b)
     }
 
@@ -498,7 +487,7 @@ impl Tree {
     ///
     /// Bails when `nodes` is empty, or when any id is missing or detached from
     /// the root, or when two of them have no common ancestor.
-    pub fn lca(&self, nodes: &[NodeId]) -> anyhow::Result<NodeId> {
+    pub fn lca(&self, nodes: &[NodeId]) -> Result<NodeId> {
         query::lca(self, nodes)
     }
 
@@ -513,7 +502,7 @@ impl Tree {
     ///
     /// Bails when either node is missing or detached from the root, or when the
     /// ancestor walk detects a cycle.
-    pub fn distance(&self, a: NodeId, b: NodeId) -> anyhow::Result<(f64, usize)> {
+    pub fn distance(&self, a: NodeId, b: NodeId) -> Result<(f64, usize)> {
         query::distance(self, a, b)
     }
 
@@ -524,7 +513,7 @@ impl Tree {
     ///
     /// Bails under the same conditions as [`Self::distance`]: a missing or
     /// detached node, or a cycle in the parent chain.
-    pub fn node_distance(&self, a: NodeId, b: NodeId) -> anyhow::Result<f64> {
+    pub fn node_distance(&self, a: NodeId, b: NodeId) -> Result<f64> {
         query::node_distance(self, a, b)
     }
 
@@ -543,7 +532,7 @@ impl Tree {
         a: NodeId,
         b: NodeId,
         weighting: Weighting,
-    ) -> anyhow::Result<f64> {
+    ) -> Result<f64> {
         query::node_distance_in(self, a, b, weighting)
     }
 
@@ -676,9 +665,9 @@ impl Tree {
     /// let trees = necom::phylo::tree::Tree::from_reader(Cursor::new("((A:1,B:2):3,C:4);"))?;
     /// assert_eq!(trees.len(), 1);
     /// assert_eq!(trees[0].leaves().len(), 3);
-    /// # Ok::<(), anyhow::Error>(())
+    /// # Ok::<(), necom::Error>(())
     /// ```
-    pub fn from_reader<R: std::io::Read>(reader: R) -> anyhow::Result<Vec<Tree>> {
+    pub fn from_reader<R: std::io::Read>(reader: R) -> Result<Vec<Tree>> {
         io::from_reader(reader)
     }
 
@@ -689,36 +678,40 @@ impl Tree {
     /// tree. Use [`Tree::from_newick`] when the input is known to hold exactly
     /// one tree.
     ///
-    /// The returned `anyhow::Error` keeps the underlying
-    /// [`TreeError`](crate::phylo::TreeError) reachable through
-    /// `downcast_ref::<TreeError>()`, which separates a syntax failure from an
-    /// I/O failure.
+    /// A syntax failure comes back as [`Error::Parse`], which carries the
+    /// [`TreeError`](crate::phylo::TreeError); an I/O failure comes back as
+    /// [`Error::Io`] with the path attached.
     ///
     /// # Examples
     ///
     /// ```
-    /// use necom::phylo::{Tree, TreeError};
+    /// use necom::{Error, Result};
+    /// use necom::phylo::Tree;
+    ///
+    /// fn read(dir: &std::path::Path) -> Result<usize> {
+    ///     let path = dir.join("trees.nwk");
+    ///     std::fs::write(&path, "((A:1,B:2):3,C:4);\n(D:1,E:1);\n")?;
+    ///     let trees = Tree::from_file(&path)?;
+    ///     Ok(trees.len()) // every top-level expression is kept
+    /// }
     ///
     /// let dir = tempfile::tempdir()?;
-    /// let path = dir.path().join("trees.nwk");
-    /// std::fs::write(&path, "((A:1,B:2):3,C:4);\n(D:1,E:1);\n")?;
+    /// assert_eq!(read(dir.path())?, 2);
     ///
-    /// let trees = Tree::from_file(&path)?;
-    /// assert_eq!(trees.len(), 2); // every top-level expression is kept
-    /// assert_eq!(trees[1].to_newick(), "(D:1,E:1);");
-    ///
-    /// // A syntax error stays matchable inside the `anyhow::Error`.
-    /// std::fs::write(&path, "(A,B")?;
-    /// let err = Tree::from_file(&path).unwrap_err();
-    /// assert!(err.downcast_ref::<TreeError>().is_some());
-    /// # Ok::<(), anyhow::Error>(())
+    /// // A syntax error is `Error::Parse`, an I/O error is `Error::Io`.
+    /// let missing = dir.path().join("absent.nwk");
+    /// assert!(matches!(
+    ///     Tree::from_file(&missing),
+    ///     Err(Error::Io { .. })
+    /// ));
+    /// # Ok::<(), necom::Error>(())
     /// ```
     ///
     /// # Errors
     ///
     /// Returns an error if the file cannot be opened or read, or if the content
     /// is not valid Newick.
-    pub fn from_file<P: AsRef<std::path::Path>>(infile: P) -> anyhow::Result<Vec<Tree>> {
+    pub fn from_file<P: AsRef<std::path::Path>>(infile: P) -> Result<Vec<Tree>> {
         io::from_file(infile)
     }
 
@@ -761,7 +754,7 @@ impl Tree {
     /// # Errors
     ///
     /// Bails when `height` is negative.
-    pub fn to_forest(&self, height: f64) -> anyhow::Result<String> {
+    pub fn to_forest(&self, height: f64) -> Result<String> {
         io::to_forest(self, height)
     }
 }

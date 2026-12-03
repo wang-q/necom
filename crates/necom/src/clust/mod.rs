@@ -19,7 +19,7 @@
 //!
 //! assert_eq!(names.len(), 5);
 //! assert_eq!(components.len(), 2); // {A, B, C} and {D, E}
-//! # Ok::<(), anyhow::Error>(())
+//! # Ok::<(), necom::Error>(())
 //! ```
 //!
 //! For tree building, start at [`linkage`] and finish with [`to_tree`].
@@ -46,9 +46,27 @@ pub use nj::nj;
 pub use scan_dbscan::{best_eps, cluster_at, eps_values, scan, EpsCriterion, ScanRow};
 pub use upgma::upgma;
 
-use anyhow::Result;
+use crate::error::{Error, Result};
+use crate::phylo::NodeId;
 use indexmap::IndexSet;
+use std::collections::HashMap;
 use std::io::BufRead;
+
+/// Distance between two live nodes in the pair tables kept by [`nj`] and
+/// [`upgma`].
+///
+/// Both algorithms fill a table for every pair of active nodes, so a miss
+/// means the bookkeeping no longer matches the input; it is reported rather
+/// than panicked on.
+pub(crate) fn pair_distance(
+    dists: &HashMap<(NodeId, NodeId), f64>,
+    a: NodeId,
+    b: NodeId,
+) -> Result<f64> {
+    dists.get(&(a.min(b), a.max(b))).copied().ok_or_else(|| {
+        Error::TreeInvariant(format!("distance table is missing the pair ({a}, {b})"))
+    })
+}
 
 /// Load pairwise relations from a TSV reader and compute connected components.
 ///
@@ -73,10 +91,10 @@ pub fn connected_components<R: BufRead>(
         }
         let fields: Vec<&str> = trimmed.split('\t').map(str::trim).collect();
         if fields.len() < 2 {
-            anyhow::bail!(
-                "invalid pairwise relation line (expected at least 2 tab-separated columns): {}",
-                line
-            );
+            return Err(Error::Malformed {
+                kind: "pairwise relation line",
+                message: format!("expected at least 2 tab-separated columns: {line}"),
+            });
         }
         let n1 = fields[0].to_string();
         let n2 = fields[1].to_string();
@@ -114,7 +132,7 @@ mod tests {
     }
 
     #[test]
-    fn test_connected_components_empty() -> anyhow::Result<()> {
+    fn test_connected_components_empty() -> crate::Result<()> {
         let data = "";
         let reader = BufReader::new(data.as_bytes());
         let (names, components) = connected_components(reader)?;
@@ -124,7 +142,7 @@ mod tests {
     }
 
     #[test]
-    fn test_connected_components_single_pair() -> anyhow::Result<()> {
+    fn test_connected_components_single_pair() -> crate::Result<()> {
         let data = "A\tB\n";
         let reader = BufReader::new(data.as_bytes());
         let (names, mut components) = connected_components(reader)?;
@@ -135,7 +153,7 @@ mod tests {
     }
 
     #[test]
-    fn test_connected_components_multiple() -> anyhow::Result<()> {
+    fn test_connected_components_multiple() -> crate::Result<()> {
         // Two disconnected components: {A,B} and {C,D,E}
         let data = "A\tB\nC\tD\nD\tE\n";
         let reader = BufReader::new(data.as_bytes());
@@ -161,7 +179,7 @@ mod tests {
     }
 
     #[test]
-    fn test_connected_components_trims_whitespace() -> anyhow::Result<()> {
+    fn test_connected_components_trims_whitespace() -> crate::Result<()> {
         // Leading/trailing whitespace on the line and within fields must be ignored,
         // matching the behavior of NamedMatrix::from_pair_scores used by other commands.
         let data = "  A \t B \nC\tD\t0.5\n";
@@ -174,7 +192,7 @@ mod tests {
     }
 
     #[test]
-    fn test_connected_components_skips_empty_names() -> anyhow::Result<()> {
+    fn test_connected_components_skips_empty_names() -> crate::Result<()> {
         // Lines with an empty node name after trimming should be skipped rather than
         // creating an empty-named node or self-loop. A completely empty middle field
         // ("A\t\tB") is used because leading/trailing whitespace is removed by trim.

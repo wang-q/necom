@@ -195,9 +195,10 @@ pub fn output_format_arg() -> Arg {
 
 /// Read `--format` as a [`ClusterFormat`](necom::clust::ClusterFormat).
 pub fn cluster_format(args: &ArgMatches) -> anyhow::Result<necom::clust::ClusterFormat> {
-    args.get_one::<String>("clust_format")
-        .ok_or_else(|| anyhow::anyhow!("missing argument: clust_format"))?
-        .parse()
+    let raw = args
+        .get_one::<String>("clust_format")
+        .ok_or_else(|| anyhow::anyhow!("missing argument: clust_format"))?;
+    Ok(raw.parse()?)
 }
 
 /// Standard `--same` argument. `default` varies by algorithm (mcl=1.0, dbscan/k-medoids=0.0).

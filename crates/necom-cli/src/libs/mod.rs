@@ -8,6 +8,7 @@
 
 pub mod args;
 mod ctx;
+pub mod err;
 pub mod io;
 pub mod par;
 mod paths;

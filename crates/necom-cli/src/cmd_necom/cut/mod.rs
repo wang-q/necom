@@ -199,7 +199,7 @@ impl<'a> OutputOptions<'a> {
 
 /// Write formatted clusters to the configured output destination.
 pub fn write_clusters(clusters: &[cut::Cluster], opts: &OutputOptions) -> Result<()> {
-    let output = cut::format_clusters(clusters, opts.format)?;
+    let output = cut::format_clusters(clusters, opts.format);
     let mut writer = crate::libs::io::writer(opts.outfile)
         .with_context(|| format!("Failed to open writer for {}", opts.outfile))?;
     writer.write_all(output.as_bytes())?;

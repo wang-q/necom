@@ -55,10 +55,17 @@ fn test_condensed_matrix_from_vec() {
 
 #[test]
 fn test_condensed_matrix_from_vec_invalid_len() {
-    let result = CondensedMatrix::from_vec(3, vec![1.0, 2.0]);
-    assert!(result.is_err());
-    let msg = format!("{}", result.unwrap_err());
-    assert!(msg.contains("Data length 2 does not match expected length 3 for size 3"));
+    let err = CondensedMatrix::from_vec(3, vec![1.0, 2.0]).unwrap_err();
+    assert!(
+        matches!(
+            err,
+            crate::Error::DimensionMismatch {
+                expected: 3,
+                actual: 2
+            }
+        ),
+        "{err:?}"
+    );
 }
 
 #[test]
@@ -174,11 +181,16 @@ fn test_named_matrix_from_parts_roundtrip() {
 fn test_named_matrix_from_parts_rejects_bad_parts() {
     let err =
         NamedMatrix::from_parts(vec!["A".to_string()], CondensedMatrix::new(2), None)
-            .unwrap_err()
-            .to_string();
+            .unwrap_err();
     assert!(
-        err.contains("name count 1 does not match matrix size 2"),
-        "got: {err}"
+        matches!(
+            err,
+            crate::Error::DimensionMismatch {
+                expected: 2,
+                actual: 1
+            }
+        ),
+        "{err:?}"
     );
 
     let err = NamedMatrix::from_parts(
@@ -186,11 +198,16 @@ fn test_named_matrix_from_parts_rejects_bad_parts() {
         CondensedMatrix::new(2),
         Some(vec![1.0]),
     )
-    .unwrap_err()
-    .to_string();
+    .unwrap_err();
     assert!(
-        err.contains("diagonal length 1 does not match matrix size 2"),
-        "got: {err}"
+        matches!(
+            err,
+            crate::Error::DimensionMismatch {
+                expected: 2,
+                actual: 1
+            }
+        ),
+        "{err:?}"
     );
 
     let err = NamedMatrix::from_parts(
@@ -198,9 +215,11 @@ fn test_named_matrix_from_parts_rejects_bad_parts() {
         CondensedMatrix::new(2),
         None,
     )
-    .unwrap_err()
-    .to_string();
-    assert!(err.contains("duplicate sequence name: A"), "got: {err}");
+    .unwrap_err();
+    assert!(
+        matches!(&err, crate::Error::DuplicateName { name, .. } if name == "A"),
+        "{err:?}"
+    );
 }
 
 #[test]

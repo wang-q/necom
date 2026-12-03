@@ -76,9 +76,12 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
     let mut stats_writer = init_stats_writer(args)?;
 
     cut::scan::run_scan(&tree, &mut writer, &mut stats_writer, &params, |val| {
-        let method = super::resolve_method(name, val, deep)?;
-        Ok(cut::CutSpec::Standard(method))
-    })
+        super::resolve_method(name, val, deep)
+            .map(cut::CutSpec::Standard)
+            .map_err(crate::libs::err::to_necom)
+    })?;
+
+    Ok(())
 }
 
 /// Detect which static cut method flag was requested and return its normalized name.

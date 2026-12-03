@@ -33,7 +33,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let out =
         necom::clust::format_flat_clusters(&mut scc, &names_vec, opt_format, |c| {
             c.first().copied()
-        })?;
+        });
 
     let mut writer = crate::libs::io::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;

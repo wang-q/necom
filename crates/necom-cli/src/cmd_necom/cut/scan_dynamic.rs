@@ -51,11 +51,15 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
     let mut stats_writer = init_stats_writer(args)?;
 
     cut::scan::run_scan(&tree, &mut writer, &mut stats_writer, &params, |val| {
-        DispatchBuilder::dynamic(dynamic_scan_value(val)?)
+        let min_size = dynamic_scan_value(val).map_err(crate::libs::err::to_necom)?;
+        DispatchBuilder::dynamic(min_size)
             .deep_split(deep_split)
             .max_tree_height(max_tree_height)
             .build()
-    })
+            .map_err(crate::libs::err::to_necom)
+    })?;
+
+    Ok(())
 }
 
 /// Convert one scan threshold into a dynamic-tree min cluster size.

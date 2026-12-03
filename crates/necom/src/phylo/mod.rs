@@ -18,7 +18,7 @@
 //! let ids = tree.name_id();
 //! let mrca = tree.lca(&[ids["A"], ids["B"]])?;
 //! assert_eq!(tree.node(mrca).unwrap().name(), Some("AB"));
-//! # Ok::<(), anyhow::Error>(())
+//! # Ok::<(), necom::Error>(())
 //! ```
 
 /// Tree comparison algorithms.

@@ -6,9 +6,10 @@ use std::io::{BufRead, BufReader};
 use std::path::Path;
 
 use super::parser::newick_safe;
+use crate::error::{Error, Result};
 
 /// Taxonomy table: per-node terms grouped by rank, plus unique groups per rank.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct TaxonomyTable {
     /// node_name -> terms per rank (None if column missing or empty).
     pub taxon_map: BTreeMap<String, Vec<Option<String>>>,
@@ -30,13 +31,15 @@ pub fn read_taxonomy<R: BufRead>(
     reader: R,
     ranks: &[usize],
     leaf_names: &BTreeSet<String>,
-) -> anyhow::Result<TaxonomyTable> {
+) -> Result<TaxonomyTable> {
     // Pre-validate rank indices once (defense-in-depth; caller already checks).
     // Hoisting this out of the per-line loop avoids N_lines x N_ranks redundant
     // checks on large taxonomy TSVs.
     for rank_col in ranks {
         if *rank_col == 0 {
-            anyhow::bail!("rank column index must be 1-based");
+            return Err(Error::InvalidParameter(
+                "rank column indices are 1-based".to_string(),
+            ));
         }
     }
 
@@ -105,11 +108,13 @@ pub fn read_taxonomy_from_path<P: AsRef<Path>>(
     infile: P,
     ranks: &[usize],
     leaf_names: &BTreeSet<String>,
-) -> anyhow::Result<TaxonomyTable> {
+) -> Result<TaxonomyTable> {
     let infile = infile.as_ref();
-    let reader = BufReader::new(File::open(infile)?);
+    let reader = BufReader::new(File::open(infile).map_err(|source| Error::Io {
+        path: Some(infile.to_path_buf()),
+        source,
+    })?);
     read_taxonomy(reader, ranks, leaf_names)
-        .map_err(|e| anyhow::anyhow!("failed to parse '{}': {}", infile.display(), e))
 }
 
 #[cfg(test)]
@@ -160,7 +165,7 @@ mod tests {
     }
 
     #[test]
-    fn test_read_taxonomy_from_path_matches_reader() -> anyhow::Result<()> {
+    fn test_read_taxonomy_from_path_matches_reader() -> Result<()> {
         use std::io::Write;
 
         let tsv = "A\tsp1\tgen1\nB\tsp1\tgen1\nC\tsp2\tgen2\n";

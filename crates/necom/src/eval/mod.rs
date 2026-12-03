@@ -1,13 +1,16 @@
 //! Clustering evaluation metrics.
 //!
-//! Every metric reports "no value" as `None`, never as a plausible-looking
-//! number: a missing sample, a partition with a single cluster, zero
-//! within-cluster scatter, or a divergent ratio all produce `None`, and the
-//! text formatters render it as `NA`. Output therefore never fabricates a
+//! Distance- and coordinate-based metrics report "no value" as `None`, never as
+//! a plausible-looking number: a missing sample, a single-cluster partition,
+//! zero within-cluster scatter, or a divergent ratio all produce `None`, and
+//! the text formatters render it as `NA`. Output therefore never fabricates a
 //! `0.0` (or a stand-in `NaN`/`Infinity`) for a computation that failed.
 //!
-//! Genuine input mistakes are `Err` rather than `None`: partitions that label
-//! different sample sets ([`evaluate`]) and partitions
+//! The external metrics ([`evaluate`] and [`evaluate_overlap`]) always return a
+//! value for a valid pair of partitions. Their degenerate cases follow the
+//! scikit-learn conventions rather than returning `None`: two identical
+//! single-cluster partitions score `1.0`. Genuine input mistakes stay `Err`:
+//! partitions that label different sample sets ([`evaluate`]) and partitions
 //! with no shared sample ([`evaluate_overlap`]).
 //! A partition sample missing from the supplied distance matrix or coordinates
 //! is `None` instead; the CLI rejects that case up front by checking coverage
@@ -43,7 +46,7 @@
 //!
 //! let metrics = evaluate(&p1, &p2)?;
 //! assert_eq!(metrics.ari, Some(1.0));
-//! # Ok::<(), anyhow::Error>(())
+//! # Ok::<(), necom::Error>(())
 //! ```
 
 mod coordinates;
@@ -71,6 +74,7 @@ pub use partition::{
     load_partition_from_reader, remove_singletons, PartitionFormat,
 };
 
+use crate::error::{Error, Result};
 use std::collections::HashMap;
 use std::fmt;
 use std::io::Write;
@@ -120,7 +124,7 @@ pub fn run_single<W: Write>(
     p1: &LabelMap,
     target: EvalTarget<'_>,
     writer: &mut W,
-) -> anyhow::Result<()> {
+) -> Result<()> {
     match target {
         EvalTarget::External(p2) => {
             let metrics = evaluate(p1, p2)?;
@@ -159,9 +163,11 @@ pub fn run_batch<W: Write>(
     batches: Vec<(String, LabelMap)>,
     targets: &[EvalTarget<'_>],
     writer: &mut W,
-) -> anyhow::Result<()> {
+) -> Result<()> {
     if targets.is_empty() {
-        anyhow::bail!("at least one evaluation target required");
+        return Err(Error::InvalidParameter(
+            "at least one evaluation target required".to_string(),
+        ));
     }
 
     let mut header: Vec<&str> = vec!["Group"];
@@ -182,7 +188,7 @@ pub fn run_batch<W: Write>(
                     // Name the group: a bare `evaluate` error would not say
                     // which batch entry failed.
                     let metrics = evaluate(&p1, p2)
-                        .map_err(|e| anyhow::anyhow!("group {group}: {e}"))?;
+                        .map_err(|e| e.context(format!("group {group}")))?;
                     cells.push(format_metrics_row(&external_metric_values(&metrics)));
                 }
                 EvalTarget::Matrix(d) => {

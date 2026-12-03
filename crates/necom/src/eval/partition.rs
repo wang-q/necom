@@ -1,4 +1,5 @@
 use super::LabelMap;
+use crate::error::{Error, Result};
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{BufRead, BufReader};
@@ -28,14 +29,17 @@ impl PartitionFormat {
 }
 
 impl std::str::FromStr for PartitionFormat {
-    type Err = anyhow::Error;
+    type Err = Error;
 
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
         match s.to_lowercase().as_str() {
             "cluster" => Ok(PartitionFormat::Cluster),
             "pair" => Ok(PartitionFormat::Pair),
             "long" => Ok(PartitionFormat::Long),
-            _ => anyhow::bail!("unknown partition format: {}", s),
+            _ => Err(Error::UnknownVariant {
+                kind: "partition format",
+                value: s.to_string(),
+            }),
         }
     }
 }
@@ -69,7 +73,7 @@ impl std::fmt::Display for PartitionFormat {
 pub fn load_partition_from_reader<R: BufRead>(
     reader: R,
     format: PartitionFormat,
-) -> anyhow::Result<LabelMap> {
+) -> Result<LabelMap> {
     let mut lines = Vec::new();
     for line in reader.lines() {
         let line = line?;
@@ -85,9 +89,10 @@ pub fn load_partition_from_reader<R: BufRead>(
     match format {
         PartitionFormat::Cluster => parse_cluster_format(&lines),
         PartitionFormat::Pair => parse_pair_format(&lines),
-        PartitionFormat::Long => anyhow::bail!(
-            "Long format is for batch processing. Use load_batch_partitions instead."
-        ),
+        PartitionFormat::Long => Err(Error::InvalidParameter(
+            "long format is for batch processing; use load_batch_partitions instead"
+                .to_string(),
+        )),
     }
 }
 
@@ -106,7 +111,7 @@ pub fn load_partition_from_reader<R: BufRead>(
 /// let labels = load_partition(&path, PartitionFormat::Cluster)?;
 /// assert_eq!(labels["A"], labels["B"]);
 /// assert_ne!(labels["A"], labels["C"]);
-/// # Ok::<(), anyhow::Error>(())
+/// # Ok::<(), necom::Error>(())
 /// ```
 ///
 /// # Errors
@@ -116,12 +121,12 @@ pub fn load_partition_from_reader<R: BufRead>(
 pub fn load_partition<P: AsRef<Path>>(
     path: P,
     format: PartitionFormat,
-) -> anyhow::Result<LabelMap> {
+) -> Result<LabelMap> {
     let reader = BufReader::new(File::open(path)?);
     load_partition_from_reader(reader, format)
 }
 
-fn parse_pair_format(lines: &[String]) -> anyhow::Result<LabelMap> {
+fn parse_pair_format(lines: &[String]) -> Result<LabelMap> {
     let mut partition = HashMap::new();
     // We need to map string labels to u32 IDs
     let mut label_map: HashMap<String, u32> = HashMap::new();
@@ -130,7 +135,10 @@ fn parse_pair_format(lines: &[String]) -> anyhow::Result<LabelMap> {
     for line in lines {
         let parts: Vec<&str> = line.split_whitespace().collect();
         if parts.len() < 2 {
-            anyhow::bail!("invalid pair format line (expected 2 columns): {}", line);
+            return Err(Error::Malformed {
+                kind: "pair format line",
+                message: format!("expected 2 columns: {line}"),
+            });
         }
         let label_str = parts[0];
         let item = parts[1];
@@ -141,13 +149,16 @@ fn parse_pair_format(lines: &[String]) -> anyhow::Result<LabelMap> {
         });
 
         if partition.insert(item.to_string(), label_id).is_some() {
-            anyhow::bail!("duplicate sample in pair format: {}", item);
+            return Err(Error::DuplicateName {
+                kind: "sample",
+                name: item.to_string(),
+            });
         }
     }
     Ok(partition)
 }
 
-fn parse_cluster_format(lines: &[String]) -> anyhow::Result<LabelMap> {
+fn parse_cluster_format(lines: &[String]) -> Result<LabelMap> {
     let mut partition = HashMap::new();
     let mut cluster_id = 0;
 
@@ -156,7 +167,10 @@ fn parse_cluster_format(lines: &[String]) -> anyhow::Result<LabelMap> {
         cluster_id += 1;
         for item in parts {
             if partition.insert(item.to_string(), cluster_id).is_some() {
-                anyhow::bail!("duplicate sample in cluster format: {}", item);
+                return Err(Error::DuplicateName {
+                    kind: "sample",
+                    name: item.to_string(),
+                });
             }
         }
     }
@@ -173,7 +187,7 @@ fn parse_cluster_format(lines: &[String]) -> anyhow::Result<LabelMap> {
 /// tab-separated columns, or if a sample repeats within the same group.
 pub fn load_batch_partitions_from_reader<R: BufRead>(
     reader: R,
-) -> anyhow::Result<Vec<(String, LabelMap)>> {
+) -> Result<Vec<(String, LabelMap)>> {
     let mut groups: Vec<String> = Vec::new();
     let mut group_indices: HashMap<String, usize> = HashMap::new();
     let mut partitions: Vec<LabelMap> = Vec::new();
@@ -196,10 +210,10 @@ pub fn load_batch_partitions_from_reader<R: BufRead>(
 
         let parts: Vec<&str> = line.split('\t').collect();
         if parts.len() < 3 {
-            anyhow::bail!(
-                "invalid long format line (expected 3 tab-separated columns): {}",
-                line
-            );
+            return Err(Error::Malformed {
+                kind: "long format line",
+                message: format!("expected 3 tab-separated columns: {line}"),
+            });
         }
 
         let group_id = parts[0].to_string();
@@ -227,11 +241,13 @@ pub fn load_batch_partitions_from_reader<R: BufRead>(
             });
 
         if partitions[idx].insert(sample_id, cluster_id).is_some() {
-            anyhow::bail!(
-                "duplicate sample in long format group '{}': {}",
-                parts[0],
-                parts[2]
-            );
+            return Err(Error::Malformed {
+                kind: "long format",
+                message: format!(
+                    "duplicate sample '{}' in group '{}'",
+                    parts[2], parts[0]
+                ),
+            });
         }
     }
 
@@ -247,7 +263,7 @@ pub fn load_batch_partitions_from_reader<R: BufRead>(
 /// listed on [`load_batch_partitions_from_reader`].
 pub fn load_batch_partitions<P: AsRef<Path>>(
     path: P,
-) -> anyhow::Result<Vec<(String, LabelMap)>> {
+) -> Result<Vec<(String, LabelMap)>> {
     let reader = BufReader::new(File::open(path)?);
     load_batch_partitions_from_reader(reader)
 }
@@ -284,7 +300,7 @@ mod tests {
     }
 
     #[test]
-    fn test_load_partition_cluster() -> anyhow::Result<()> {
+    fn test_load_partition_cluster() -> Result<()> {
         let mut file = tempfile::NamedTempFile::new()?;
         writeln!(file, "A B")?;
         writeln!(file, "C")?;
@@ -299,7 +315,7 @@ mod tests {
     }
 
     #[test]
-    fn test_load_partition_pair() -> anyhow::Result<()> {
+    fn test_load_partition_pair() -> Result<()> {
         let mut file = tempfile::NamedTempFile::new()?;
         writeln!(file, "1\tA")?;
         writeln!(file, "1\tB")?;
@@ -314,7 +330,7 @@ mod tests {
     }
 
     #[test]
-    fn test_load_partition_pair_malformed() -> anyhow::Result<()> {
+    fn test_load_partition_pair_malformed() -> Result<()> {
         let mut file = tempfile::NamedTempFile::new()?;
         writeln!(file, "A")?;
         writeln!(file, "B")?;
@@ -327,7 +343,7 @@ mod tests {
     }
 
     #[test]
-    fn test_load_partition_long_rejected() -> anyhow::Result<()> {
+    fn test_load_partition_long_rejected() -> Result<()> {
         let mut file = tempfile::NamedTempFile::new()?;
         writeln!(file, "g\t1\tA")?;
 
@@ -337,7 +353,7 @@ mod tests {
     }
 
     #[test]
-    fn test_load_batch_partitions() -> anyhow::Result<()> {
+    fn test_load_batch_partitions() -> Result<()> {
         let mut file = tempfile::NamedTempFile::new()?;
         writeln!(file, "Group\tClusterID\tSampleID")?;
         writeln!(file, "g1\t1\tA")?;
@@ -359,7 +375,7 @@ mod tests {
     }
 
     #[test]
-    fn test_load_batch_partitions_malformed() -> anyhow::Result<()> {
+    fn test_load_batch_partitions_malformed() -> Result<()> {
         let mut file = tempfile::NamedTempFile::new()?;
         writeln!(file, "g1\t1\tA")?;
         writeln!(file, "g1\tA")?;
@@ -372,7 +388,7 @@ mod tests {
     }
 
     #[test]
-    fn test_load_batch_partitions_group_prefixed_id() -> anyhow::Result<()> {
+    fn test_load_batch_partitions_group_prefixed_id() -> Result<()> {
         // Regression test: previously the parser skipped any line starting
         // with "Group" or "Threshold", which silently dropped user group IDs
         // like "Group1" or "ThresholdHigh". Only the exact header line
@@ -422,7 +438,7 @@ mod tests {
     }
 
     #[test]
-    fn test_load_partition_cluster_duplicate_rejected() -> anyhow::Result<()> {
+    fn test_load_partition_cluster_duplicate_rejected() -> Result<()> {
         let mut file = tempfile::NamedTempFile::new()?;
         writeln!(file, "A B")?;
         writeln!(file, "B C")?;
@@ -439,7 +455,7 @@ mod tests {
     }
 
     #[test]
-    fn test_load_partition_pair_duplicate_rejected() -> anyhow::Result<()> {
+    fn test_load_partition_pair_duplicate_rejected() -> Result<()> {
         let mut file = tempfile::NamedTempFile::new()?;
         writeln!(file, "1\tA")?;
         writeln!(file, "2\tA")?;
@@ -456,7 +472,7 @@ mod tests {
     }
 
     #[test]
-    fn test_load_batch_partitions_duplicate_rejected() -> anyhow::Result<()> {
+    fn test_load_batch_partitions_duplicate_rejected() -> Result<()> {
         let mut file = tempfile::NamedTempFile::new()?;
         writeln!(file, "g\t1\tA")?;
         writeln!(file, "g\t2\tA")?;

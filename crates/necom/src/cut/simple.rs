@@ -1,7 +1,7 @@
 use super::{assign_clusters, compute_heights, ensure_threshold, Partition};
+use crate::error::{Error, Result};
 use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
-use anyhow::Result;
 
 /// Cut tree into K clusters.
 ///
@@ -13,12 +13,10 @@ use anyhow::Result;
 /// Returns an error if `k` is zero, or if the tree has no root.
 pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
     if k == 0 {
-        anyhow::bail!("K must be >= 1");
+        return Err(Error::InvalidParameter("K must be >= 1".to_string()));
     }
 
-    let root = tree
-        .root()
-        .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
+    let root = tree.root().ok_or(Error::NoRoot)?;
     let leaves = crate::phylo::tree::stat::leaves(tree, root);
     let n_leaves = leaves.len();
 
@@ -82,7 +80,7 @@ pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
         };
         let node = tree
             .node(top.id)
-            .ok_or_else(|| anyhow::anyhow!("node {} not found", top.id))?;
+            .ok_or(Error::NodeNotFound { id: top.id })?;
         if node.children.is_empty() {
             continue;
         }
@@ -138,7 +136,7 @@ pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
     while let Some((node_id, cluster_id)) = stack.pop() {
         let node = tree
             .node(node_id)
-            .ok_or_else(|| anyhow::anyhow!("node {} not found", node_id))?;
+            .ok_or(Error::NodeNotFound { id: node_id })?;
         if node.children.is_empty() {
             assignment.insert(node_id, cluster_id);
             continue;
@@ -180,9 +178,7 @@ pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
 pub fn cut_height(tree: &Tree, h: f64) -> Result<Partition> {
     ensure_threshold("height", h)?;
 
-    let root = tree
-        .root()
-        .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
+    let root = tree.root().ok_or(Error::NoRoot)?;
     let heights = compute_heights(tree, root)?;
 
     let mut clusters = Vec::new();
@@ -192,7 +188,7 @@ pub fn cut_height(tree: &Tree, h: f64) -> Result<Partition> {
         let height = heights[&node_id];
         let node = tree
             .node(node_id)
-            .ok_or_else(|| anyhow::anyhow!("node {} not found", node_id))?;
+            .ok_or(Error::NodeNotFound { id: node_id })?;
 
         if height <= h {
             // This node is below threshold, it forms a cluster
@@ -223,9 +219,7 @@ pub fn cut_height(tree: &Tree, h: f64) -> Result<Partition> {
 pub fn cut_root_dist(tree: &Tree, d: f64) -> Result<Partition> {
     ensure_threshold("root-dist", d)?;
 
-    let root = tree
-        .root()
-        .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
+    let root = tree.root().ok_or(Error::NoRoot)?;
 
     // We traverse from root.
     // If current_dist + edge_len > d, then the edge strictly exceeds the threshold.
@@ -245,16 +239,15 @@ pub fn cut_root_dist(tree: &Tree, d: f64) -> Result<Partition> {
 
         let node = tree
             .node(node_id)
-            .ok_or_else(|| anyhow::anyhow!("node {} not found", node_id))?;
+            .ok_or(Error::NodeNotFound { id: node_id })?;
 
         if node.children.is_empty() {
             // Leaf reached before cut distance. It's a cluster.
             clusters.push(node_id);
         } else {
             for &child in &node.children {
-                let child_node = tree
-                    .node(child)
-                    .ok_or_else(|| anyhow::anyhow!("node {} not found", child))?;
+                let child_node =
+                    tree.node(child).ok_or(Error::NodeNotFound { id: child })?;
                 let len = child_node.finite_length();
                 let child_dist = dist + len;
 

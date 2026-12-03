@@ -1,8 +1,8 @@
 //! Distance calculations between tree nodes.
 use super::{Tree, Weighting};
+use crate::error::{Error, Result};
 use crate::phylo::cmp::format_float;
 use crate::phylo::node::NodeId;
-use anyhow::{anyhow, Result};
 use std::collections::BTreeMap;
 use std::io::Write;
 
@@ -32,7 +32,7 @@ pub fn dist_root<W: Write>(
     id_of: &BTreeMap<String, NodeId>,
     writer: &mut W,
 ) -> Result<()> {
-    let root = tree.root().ok_or_else(|| anyhow!("tree has no root"))?;
+    let root = tree.root().ok_or(Error::NoRoot)?;
     let weighting = Weighting::for_tree(tree);
     for (k, v) in id_of.iter() {
         let dist = tree.node_distance_in(root, *v, weighting)?;
@@ -55,9 +55,7 @@ pub fn dist_parent<W: Write>(
 ) -> Result<()> {
     let weighting = Weighting::for_tree(tree);
     for (k, v) in id_of.iter() {
-        let node = tree
-            .node(*v)
-            .ok_or_else(|| anyhow!("node {} not found in tree", v))?;
+        let node = tree.node(*v).ok_or(Error::NodeNotFound { id: *v })?;
         let parent = match node.parent {
             Some(p) => p,
             None => {
@@ -150,17 +148,19 @@ pub fn dist_phylip<W: Write>(
     writer.write_fmt(format_args!("    {}\n", n))?;
 
     for (i, name) in names.iter().enumerate() {
-        let v1 = id_of
-            .get(*name)
-            .ok_or_else(|| anyhow!("node {} not found in id_of", name))?;
+        let v1 = id_of.get(*name).ok_or_else(|| {
+            Error::TreeInvariant(format!("leaf {name} missing from the id map"))
+        })?;
 
         // Relaxed Phylip format: name followed by space, then distances.
         writer.write_fmt(format_args!("{} ", name))?;
 
         for (j, other_name) in names.iter().enumerate() {
-            let v2 = id_of
-                .get(*other_name)
-                .ok_or_else(|| anyhow!("node {} not found in id_of", other_name))?;
+            let v2 = id_of.get(*other_name).ok_or_else(|| {
+                Error::TreeInvariant(format!(
+                    "leaf {other_name} missing from the id map"
+                ))
+            })?;
             let dist = if i == j {
                 0.0
             } else {

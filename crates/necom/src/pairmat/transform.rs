@@ -54,9 +54,9 @@ impl TransformMethod {
 }
 
 impl std::str::FromStr for TransformMethod {
-    type Err = anyhow::Error;
+    type Err = crate::error::Error;
 
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
         match s.to_lowercase().as_str() {
             "linear" => Ok(TransformMethod::Linear),
             "inv-linear" => Ok(TransformMethod::InvLinear),
@@ -64,7 +64,10 @@ impl std::str::FromStr for TransformMethod {
             "exp" => Ok(TransformMethod::Exp),
             "square" => Ok(TransformMethod::Square),
             "sqrt" => Ok(TransformMethod::Sqrt),
-            _ => anyhow::bail!("unknown transformation operation: {}", s),
+            _ => Err(crate::error::Error::UnknownVariant {
+                kind: "transformation operation",
+                value: s.to_string(),
+            }),
         }
     }
 }
@@ -187,7 +190,7 @@ fn apply_transform(val: f32, spec: &TransformSpec) -> f32 {
 pub fn transform_matrix(
     matrix: &NamedMatrix,
     spec: TransformSpec,
-) -> anyhow::Result<NamedMatrix> {
+) -> crate::error::Result<NamedMatrix> {
     let mut result = matrix.clone();
     let size = result.size();
     let method = spec.method;

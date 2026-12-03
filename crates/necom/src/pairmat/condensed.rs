@@ -1,3 +1,5 @@
+use crate::error::{Error, Result};
+
 /// A condensed distance matrix (upper triangle only, no diagonal).
 ///
 /// Stores only the upper triangular part of a symmetric matrix, reducing memory usage
@@ -48,15 +50,13 @@ impl CondensedMatrix {
     ///
     /// # Errors
     /// Returns an error if data length doesn't match size*(size-1)/2.
-    pub fn from_vec(size: usize, data: Vec<f32>) -> anyhow::Result<Self> {
+    pub fn from_vec(size: usize, data: Vec<f32>) -> Result<Self> {
         let expected = if size == 0 { 0 } else { size * (size - 1) / 2 };
         if data.len() != expected {
-            anyhow::bail!(
-                "Data length {} does not match expected length {} for size {}",
-                data.len(),
+            return Err(Error::DimensionMismatch {
                 expected,
-                size
-            );
+                actual: data.len(),
+            });
         }
         Ok(Self { size, data })
     }
@@ -102,21 +102,19 @@ impl CondensedMatrix {
     ///
     /// Bails when either index is out of bounds, and when `row == col`: this
     /// type has no diagonal storage, so a silent no-op would lose the write.
-    pub fn set(&mut self, row: usize, col: usize, value: f32) -> anyhow::Result<()> {
+    pub fn set(&mut self, row: usize, col: usize, value: f32) -> Result<()> {
         if row >= self.size || col >= self.size {
-            anyhow::bail!(
-                "index ({}, {}) out of bounds for a {}x{} matrix",
-                row,
-                col,
-                self.size,
-                self.size
-            );
+            return Err(Error::InvalidParameter(format!(
+                "index ({row}, {col}) out of bounds for a {}x{} matrix",
+                self.size, self.size
+            )));
         }
         if row == col {
-            anyhow::bail!(
+            return Err(Error::InvalidParameter(
                 "CondensedMatrix does not store a diagonal; use NamedMatrix if \
                  per-row diagonal values are needed"
-            );
+                    .to_string(),
+            ));
         }
         let idx = condensed_index(self.size, row.min(col), row.max(col));
         self.data[idx] = value;

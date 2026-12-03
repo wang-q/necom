@@ -1,4 +1,5 @@
 use super::LabelMap;
+use crate::error::{Error, Result};
 use std::collections::HashMap;
 
 /// Pairwise clustering evaluation metrics.
@@ -64,7 +65,7 @@ pub struct Metrics {
 /// let metrics = evaluate(&pred, &truth)?;
 /// assert_eq!(metrics.ari, Some(0.0)); // one pair moved, no net agreement
 /// assert_eq!(metrics.jaccard, Some(0.25)); // 1 shared pair out of 4
-/// # Ok::<(), anyhow::Error>(())
+/// # Ok::<(), necom::Error>(())
 /// ```
 ///
 /// # Errors
@@ -72,7 +73,7 @@ pub struct Metrics {
 /// Returns an error when the two partitions do not label exactly the same
 /// sample set: that is an input mismatch, not a metric that cannot be computed.
 /// Use [`evaluate_overlap`] to evaluate over the samples both partitions share.
-pub fn evaluate(p1: &LabelMap, p2: &LabelMap) -> anyhow::Result<Metrics> {
+pub fn evaluate(p1: &LabelMap, p2: &LabelMap) -> Result<Metrics> {
     let mut only1: Vec<&str> = p1
         .keys()
         .filter(|k| !p2.contains_key(*k))
@@ -103,7 +104,10 @@ pub fn evaluate(p1: &LabelMap, p2: &LabelMap) -> anyhow::Result<Metrics> {
                 sample_list(&only2)
             ));
         }
-        anyhow::bail!("sample sets differ: {}", parts.join("; "));
+        return Err(Error::InputMismatch(format!(
+            "sample sets differ: {}",
+            parts.join("; ")
+        )));
     }
 
     let keys: Vec<&String> = p1.keys().collect();
@@ -116,10 +120,12 @@ pub fn evaluate(p1: &LabelMap, p2: &LabelMap) -> anyhow::Result<Metrics> {
 ///
 /// Returns an error when the two partitions share no sample at all: "no common
 /// samples" is an input problem, not a metric that cannot be computed.
-pub fn evaluate_overlap(p1: &LabelMap, p2: &LabelMap) -> anyhow::Result<Metrics> {
+pub fn evaluate_overlap(p1: &LabelMap, p2: &LabelMap) -> Result<Metrics> {
     let keys: Vec<&String> = p1.keys().filter(|k| p2.contains_key(*k)).collect();
     if keys.is_empty() {
-        anyhow::bail!("partitions share no samples: nothing to evaluate");
+        return Err(Error::InputMismatch(
+            "partitions share no samples: nothing to evaluate".to_string(),
+        ));
     }
     evaluate_on(p1, p2, &keys)
 }
@@ -145,10 +151,10 @@ fn evaluate_on(
     p1: &LabelMap,
     p2: &LabelMap,
     common_keys: &[&String],
-) -> anyhow::Result<Metrics> {
+) -> Result<Metrics> {
     let n = common_keys.len();
     if n == 0 {
-        anyhow::bail!("no samples to evaluate");
+        return Err(Error::InputMismatch("no samples to evaluate".to_string()));
     }
 
     // 1. Map labels to 0..A and 0..B
@@ -326,17 +332,16 @@ fn calculate_ari_from_concordance(c: &ConcordanceMatrix) -> f64 {
     (index - expected_index) / (max_index - expected_index)
 }
 
-fn normalize_labels(
-    p: &LabelMap,
-    keys: &[&String],
-) -> anyhow::Result<(Vec<u32>, usize)> {
+fn normalize_labels(p: &LabelMap, keys: &[&String]) -> Result<(Vec<u32>, usize)> {
     let mut label_map = HashMap::new();
     let mut new_labels = Vec::with_capacity(keys.len());
     let mut next_id = 0;
 
     for key in keys {
         let Some(original_label) = p.get(*key) else {
-            anyhow::bail!("sample '{key}' is missing from this partition");
+            return Err(Error::InputMismatch(format!(
+                "sample '{key}' is missing from this partition"
+            )));
         };
         let id = *label_map.entry(original_label).or_insert_with(|| {
             let id = next_id;

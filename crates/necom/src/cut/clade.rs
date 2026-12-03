@@ -1,7 +1,7 @@
 use super::{assign_clusters, ensure_threshold, Partition};
+use crate::error::{Error, Result};
 use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
-use anyhow::Result;
 use std::collections::HashMap;
 
 /// TreeCluster: Max pairwise distance in clade <= threshold
@@ -12,9 +12,7 @@ use std::collections::HashMap;
 pub fn cut_max_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
     ensure_threshold("max-clade", threshold)?;
 
-    let root = tree
-        .root()
-        .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
+    let root = tree.root().ok_or(Error::NoRoot)?;
 
     // We need to compute diameters Bottom-Up.
     // Diameter of T(u) is max(Diameter(T(v)), Diameter(T(w)), MaxPathPassingThrough(u))
@@ -28,9 +26,7 @@ pub fn cut_max_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
     let post_order = crate::phylo::tree::traversal::postorder(tree, root);
 
     for id in post_order {
-        let node = tree
-            .node(id)
-            .ok_or_else(|| anyhow::anyhow!("node {} not found", id))?;
+        let node = tree.node(id).ok_or(Error::NodeNotFound { id })?;
         if node.children.is_empty() {
             max_depths.insert(id, 0.0);
             diameters.insert(id, 0.0);
@@ -39,9 +35,8 @@ pub fn cut_max_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
             let mut child_diams = Vec::new();
 
             for &child in &node.children {
-                let child_node = tree
-                    .node(child)
-                    .ok_or_else(|| anyhow::anyhow!("node {} not found", child))?;
+                let child_node =
+                    tree.node(child).ok_or(Error::NodeNotFound { id: child })?;
                 let len = child_node.finite_length();
                 let d = max_depths[&child];
                 depths.push(d + len);
@@ -77,9 +72,7 @@ pub fn cut_max_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
         if d <= threshold {
             cluster_roots.push(id);
         } else {
-            let node = tree
-                .node(id)
-                .ok_or_else(|| anyhow::anyhow!("node {} not found", id))?;
+            let node = tree.node(id).ok_or(Error::NodeNotFound { id })?;
             for &child in &node.children {
                 stack.push(child);
             }
@@ -97,9 +90,7 @@ pub fn cut_max_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
 pub fn cut_avg_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
     ensure_threshold("avg-clade", threshold)?;
 
-    let root = tree
-        .root()
-        .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
+    let root = tree.root().ok_or(Error::NoRoot)?;
 
     // 1. Compute avg distances
     let avg_dists = crate::phylo::tree::stat::compute_avg_clade_distances(tree);
@@ -138,9 +129,7 @@ pub fn cut_avg_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
 pub fn cut_median_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
     ensure_threshold("med-clade", threshold)?;
 
-    let root = tree
-        .root()
-        .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
+    let root = tree.root().ok_or(Error::NoRoot)?;
     let mut clusters = Vec::new();
 
     // Bottom-up pass via post-order traversal.
@@ -159,9 +148,7 @@ pub fn cut_median_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
     let mut stats: HashMap<NodeId, NodeStat> = HashMap::new();
 
     for &u in &post_order {
-        let node = tree
-            .node(u)
-            .ok_or_else(|| anyhow::anyhow!("node {} not found", u))?;
+        let node = tree.node(u).ok_or(Error::NodeNotFound { id: u })?;
         if node.children.is_empty() {
             // Leaf
             stats.insert(
@@ -181,12 +168,14 @@ pub fn cut_median_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
             let mut child_leaf_dists_list = Vec::new();
 
             for &v in &node.children {
-                let child_stat = stats
-                    .get(&v)
-                    .ok_or_else(|| anyhow::anyhow!("stats not found for node {}", v))?;
+                let child_stat = stats.get(&v).ok_or_else(|| {
+                    Error::TreeInvariant(format!(
+                        "missing subtree statistics for node {v}"
+                    ))
+                })?;
                 let len = tree
                     .node(v)
-                    .ok_or_else(|| anyhow::anyhow!("node {} not found", v))?
+                    .ok_or(Error::NodeNotFound { id: v })?
                     .finite_length();
 
                 // Add child's pair dists
@@ -252,9 +241,9 @@ pub fn cut_median_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
     queue.push_back(root);
 
     while let Some(u) = queue.pop_front() {
-        let stat = stats
-            .get(&u)
-            .ok_or_else(|| anyhow::anyhow!("stats not found for node {}", u))?;
+        let stat = stats.get(&u).ok_or_else(|| {
+            Error::TreeInvariant(format!("missing subtree statistics for node {u}"))
+        })?;
         if stat.median <= threshold {
             clusters.push(u);
         } else {
@@ -277,9 +266,7 @@ pub fn cut_median_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
 pub fn cut_sum_branch(tree: &Tree, threshold: f64) -> Result<Partition> {
     ensure_threshold("sum-branch", threshold)?;
 
-    let root = tree
-        .root()
-        .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
+    let root = tree.root().ok_or(Error::NoRoot)?;
     let mut clusters = Vec::new();
 
     // Map NodeId -> Subtree Sum Branch Length
@@ -289,21 +276,19 @@ pub fn cut_sum_branch(tree: &Tree, threshold: f64) -> Result<Partition> {
     let post_order = crate::phylo::tree::traversal::postorder(tree, root);
 
     for &u in &post_order {
-        let node = tree
-            .node(u)
-            .ok_or_else(|| anyhow::anyhow!("node {} not found", u))?;
+        let node = tree.node(u).ok_or(Error::NodeNotFound { id: u })?;
         if node.children.is_empty() {
             // Leaf has 0 internal branch length
             sums.insert(u, 0.0);
         } else {
             let mut sum = 0.0;
             for &v in &node.children {
-                let child_sum = sums
-                    .get(&v)
-                    .ok_or_else(|| anyhow::anyhow!("sums not found for node {}", v))?;
+                let child_sum = sums.get(&v).ok_or_else(|| {
+                    Error::TreeInvariant(format!("missing subtree sums for node {v}"))
+                })?;
                 let len = tree
                     .node(v)
-                    .ok_or_else(|| anyhow::anyhow!("node {} not found", v))?
+                    .ok_or(Error::NodeNotFound { id: v })?
                     .finite_length();
                 sum += child_sum + len;
             }
@@ -316,9 +301,9 @@ pub fn cut_sum_branch(tree: &Tree, threshold: f64) -> Result<Partition> {
     queue.push_back(root);
 
     while let Some(u) = queue.pop_front() {
-        let sum = sums
-            .get(&u)
-            .ok_or_else(|| anyhow::anyhow!("sums not found for node {}", u))?;
+        let sum = sums.get(&u).ok_or_else(|| {
+            Error::TreeInvariant(format!("missing subtree sums for node {u}"))
+        })?;
         if *sum <= threshold {
             clusters.push(u);
         } else {

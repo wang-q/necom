@@ -1,6 +1,6 @@
 use super::{ensure_threshold, Partition};
+use crate::error::{Error, Result};
 use crate::phylo::tree::Tree;
-use anyhow::Result;
 use std::collections::HashMap;
 
 /// Cut tree using Single Linkage (cut long branches).
@@ -13,9 +13,7 @@ use std::collections::HashMap;
 pub fn cut_single_linkage(tree: &Tree, threshold: f64) -> Result<Partition> {
     ensure_threshold("max-edge", threshold)?;
 
-    let root = tree
-        .root()
-        .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
+    let root = tree.root().ok_or(Error::NoRoot)?;
     let mut assignment: HashMap<crate::phylo::node::NodeId, usize> = HashMap::new();
     let mut next_cluster_id = 0; // Starts from 0, incremented before use
 
@@ -30,17 +28,13 @@ pub fn cut_single_linkage(tree: &Tree, threshold: f64) -> Result<Partition> {
     let mut stack = vec![(root, next_cluster_id)];
 
     while let Some((u, cid)) = stack.pop() {
-        let node = tree
-            .node(u)
-            .ok_or_else(|| anyhow::anyhow!("node {} not found", u))?;
+        let node = tree.node(u).ok_or(Error::NodeNotFound { id: u })?;
 
         if node.children.is_empty() {
             assignment.insert(u, cid);
         } else {
             for &v in &node.children {
-                let child_node = tree
-                    .node(v)
-                    .ok_or_else(|| anyhow::anyhow!("node {} not found", v))?;
+                let child_node = tree.node(v).ok_or(Error::NodeNotFound { id: v })?;
                 let len = child_node.finite_length();
 
                 if len > threshold {

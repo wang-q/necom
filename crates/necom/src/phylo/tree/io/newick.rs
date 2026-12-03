@@ -1,9 +1,9 @@
 //! Newick format reader and writer.
 
 use super::super::Tree;
+use crate::error::{Error, Result};
 use crate::phylo::node::NodeId;
 use crate::phylo::parser::is_newick_reserved;
-use anyhow::Context;
 use std::fmt::Write as _;
 use std::fs::File;
 use std::io::{BufReader, Read};
@@ -19,11 +19,9 @@ use std::path::Path;
 ///
 /// Returns an error if the stream cannot be read, or if the content is not
 /// valid Newick (see [`Tree::from_newick_multi`]).
-pub fn from_reader<R: Read>(mut reader: R) -> anyhow::Result<Vec<Tree>> {
+pub fn from_reader<R: Read>(mut reader: R) -> Result<Vec<Tree>> {
     let mut newick = String::new();
-    reader
-        .read_to_string(&mut newick)
-        .map_err(|e| anyhow::anyhow!("Read error: {}", e))?;
+    reader.read_to_string(&mut newick)?;
     Ok(Tree::from_newick_multi(newick.as_str())?)
 }
 
@@ -32,9 +30,9 @@ pub fn from_reader<R: Read>(mut reader: R) -> anyhow::Result<Vec<Tree>> {
 /// A Newick file may hold several top-level expressions, so the result is a
 /// `Vec` in input order rather than a single tree.
 ///
-/// The returned [`anyhow::Error`] keeps the underlying
-/// [`TreeError`](crate::phylo::TreeError) reachable: `downcast_ref::<TreeError>()`
-/// distinguishes a syntax failure from an I/O failure.
+/// A syntax failure comes back as [`Error::Parse`], which carries the
+/// [`TreeError`](crate::phylo::TreeError); an I/O failure comes back as
+/// [`Error::Io`] with the path attached.
 ///
 /// # Errors
 ///
@@ -50,13 +48,22 @@ pub fn from_reader<R: Read>(mut reader: R) -> anyhow::Result<Vec<Tree>> {
 /// let trees = necom::phylo::tree::from_file(&path)?;
 /// assert_eq!(trees.len(), 1);
 /// assert_eq!(trees[0].leaves().len(), 3);
-/// # Ok::<(), anyhow::Error>(())
+/// # Ok::<(), necom::Error>(())
 /// ```
-pub fn from_file<P: AsRef<Path>>(infile: P) -> anyhow::Result<Vec<Tree>> {
+pub fn from_file<P: AsRef<Path>>(infile: P) -> Result<Vec<Tree>> {
     let infile = infile.as_ref();
-    let reader = BufReader::new(File::open(infile)?);
-    from_reader(reader)
-        .with_context(|| format!("failed to parse '{}'", infile.display()))
+    let reader = BufReader::new(File::open(infile).map_err(|source| Error::Io {
+        path: Some(infile.to_path_buf()),
+        source,
+    })?);
+    from_reader(reader).map_err(|err| match err {
+        // Keep parse failures as they are; only I/O gets the path attached.
+        Error::Io { source, .. } => Error::Io {
+            path: Some(infile.to_path_buf()),
+            source,
+        },
+        other => other,
+    })
 }
 
 /// Serialize tree to Newick string.
@@ -451,9 +458,9 @@ mod tests {
             f.write_all(b"((A,B);").unwrap();
         }
 
-        // The path is the outer context, so the reason only shows up when the
-        // whole chain is rendered (`{:#}`), which is also what a `main`
-        // returning `anyhow::Result` prints.
+        // The reason lives inside `Error::Parse`, so render it through the
+        // `Display` impl to see the location.
+
         let err = from_file(path.to_str().unwrap()).unwrap_err();
         let chain = format!("{:#}", err);
         assert!(
@@ -472,8 +479,8 @@ mod tests {
             chain
         );
         assert!(
-            err.downcast_ref::<crate::phylo::TreeError>().is_some(),
-            "the typed parser error must survive the path context"
+            matches!(err, Error::Parse(_)),
+            "a syntax failure must stay a typed parse error"
         );
 
         let _ = std::fs::remove_file(&path);

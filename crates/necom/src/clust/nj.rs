@@ -1,7 +1,9 @@
+use crate::error::{Error, Result};
 use crate::pairmat::{MatrixView, NamedMatrix};
 use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
-use anyhow::Result;
+
+use super::pair_distance as distance;
 
 /// Build a tree from a distance matrix using the Neighbor-Joining algorithm.
 ///
@@ -27,7 +29,7 @@ pub fn nj(matrix: &NamedMatrix) -> Result<Tree> {
         tree.set_root(root)?;
         let node = tree
             .node_mut(root)
-            .ok_or_else(|| anyhow::anyhow!("node {} not found", root))?;
+            .ok_or(Error::NodeNotFound { id: root })?;
         node.name = Some(names[0].to_string());
         return Ok(tree);
     }
@@ -40,9 +42,7 @@ pub fn nj(matrix: &NamedMatrix) -> Result<Tree> {
     // Initialize leaves
     for name in &names {
         let id = tree.add_node();
-        let node = tree
-            .node_mut(id)
-            .ok_or_else(|| anyhow::anyhow!("node {} not found", id))?;
+        let node = tree.node_mut(id).ok_or(Error::NodeNotFound { id })?;
         node.name = Some(name.to_string());
         active_nodes.push(id);
     }
@@ -72,10 +72,7 @@ pub fn nj(matrix: &NamedMatrix) -> Result<Tree> {
                 if id == other {
                     continue;
                 }
-                let key = (id.min(other), id.max(other));
-                sum_d += *dists.get(&key).ok_or_else(|| {
-                    anyhow::anyhow!("missing distance for pair ({}, {})", key.0, key.1)
-                })?;
+                sum_d += distance(&dists, id, other)?;
             }
             r.insert(id, sum_d);
         }
@@ -88,10 +85,7 @@ pub fn nj(matrix: &NamedMatrix) -> Result<Tree> {
             for j in (i + 1)..k {
                 let id1 = active_nodes[i];
                 let id2 = active_nodes[j];
-                let key = (id1.min(id2), id1.max(id2));
-                let d = *dists.get(&key).ok_or_else(|| {
-                    anyhow::anyhow!("distance not found for pair {:?}", key)
-                })?;
+                let d = distance(&dists, id1, id2)?;
                 let r1 = r[&id1];
                 let r2 = r[&id2];
 
@@ -111,9 +105,7 @@ pub fn nj(matrix: &NamedMatrix) -> Result<Tree> {
         let id1 = active_nodes[idx1];
         let id2 = active_nodes[idx2];
 
-        let d12 = *dists.get(&(id1.min(id2), id1.max(id2))).ok_or_else(|| {
-            anyhow::anyhow!("distance not found for pair ({}, {})", id1, id2)
-        })?;
+        let d12 = distance(&dists, id1, id2)?;
         let r1 = r[&id1];
         let r2 = r[&id2];
 
@@ -127,16 +119,14 @@ pub fn nj(matrix: &NamedMatrix) -> Result<Tree> {
         let len2 = (d12 - len1).max(0.0);
 
         // Add children
-        tree.add_child(new_node, id1)
-            .map_err(|e| anyhow::anyhow!(e))?;
-        tree.add_child(new_node, id2)
-            .map_err(|e| anyhow::anyhow!(e))?;
+        tree.add_child(new_node, id1)?;
+        tree.add_child(new_node, id2)?;
 
         tree.node_mut(id1)
-            .ok_or_else(|| anyhow::anyhow!("node {} not found", id1))?
+            .ok_or(Error::NodeNotFound { id: id1 })?
             .set_length(len1);
         tree.node_mut(id2)
-            .ok_or_else(|| anyhow::anyhow!("node {} not found", id2))?
+            .ok_or(Error::NodeNotFound { id: id2 })?
             .set_length(len2);
 
         // 4. Update distances
@@ -146,24 +136,8 @@ pub fn nj(matrix: &NamedMatrix) -> Result<Tree> {
                 continue;
             }
 
-            let d1 = *dists
-                .get(&(id1.min(other_id), id1.max(other_id)))
-                .ok_or_else(|| {
-                    anyhow::anyhow!(
-                        "distance not found for pair ({}, {})",
-                        id1,
-                        other_id
-                    )
-                })?;
-            let d2 = *dists
-                .get(&(id2.min(other_id), id2.max(other_id)))
-                .ok_or_else(|| {
-                    anyhow::anyhow!(
-                        "distance not found for pair ({}, {})",
-                        id2,
-                        other_id
-                    )
-                })?;
+            let d1 = distance(&dists, id1, other_id)?;
+            let d2 = distance(&dists, id2, other_id)?;
 
             let d_new = 0.5 * (d1 + d2 - d12);
             new_dists.push((other_id, d_new));
@@ -188,23 +162,21 @@ pub fn nj(matrix: &NamedMatrix) -> Result<Tree> {
     if active_nodes.len() == 2 {
         let id1 = active_nodes[0];
         let id2 = active_nodes[1];
-        let d = *dists.get(&(id1.min(id2), id1.max(id2))).ok_or_else(|| {
-            anyhow::anyhow!("distance not found for pair ({}, {})", id1, id2)
-        })?;
+        let d = distance(&dists, id1, id2)?;
 
         // Create a root node between them
         let root = tree.add_node();
         tree.set_root(root)?;
 
-        tree.add_child(root, id1).map_err(|e| anyhow::anyhow!(e))?;
-        tree.add_child(root, id2).map_err(|e| anyhow::anyhow!(e))?;
+        tree.add_child(root, id1)?;
+        tree.add_child(root, id2)?;
 
         let len = (d / 2.0).max(0.0);
         tree.node_mut(id1)
-            .ok_or_else(|| anyhow::anyhow!("node {} not found", id1))?
+            .ok_or(Error::NodeNotFound { id: id1 })?
             .set_length(len);
         tree.node_mut(id2)
-            .ok_or_else(|| anyhow::anyhow!("node {} not found", id2))?
+            .ok_or(Error::NodeNotFound { id: id2 })?
             .set_length(len);
     }
 

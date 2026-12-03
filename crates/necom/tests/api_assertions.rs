@@ -10,6 +10,11 @@
 //! because the trait declares those bounds as supertraits. That is the one
 //! place where the assertion depends on a trait definition rather than on the
 //! fields of a struct.
+//!
+//! The error type is checked the same way: `Error` has to be a real
+//! `std::error::Error` and it has to be usable from any thread, because that is
+//! what lets an `anyhow`-based caller apply `?` to a library call (guideline
+//! `C-GOOD-ERR`).
 
 use necom::clust::{
     Algorithm, ClusterFormat, Dbscan, EpsCriterion, KMedoids, Linkage, Mcl, ScanRow,
@@ -30,8 +35,11 @@ use necom::pairmat::{
 use necom::phylo::tree::stat::{TreeSummary, TreeType};
 use necom::phylo::tree::{AnnotationMode, StripTopology, SvgOptions};
 use necom::phylo::{Node, Split, TaxonomyTable, Tree, TreeError};
+use necom::Error;
 
 fn assert_send_sync<T: Send + Sync>() {}
+
+fn assert_std_error<T: std::error::Error + Send + Sync + 'static>() {}
 
 #[test]
 fn public_types_are_send_and_sync() {
@@ -89,4 +97,36 @@ fn public_types_are_send_and_sync() {
     assert_send_sync::<TreeError>();
     assert_send_sync::<TreeSummary>();
     assert_send_sync::<TreeType>();
+
+    // error
+    assert_send_sync::<Error>();
+    assert_std_error::<Error>();
+}
+
+#[test]
+fn error_keeps_the_parse_failure_reachable() {
+    // The typed cause is reached by matching the variant, not by walking
+    // `source()`: `Display` already carries the whole report, so a chain
+    // printer would print it twice.
+    let err = Error::from(TreeError::ParseError {
+        message: "unexpected end of input".to_string(),
+        line: 1,
+        column: 5,
+        snippet: "(A,B".to_string(),
+    });
+    match &err {
+        Error::Parse(tree_err) => {
+            assert_eq!(
+                tree_err,
+                &TreeError::ParseError {
+                    message: "unexpected end of input".to_string(),
+                    line: 1,
+                    column: 5,
+                    snippet: "(A,B".to_string(),
+                }
+            );
+        }
+        other => panic!("expected Error::Parse, got {other:?}"),
+    }
+    assert!(err.to_string().contains("unexpected end of input"));
 }

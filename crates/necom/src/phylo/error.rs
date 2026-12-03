@@ -4,8 +4,8 @@ use std::fmt;
 ///
 /// Returned by the Newick entry points ([`Tree::from_newick`],
 /// [`Tree::from_newick_multi`], and [`crate::phylo::parser::parse_newick`]) and
-/// reachable from [`Tree::from_file`]'s `anyhow::Error` through
-/// `downcast_ref::<TreeError>()`.
+/// wrapped by [`crate::Error::Parse`] on the way out of
+/// [`Tree::from_file`], so a caller can tell a syntax error from an I/O error.
 ///
 /// The enum is `#[non_exhaustive]`: new variants may be added without a
 /// breaking release, so downstream matches need a `_` arm.

@@ -68,7 +68,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         opt_rep,
         true,
         opt_format,
-    )?;
+    );
 
     let mut writer = crate::libs::io::writer(outfile)
         .with_context(|| format!("Failed to open writer for {}", outfile))?;

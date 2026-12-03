@@ -3,6 +3,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 
 use super::MatrixView;
+use crate::error::{Error, Result};
 
 /// Linear index into the lower triangle of an N×N matrix **including** the diagonal.
 ///
@@ -119,13 +120,12 @@ where
     ///
     /// Bails if entries have already been stored with indices larger than or
     /// equal to `size`, because those entries would become invisible to `get`.
-    pub fn set_size(&mut self, size: usize) -> anyhow::Result<()> {
+    pub fn set_size(&mut self, size: usize) -> Result<()> {
         if self.max_index >= size && !self.data.is_empty() {
-            anyhow::bail!(
-                "set_size({}) called but entries with index {} already exist",
-                size,
+            return Err(Error::InvalidParameter(format!(
+                "set_size({size}) called but entries with index {} already exist",
                 self.max_index
-            );
+            )));
         }
         self.size = Some(size);
         Ok(())
@@ -141,17 +141,15 @@ where
     ///
     /// When the size has been fixed via [`set_size`](Self::set_size) and either
     /// index is out of bounds, the write is rejected.
-    pub fn set(&mut self, row: usize, col: usize, value: T) -> anyhow::Result<()> {
+    pub fn set(&mut self, row: usize, col: usize, value: T) -> Result<()> {
         let (i, j) = if row <= col { (row, col) } else { (col, row) };
 
         match self.size {
-            Some(n) if i >= n || j >= n => anyhow::bail!(
-                "index ({}, {}) out of bounds for a {}x{} matrix",
-                row,
-                col,
-                n,
-                n
-            ),
+            Some(n) if i >= n || j >= n => {
+                return Err(Error::InvalidParameter(format!(
+                    "index ({row}, {col}) out of bounds for a {n}x{n} matrix"
+                )))
+            }
             Some(_) => {}
             // Dynamic size: infer from the largest index seen so far.
             None => self.max_index = self.max_index.max(j),
@@ -227,7 +225,7 @@ impl ScoringMatrix<f32> {
         reader: R,
         same: f32,
         missing: f32,
-    ) -> anyhow::Result<(Self, Vec<String>)> {
+    ) -> Result<(Self, Vec<String>)> {
         let (names, entries) = super::parse_pair_scores(reader)?;
 
         let size = names.len();
@@ -269,7 +267,7 @@ impl ScoringMatrix<f32> {
         infile: P,
         same: f32,
         missing: f32,
-    ) -> anyhow::Result<(Self, Vec<String>)> {
+    ) -> Result<(Self, Vec<String>)> {
         let reader = BufReader::new(File::open(infile)?);
         Self::from_pair_scores_reader(reader, same, missing)
     }

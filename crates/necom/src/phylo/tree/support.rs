@@ -1,4 +1,5 @@
 use super::Tree;
+use crate::error::{Error, Result};
 use crate::phylo::node::NodeId;
 use crate::phylo::Split;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -11,7 +12,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 /// # Errors
 ///
 /// Returns an error if the tree repeats a leaf name.
-pub fn build_leaf_map(tree: &Tree) -> anyhow::Result<BTreeMap<String, usize>> {
+pub fn build_leaf_map(tree: &Tree) -> Result<BTreeMap<String, usize>> {
     let mut map = BTreeMap::new();
     let mut index = 0;
 
@@ -30,10 +31,10 @@ pub fn build_leaf_map(tree: &Tree) -> anyhow::Result<BTreeMap<String, usize>> {
     leaf_names.dedup();
     let len_after = leaf_names.len();
     if len_after < len_before {
-        anyhow::bail!(
-            "{} duplicate leaf name(s) found; duplicate leaf names are not supported for support-value calculation",
+        return Err(Error::InvalidParameter(format!(
+            "{} duplicate leaf name(s); support values need unique names",
             len_before - len_after
-        );
+        )));
     }
 
     for name in leaf_names {
@@ -58,7 +59,7 @@ pub fn build_leaf_map(tree: &Tree) -> anyhow::Result<BTreeMap<String, usize>> {
 pub(crate) fn compute_all_bitsets(
     tree: &Tree,
     leaf_map: &BTreeMap<String, usize>,
-) -> anyhow::Result<HashMap<NodeId, Split>> {
+) -> Result<HashMap<NodeId, Split>> {
     let num_leaves = leaf_map.len();
     let mut node_bitsets = HashMap::new();
 
@@ -77,10 +78,10 @@ pub(crate) fn compute_all_bitsets(
                     .as_deref()
                     .and_then(|name| leaf_map.get(name))
                     .ok_or_else(|| {
-                        anyhow::anyhow!(
-                            "leaf '{}' is not present in the leaf map; all leaves must be named and shared across trees",
+                        Error::InvalidParameter(format!(
+                            "leaf '{}' is missing from the leaf map; every tree must share the same named leaves",
                             node.name.as_deref().unwrap_or("<unnamed>")
-                        )
+                        ))
                     })?;
                 bitset.insert(*idx);
             } else {
@@ -115,7 +116,7 @@ pub fn annotate_support(
     total_reps: usize,
     as_percent: bool,
     override_root: bool,
-) -> anyhow::Result<()> {
+) -> Result<()> {
     let missing: Vec<&str> = target
         .nodes
         .iter()
@@ -128,19 +129,17 @@ pub fn annotate_support(
         .map(|n| n.name.as_deref().unwrap_or("<unnamed>"))
         .collect();
     if !missing.is_empty() {
-        anyhow::bail!(
-            "target tree has {} leaf/leaves missing from the support leaf map (e.g. {}); target and replicate trees must share the same named leaf set",
+        return Err(Error::InvalidParameter(format!(
+            "target tree has {} leaf/leaves missing from the leaf map (e.g. {}); target and replicate trees must share the same named leaf set",
             missing.len(),
             missing.iter().take(3).copied().collect::<Vec<_>>().join(", ")
-        );
+        )));
     }
 
     let target_bitsets = compute_all_bitsets(target, leaf_map)?;
     let num_leaves = leaf_map.len();
     for (id, bs) in target_bitsets {
-        let node = target
-            .node_mut(id)
-            .ok_or_else(|| anyhow::anyhow!("invalid node id"))?;
+        let node = target.node_mut(id).ok_or(Error::NodeNotFound { id })?;
         let is_root = node.parent.is_none();
         if !node.is_leaf() && (override_root || !is_root) {
             let count = counts
@@ -178,7 +177,7 @@ pub fn annotate_support(
 pub fn count_clades(
     trees: &[Tree],
     leaf_map: &BTreeMap<String, usize>,
-) -> anyhow::Result<HashMap<Split, usize>> {
+) -> Result<HashMap<Split, usize>> {
     let mut counts = HashMap::new();
     let num_leaves = leaf_map.len();
 

@@ -597,7 +597,7 @@ fn test_coordinates_from_path_inconsistent_dims() {
     assert!(result.is_err());
     let msg = format!("{}", result.unwrap_err());
     assert!(
-        msg.contains("Inconsistent dimensions"),
+        msg.contains("expected 3"),
         "expected dimension error, got: {msg}"
     );
     let _ = std::fs::remove_file(&path);
@@ -609,14 +609,13 @@ fn test_coordinates_from_path_duplicate_name() {
     let path = write_temp_file(content, ".tsv");
     let result = Coordinates::from_path(&path);
     assert!(result.is_err());
-    let msg = format!("{}", result.unwrap_err());
+    let err = result.unwrap_err();
     assert!(
-        msg.contains("Duplicate sample name"),
-        "expected duplicate name error, got: {msg}"
-    );
-    assert!(
-        msg.contains("A"),
-        "error should mention the duplicate name: {msg}"
+        matches!(
+            &err,
+            crate::Error::DuplicateName { kind: "sample", name } if name == "A"
+        ),
+        "expected duplicate sample error, got: {err}"
     );
     let _ = std::fs::remove_file(&path);
 }

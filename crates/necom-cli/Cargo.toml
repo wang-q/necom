@@ -8,6 +8,7 @@ license.workspace = true
 description = "Command-line toolkit for clustering, distance-matrix processing, and phylogenetic-tree manipulation"
 documentation = "https://wang-q.github.io/necom/"
 repository = "https://github.com/wang-q/necom"
+homepage = "https://wang-q.github.io/necom/"
 readme = "README.md"
 keywords = ["phylogenetics", "clustering", "newick", "cli", "bioinformatics"]
 categories = ["command-line-utilities", "science"]

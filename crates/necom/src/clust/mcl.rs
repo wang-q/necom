@@ -69,12 +69,11 @@ impl Mcl {
     ///
     /// Returns an error if `inflation` is not greater than 1.0, since values
     /// <= 1.0 prevent the algorithm from converging to a sparse partition.
-    pub fn new(inflation: f64) -> anyhow::Result<Self> {
+    pub fn new(inflation: f64) -> crate::Result<Self> {
         if !inflation.is_finite() || inflation <= 1.0 {
-            anyhow::bail!(
-                "inflation must be a finite number greater than 1.0, got {}",
-                inflation
-            );
+            return Err(crate::Error::InvalidParameter(format!(
+                "inflation must be a finite number greater than 1.0, got {inflation}"
+            )));
         }
         Ok(Self {
             inflation,
@@ -91,12 +90,11 @@ impl Mcl {
     /// # Errors
     ///
     /// Returns an error if `limit` is negative or non-finite.
-    pub fn set_prune_limit(&mut self, limit: f64) -> anyhow::Result<()> {
+    pub fn set_prune_limit(&mut self, limit: f64) -> crate::Result<()> {
         if !limit.is_finite() || limit < 0.0 {
-            anyhow::bail!(
-                "prune limit must be a non-negative finite number, got {}",
-                limit
-            );
+            return Err(crate::Error::InvalidParameter(format!(
+                "prune limit must be a non-negative finite number, got {limit}"
+            )));
         }
         self.prune_limit = limit;
         Ok(())
@@ -110,9 +108,11 @@ impl Mcl {
     /// # Errors
     ///
     /// Returns an error if `max_iter` is zero.
-    pub fn set_max_iter(&mut self, max_iter: usize) -> anyhow::Result<()> {
+    pub fn set_max_iter(&mut self, max_iter: usize) -> crate::Result<()> {
         if max_iter == 0 {
-            anyhow::bail!("max_iter must be greater than 0");
+            return Err(crate::Error::InvalidParameter(
+                "max_iter must be greater than 0".to_string(),
+            ));
         }
         self.max_iter = max_iter;
         Ok(())

@@ -473,14 +473,19 @@ pub enum ScoreMode {
 }
 
 impl std::str::FromStr for ScoreMode {
-    type Err = anyhow::Error;
+    type Err = crate::error::Error;
 
-    fn from_str(s: &str) -> anyhow::Result<Self> {
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
         Ok(match s.to_lowercase().as_str() {
             "euclid" => Self::Euclid,
             "cosine" => Self::Cosine,
             "jaccard" => Self::Jaccard,
-            _ => anyhow::bail!("unknown mode: {s}"),
+            _ => {
+                return Err(crate::error::Error::UnknownVariant {
+                    kind: "mode",
+                    value: s.to_string(),
+                })
+            }
         })
     }
 }
@@ -562,9 +567,12 @@ pub fn vector_score(
     l1: &[f32],
     l2: &[f32],
     spec: VectorScoreSpec,
-) -> anyhow::Result<f32> {
+) -> crate::error::Result<f32> {
     if l1.len() != l2.len() {
-        anyhow::bail!("vector length mismatch: {} vs {}", l1.len(), l2.len());
+        return Err(crate::error::Error::DimensionMismatch {
+            expected: l1.len(),
+            actual: l2.len(),
+        });
     }
     let score = match spec.mode {
         ScoreMode::Euclid => euclidean_distance(l1, l2),

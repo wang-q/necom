@@ -20,7 +20,7 @@
 //! let named = NamedMatrix::from_pair_scores_reader(tsv.as_bytes(), 0.0, f32::NAN)?;
 //! assert_eq!(named.names(), vec!["A", "B", "C"]);
 //! assert_eq!(named.get_by_name("C", "A"), Some(4.0));
-//! # Ok::<(), anyhow::Error>(())
+//! # Ok::<(), necom::Error>(())
 //! ```
 
 mod condensed;
@@ -52,7 +52,7 @@ pub(crate) type PairScoreEntry = (usize, usize, f32);
 /// report it differently.
 pub(crate) fn parse_pair_scores<R: std::io::BufRead>(
     reader: R,
-) -> anyhow::Result<(Vec<String>, Vec<PairScoreEntry>)> {
+) -> crate::error::Result<(Vec<String>, Vec<PairScoreEntry>)> {
     use indexmap::IndexSet;
 
     let mut names = IndexSet::new();

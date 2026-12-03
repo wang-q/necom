@@ -1,4 +1,5 @@
 use super::Tree;
+use crate::error::{Error, Result};
 use crate::phylo::node::NodeId;
 use std::collections::VecDeque;
 
@@ -66,9 +67,9 @@ pub fn levelorder(tree: &Tree, start_node: NodeId) -> Vec<NodeId> {
 ///
 /// Returns an error if `node_id` does not resolve, or if the extracted root
 /// cannot be installed as the new tree's root.
-pub fn extract_subtree(tree: &Tree, node_id: NodeId) -> anyhow::Result<Tree> {
+pub fn extract_subtree(tree: &Tree, node_id: NodeId) -> Result<Tree> {
     if tree.node(node_id).is_none() {
-        anyhow::bail!("Node {} not found", node_id);
+        return Err(Error::NodeNotFound { id: node_id });
     }
 
     let mut new_tree = Tree::new();

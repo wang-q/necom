@@ -1,4 +1,5 @@
 use super::Partition;
+use crate::error::{Error, Result};
 use crate::pairmat::{MatrixView, NamedMatrix};
 use crate::phylo::node::NodeId;
 use crate::phylo::tree::stat::compute_node_heights;
@@ -67,7 +68,7 @@ struct BranchInfo {
 /// Returns an error if the distance matrix is empty, if it lacks a leaf name
 /// present in the tree, or if a node id stops resolving during the traversal.
 /// An empty tree yields an empty partition.
-pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Partition> {
+pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> Result<Partition> {
     let matrix = &options.dist_matrix;
     let min_size = options.min_cluster_size;
 
@@ -119,7 +120,9 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Partiti
 
     // 3. Map Leaves to Matrix Indices
     if matrix.size() == 0 {
-        anyhow::bail!("distance matrix is empty");
+        return Err(Error::InvalidParameter(
+            "distance matrix is empty".to_string(),
+        ));
     }
 
     let mut node_to_mat_idx = HashMap::new();
@@ -141,11 +144,11 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Partiti
     }
 
     if !missing_names.is_empty() {
-        anyhow::bail!(
+        return Err(Error::InvalidParameter(format!(
             "distance matrix is missing {} tree leaf name(s): {}",
             missing_names.len(),
             missing_names.join(", ")
-        );
+        )));
     }
 
     // 4. Bottom-Up Traversal (Core Detection)
@@ -165,7 +168,7 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Partiti
     for &node_id in &post_order {
         let node = tree
             .node(node_id)
-            .ok_or_else(|| anyhow::anyhow!("node {} not found", node_id))?;
+            .ok_or(Error::NodeNotFound { id: node_id })?;
 
         if node.is_leaf() {
             if let Some(&mat_idx) = node_to_mat_idx.get(&node_id) {
@@ -428,7 +431,9 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Partiti
         let all_indices: Vec<usize> = node_to_mat_idx.values().cloned().collect();
         for &idx in &all_indices {
             let node_id = *mat_idx_to_node.get(&idx).ok_or_else(|| {
-                anyhow::anyhow!("matrix index {} has no corresponding tree node", idx)
+                Error::TreeInvariant(format!(
+                    "matrix index {idx} has no corresponding tree node"
+                ))
             })?;
             if assignment.contains_key(&node_id) {
                 continue;

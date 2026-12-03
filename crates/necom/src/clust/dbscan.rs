@@ -48,16 +48,20 @@ where
     /// # Errors
     ///
     /// Returns an error if `eps` is non-positive or NaN, or `min_points` is zero.
-    pub fn new(eps: T, min_points: usize) -> anyhow::Result<Self> {
+    pub fn new(eps: T, min_points: usize) -> crate::Result<Self> {
         // `partial_cmp` returns `None` when either operand is NaN, so checking
         // for `Some(Greater)` rejects non-positive values *and* NaN. The
         // equivalent `!(eps > T::default())` form would also reject NaN, but
         // `partial_cmp` makes the comparison explicit.
         if eps.partial_cmp(&T::default()) != Some(std::cmp::Ordering::Greater) {
-            anyhow::bail!("eps must be a positive number");
+            return Err(crate::Error::InvalidParameter(
+                "eps must be a positive number".to_string(),
+            ));
         }
         if min_points == 0 {
-            anyhow::bail!("min_points must be at least 1");
+            return Err(crate::Error::InvalidParameter(
+                "min_points must be at least 1".to_string(),
+            ));
         }
         Ok(Dbscan {
             eps,

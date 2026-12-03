@@ -11,6 +11,7 @@
 //! disagree is copied into such a buffer first (see [`linkage_with_algo`]), so
 //! the data is consistent before the chain runs.
 
+use crate::error::{Error, Result};
 use crate::pairmat::{condensed_index, CondensedMatrix, MatrixView};
 use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
@@ -69,9 +70,9 @@ impl std::fmt::Display for Linkage {
 }
 
 impl std::str::FromStr for Linkage {
-    type Err = anyhow::Error;
+    type Err = Error;
 
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
         match s.to_lowercase().as_str() {
             "single" => Ok(Linkage::Single),
             "complete" => Ok(Linkage::Complete),
@@ -80,7 +81,10 @@ impl std::str::FromStr for Linkage {
             "centroid" | "upgmc" => Ok(Linkage::Centroid),
             "median" | "wpgmc" => Ok(Linkage::Median),
             "ward" | "ward.d2" => Ok(Linkage::Ward),
-            _ => anyhow::bail!("unknown linkage method: {}", s),
+            _ => Err(Error::UnknownVariant {
+                kind: "linkage method",
+                value: s.to_string(),
+            }),
         }
     }
 }
@@ -130,7 +134,7 @@ pub enum Algorithm {
 /// let names: Vec<String> = ["A", "B", "C"].map(String::from).to_vec();
 /// let tree = to_tree(&steps, &names)?;
 /// assert_eq!(tree.to_newick(), "(C:2,(A:0.5,B:0.5):1.5);");
-/// # Ok::<(), anyhow::Error>(())
+/// # Ok::<(), necom::Error>(())
 /// ```
 ///
 /// [`Algorithm::Auto`] picks the implementation from the linkage method
@@ -146,7 +150,7 @@ pub enum Algorithm {
 /// a condensed buffer sized from `size()`, and that buffer's length check
 /// cannot fail. The `Result` is kept so a future matrix source can be rejected
 /// instead of panicking.
-pub fn linkage<M>(matrix: &M, method: Linkage) -> anyhow::Result<Vec<Step>>
+pub fn linkage<M>(matrix: &M, method: Linkage) -> Result<Vec<Step>>
 where
     M: MatrixView<f32>,
 {
@@ -162,7 +166,7 @@ pub fn linkage_with_algo<M>(
     matrix: &M,
     method: Linkage,
     algo: Algorithm,
-) -> anyhow::Result<Vec<Step>>
+) -> Result<Vec<Step>>
 where
     M: MatrixView<f32>,
 {
@@ -407,7 +411,7 @@ fn sort_and_relabel(steps: &mut Vec<Step>, n: usize) {
 ///
 /// Returns an error if `steps` holds more merges than `names` can produce
 /// (`steps.len() > names.len()`), which would index past the cluster table.
-pub fn to_tree(steps: &[Step], names: &[String]) -> anyhow::Result<Tree> {
+pub fn to_tree(steps: &[Step], names: &[String]) -> Result<Tree> {
     let mut tree = Tree::new();
     let n = names.len();
 
@@ -419,12 +423,10 @@ pub fn to_tree(steps: &[Step], names: &[String]) -> anyhow::Result<Tree> {
     // `n + step_idx`, which must stay within the `0..2n` range allocated below.
     // More than `n` steps would index out of bounds and panic.
     if steps.len() > n {
-        anyhow::bail!(
-            "number of linkage steps ({}) exceeds the maximum ({}) for {} names",
-            steps.len(),
-            n,
-            n
-        );
+        return Err(Error::InvalidParameter(format!(
+            "number of linkage steps ({}) exceeds the maximum ({n}) for {n} names",
+            steps.len()
+        )));
     }
 
     // Cluster IDs are dense 0..2n-1: leaves are 0..n-1, internal nodes are
@@ -461,11 +463,12 @@ pub fn to_tree(steps: &[Step], names: &[String]) -> anyhow::Result<Tree> {
         // Process children
         for &child_cluster_id in &[step.cluster1, step.cluster2] {
             if child_cluster_id >= cluster_to_node.len() {
-                anyhow::bail!(
-                    "step {} references unknown cluster {}",
-                    step_idx,
-                    child_cluster_id
-                );
+                return Err(Error::Malformed {
+                    kind: "linkage step",
+                    message: format!(
+                        "step {step_idx} references unknown cluster {child_cluster_id}"
+                    ),
+                });
             }
             let child_node_id = cluster_to_node[child_cluster_id];
             let h_child = heights[child_cluster_id];
@@ -479,12 +482,11 @@ pub fn to_tree(steps: &[Step], names: &[String]) -> anyhow::Result<Tree> {
             // Set length on child and link to parent
             let child_node = tree
                 .node_mut(child_node_id)
-                .ok_or_else(|| anyhow::anyhow!("node {} not found", child_node_id))?;
+                .ok_or(Error::NodeNotFound { id: child_node_id })?;
             child_node.set_length(len as f64);
 
             // Link in tree structure
-            tree.add_child(parent_node_id, child_node_id)
-                .map_err(|e| anyhow::anyhow!(e))?;
+            tree.add_child(parent_node_id, child_node_id)?;
         }
 
         heights[new_cluster_id] = node_height;

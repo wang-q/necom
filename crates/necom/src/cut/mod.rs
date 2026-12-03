@@ -22,12 +22,12 @@
 //! let cluster_of = |name: &str| partition.assignment()[&ids[name]];
 //! assert_eq!(cluster_of("A"), cluster_of("B"));
 //! assert_ne!(cluster_of("A"), cluster_of("C"));
-//! # Ok::<(), anyhow::Error>(())
+//! # Ok::<(), necom::Error>(())
 //! ```
 
+use crate::error::{Error, Result};
 use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
-use anyhow::Result;
 use std::collections::HashMap;
 
 mod clade;
@@ -159,7 +159,7 @@ fn validate_scalar_params(method: &Method) -> Result<()> {
     match method {
         Method::K(k) => {
             if *k < 1 {
-                anyhow::bail!("K must be >= 1");
+                return Err(Error::InvalidParameter("K must be >= 1".to_string()));
             }
             Ok(())
         }
@@ -232,13 +232,11 @@ fn leaf_dist_magnitude(tree: &Tree, which: LeafDepth, threshold: f64) -> Result<
         LeafDepth::Avg => avg,
     };
     if threshold > magnitude {
-        anyhow::bail!(
-            "{} threshold {} exceeds {} leaf depth {}",
+        return Err(Error::InvalidParameter(format!(
+            "{} threshold {threshold} exceeds {} leaf depth {magnitude}",
             which.label(),
-            threshold,
-            which.adjective(),
-            magnitude
-        );
+            which.adjective()
+        )));
     }
     Ok(magnitude)
 }
@@ -253,11 +251,9 @@ fn leaf_dist_magnitude(tree: &Tree, which: LeafDepth, threshold: f64) -> Result<
 /// is only used in the error message.
 pub(crate) fn ensure_threshold(name: &str, value: f64) -> Result<()> {
     if !value.is_finite() || value < 0.0 {
-        anyhow::bail!(
-            "{} threshold must be a non-negative finite number, got {}",
-            name,
-            value
-        );
+        return Err(Error::InvalidParameter(format!(
+            "{name} threshold must be a non-negative finite number, got {value}"
+        )));
     }
     Ok(())
 }
@@ -268,10 +264,9 @@ pub(crate) fn ensure_threshold(name: &str, value: f64) -> Result<()> {
 /// below it is required; `1` leaves every coefficient at zero.
 pub(crate) fn ensure_depth(depth: usize) -> Result<()> {
     if depth < 2 {
-        anyhow::bail!(
-            "depth must be at least 2 (the cut node itself counts as the first level), got {}",
-            depth
-        );
+        return Err(Error::InvalidParameter(format!(
+            "depth must be at least 2 (the cut node itself counts as the first level), got {depth}"
+        )));
     }
     Ok(())
 }
@@ -285,17 +280,14 @@ pub(crate) fn compute_heights(
     let post_order = crate::phylo::tree::traversal::postorder(tree, root);
 
     for id in post_order {
-        let node = tree
-            .node(id)
-            .ok_or_else(|| anyhow::anyhow!("node {} not found", id))?;
+        let node = tree.node(id).ok_or(Error::NodeNotFound { id })?;
         if node.children.is_empty() {
             heights.insert(id, 0.0);
         } else {
             let mut max_h = 0.0;
             for &child in &node.children {
-                let child_node = tree
-                    .node(child)
-                    .ok_or_else(|| anyhow::anyhow!("node {} not found", child))?;
+                let child_node =
+                    tree.node(child).ok_or(Error::NodeNotFound { id: child })?;
                 let len = child_node.finite_length();
                 let h = heights.get(&child).copied().unwrap_or(0.0) + len;
                 if h > max_h {
@@ -354,10 +346,9 @@ const SUPPORT_FILTER_SENTINEL: f64 = 1e20;
 /// Returns an error if `threshold` is negative or not finite.
 pub fn apply_support_filter(tree: &mut Tree, threshold: f64) -> Result<()> {
     if !threshold.is_finite() || threshold < 0.0 {
-        anyhow::bail!(
-            "support filter must be a non-negative finite number, got {}",
-            threshold
-        );
+        return Err(Error::InvalidParameter(format!(
+            "support filter must be a non-negative finite number, got {threshold}"
+        )));
     }
 
     let root = match tree.root() {

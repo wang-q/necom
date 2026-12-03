@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, HashMap};
-use std::fmt::Write as _;
 
 use crate::clust::ClusterFormat;
+use crate::error::{Error, Result};
 use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
 
@@ -31,9 +31,10 @@ impl ClusterId {
     /// # Errors
     ///
     /// Returns an error if `raw` exceeds `u32::MAX`.
-    pub fn from_usize(raw: usize) -> anyhow::Result<Self> {
-        let raw = u32::try_from(raw)
-            .map_err(|_| anyhow::anyhow!("cluster id {} does not fit in u32", raw))?;
+    pub fn from_usize(raw: usize) -> Result<Self> {
+        let raw = u32::try_from(raw).map_err(|_| {
+            Error::InvalidParameter(format!("cluster id {raw} does not fit in u32"))
+        })?;
         Ok(ClusterId(raw))
     }
 
@@ -61,7 +62,11 @@ pub struct Partition {
     pub(crate) assignment: BTreeMap<NodeId, ClusterId>,
 }
 
-/// Two partitions are equal when they assign every leaf to the same cluster.
+/// Two partitions are equal when they have identical leaf-to-cluster-id maps.
+///
+/// Cluster ids are part of the value: relabelling every cluster in one
+/// partition (for example `1, 2` to `2, 1`) makes the two partitions unequal
+/// even though they contain the same blocks.
 impl PartialEq for Partition {
     fn eq(&self, other: &Self) -> bool {
         self.assignment == other.assignment
@@ -100,7 +105,7 @@ impl Partition {
     /// `u32::MAX` is an error rather than a silent wraparound.
     pub(crate) fn from_raw_assignment(
         assignment: HashMap<NodeId, usize>,
-    ) -> anyhow::Result<Self> {
+    ) -> Result<Self> {
         let mut out = BTreeMap::new();
         for (leaf, cid) in assignment {
             out.insert(leaf, ClusterId::from_usize(cid)?);
@@ -201,14 +206,17 @@ impl RepMode {
 }
 
 impl std::str::FromStr for RepMode {
-    type Err = anyhow::Error;
+    type Err = Error;
 
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
         match s.to_lowercase().as_str() {
             "root" => Ok(RepMode::Root),
             "first" => Ok(RepMode::First),
             "medoid" => Ok(RepMode::Medoid),
-            _ => anyhow::bail!("unknown representative mode: {}", s),
+            _ => Err(Error::UnknownVariant {
+                kind: "representative mode",
+                value: s.to_string(),
+            }),
         }
     }
 }
@@ -374,7 +382,7 @@ pub fn partition_to_clusters(
 pub fn partition_to_labels(
     partition: &Partition,
     tree: &Tree,
-) -> anyhow::Result<HashMap<String, u32>> {
+) -> Result<HashMap<String, u32>> {
     // Walk in node-id order so the duplicate-name error names the same two
     // nodes on every run.
     let mut entries: Vec<(NodeId, ClusterId)> = partition
@@ -392,18 +400,22 @@ pub fn partition_to_labels(
         }
         let node = tree
             .node(node_id)
-            .ok_or_else(|| anyhow::anyhow!("node {} not found or deleted", node_id))?;
+            .ok_or(Error::NodeNotFound { id: node_id })?;
         let name = node
             .name
             .clone()
             .unwrap_or_else(|| format!("Leaf_{}", node_id));
         if let Some(&prev) = owners.get(&name) {
-            anyhow::bail!(
-                "duplicate leaf name '{}': nodes {} and {} would collapse into one label",
+            log::debug!(
+                "leaf name '{}' is shared by nodes {} and {}; collapsing to one label",
                 name,
                 prev,
                 node_id
             );
+            return Err(Error::DuplicateName {
+                kind: "leaf name",
+                name,
+            });
         }
         owners.insert(name.clone(), node_id);
         labels.insert(name, cluster_id.as_u32());
@@ -419,13 +431,8 @@ pub fn partition_to_labels(
 /// members is preserved; clusters are always written even when no
 /// representative is selected.
 ///
-/// # Errors
-///
-/// Never in practice: the only fallible step is writing into a `String`.
-pub fn format_clusters(
-    clusters: &[Cluster],
-    format: ClusterFormat,
-) -> anyhow::Result<String> {
+/// Returns the formatted text.
+pub fn format_clusters(clusters: &[Cluster], format: ClusterFormat) -> String {
     let mut out = String::new();
     match format {
         ClusterFormat::Cluster => {
@@ -440,37 +447,38 @@ pub fn format_clusters(
                 }
                 for (i, name) in names.iter().enumerate() {
                     if i > 0 {
-                        write!(out, "\t")?;
+                        out.push('\t');
                     }
-                    write!(out, "{}", name)?;
+                    out.push_str(name);
                 }
-                writeln!(out)?;
+                out.push('\n');
             }
         }
         ClusterFormat::Pair => {
             for c in clusters {
                 if let Some(rep_name) = c.rep_name() {
                     for (_, member_name) in &c.members {
-                        writeln!(out, "{}\t{}", rep_name, member_name)?;
+                        out.push_str(rep_name);
+                        out.push('\t');
+                        out.push_str(member_name);
+                        out.push('\n');
                     }
                 }
             }
         }
     }
-    Ok(out)
+    out
 }
 
 /// Format a partition as scan-mode TSV rows.
 /// Each row is "group_label\tcluster_id\tmember_name", clusters ordered by ID.
 ///
-/// # Errors
-///
-/// Never in practice: the only fallible step is writing into a `String`.
+/// Returns the formatted text.
 pub fn format_scan_rows(
     partition: &Partition,
     tree: &Tree,
     group_label: &str,
-) -> anyhow::Result<String> {
+) -> String {
     let clusters_map = partition.clusters();
     let mut cluster_ids: Vec<ClusterId> = clusters_map.keys().copied().collect();
     cluster_ids.sort();
@@ -496,11 +504,16 @@ pub fn format_scan_rows(
             }
             member_names.sort();
             for name in member_names {
-                writeln!(out, "{}\t{}\t{}", group_label, cluster_label, name)?;
+                out.push_str(group_label);
+                out.push('\t');
+                out.push_str(&cluster_label.to_string());
+                out.push('\t');
+                out.push_str(&name);
+                out.push('\n');
             }
         }
     }
-    Ok(out)
+    out
 }
 
 #[cfg(test)]
@@ -659,10 +672,10 @@ mod tests {
         assert_eq!(clusters[0].members.len(), 2); // {A,B} first by size
         assert_eq!(clusters[1].members.len(), 1); // {C}
 
-        let output = format_clusters(&clusters, ClusterFormat::Cluster).unwrap();
+        let output = format_clusters(&clusters, ClusterFormat::Cluster);
         assert_eq!(output, "A\tB\nC\n");
 
-        let pair_output = format_clusters(&clusters, ClusterFormat::Pair).unwrap();
+        let pair_output = format_clusters(&clusters, ClusterFormat::Pair);
         assert_eq!(pair_output, "A\tA\nA\tB\nC\tC\n");
     }
 
@@ -670,10 +683,7 @@ mod tests {
     fn test_format_clusters_empty_input() {
         // No clusters is not an error: it just produces no output.
         let clusters = Vec::new();
-        assert_eq!(
-            format_clusters(&clusters, ClusterFormat::Cluster).unwrap(),
-            ""
-        );
+        assert_eq!(format_clusters(&clusters, ClusterFormat::Cluster), "");
     }
 
     #[test]
@@ -691,7 +701,7 @@ mod tests {
             ],
             rep_index: Some(2),
         }];
-        let out = format_clusters(&clusters, ClusterFormat::Cluster).unwrap();
+        let out = format_clusters(&clusters, ClusterFormat::Cluster);
         assert_eq!(out, "C\tA\tB\tD\n");
     }
 
@@ -707,7 +717,7 @@ mod tests {
             ],
             rep_index: None,
         }];
-        let out = format_clusters(&clusters, ClusterFormat::Cluster).unwrap();
+        let out = format_clusters(&clusters, ClusterFormat::Cluster);
         assert_eq!(out, "A\tB\tC\n");
     }
 
@@ -725,7 +735,7 @@ mod tests {
         part.assignment.insert(c, cid(0));
         part.assignment.insert(d, cid(0));
 
-        let out = format_scan_rows(&part, &tree, "test=1").unwrap();
+        let out = format_scan_rows(&part, &tree, "test=1");
         let lines: Vec<&str> = out.lines().collect();
         // Cluster 0 must keep label 0; cluster 1 is label 1.
         assert!(lines.contains(&"test=1\t1\tA"));
@@ -771,9 +781,14 @@ mod tests {
         }
 
         let err = partition_to_labels(&part, &tree)
-            .expect_err("duplicate names must not collapse silently")
-            .to_string();
-        assert!(err.contains("duplicate leaf name 'A'"), "got: {}", err);
+            .expect_err("duplicate names must not collapse silently");
+        assert!(
+            matches!(
+                &err,
+                Error::DuplicateName { kind: "leaf name", name } if name == "A"
+            ),
+            "got: {err}"
+        );
     }
 
     #[test]

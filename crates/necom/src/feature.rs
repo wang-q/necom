@@ -16,12 +16,12 @@
 //! assert_eq!(vectors.len(), 2);
 //! assert_eq!(vectors[1].name(), "B");
 //! assert_eq!(vectors[1].list(), &[4.0, 5.0, 6.0]);
-//! # Ok::<(), anyhow::Error>(())
+//! # Ok::<(), necom::Error>(())
 //! ```
 //!
 //! Pass `true` for the second argument to binarize every value to `0.0`/`1.0`.
 
-use anyhow::anyhow;
+use crate::error::{Error, Result};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 
@@ -83,31 +83,33 @@ impl FeatureVector {
     /// Returns an error if a non-comment line has fewer than two columns or a
     /// value that does not parse as `f32`. Blank and `#` lines yield an empty
     /// vector rather than an error.
-    pub fn parse(line: &str) -> anyhow::Result<FeatureVector> {
+    pub fn parse(line: &str) -> Result<FeatureVector> {
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
             return Ok(Self::default());
         }
         let fields: Vec<&str> = trimmed.split('\t').collect();
         if fields.len() < 2 {
-            anyhow::bail!(
+            return Err(Error::InvalidParameter(format!(
                 "expected at least two tab-separated columns (name + values), got {}",
                 fields.len()
-            );
+            )));
         }
         let name = fields[0].to_string();
         let list: Vec<f32> = fields[1..]
             .iter()
             .map(|e| {
-                let v: f32 = e
-                    .parse()
-                    .map_err(|e| anyhow!("invalid float value: {}", e))?;
+                let v: f32 = e.parse().map_err(|e| {
+                    Error::InvalidParameter(format!("invalid float value: {e}"))
+                })?;
                 if !v.is_finite() {
-                    anyhow::bail!("non-finite float value: {} (NaN/Inf not allowed)", e);
+                    return Err(Error::InvalidParameter(format!(
+                        "non-finite float value: {e} (NaN/Inf not allowed)"
+                    )));
                 }
                 Ok(v)
             })
-            .collect::<anyhow::Result<_>>()?;
+            .collect::<Result<_>>()?;
         Ok(Self::from(&name, &list))
     }
 }
@@ -146,7 +148,7 @@ impl std::fmt::Display for FeatureVector {
 pub fn load_feature_vectors_from_reader<R: BufRead>(
     reader: R,
     is_bin: bool,
-) -> anyhow::Result<Vec<FeatureVector>> {
+) -> Result<Vec<FeatureVector>> {
     let mut entries = vec![];
     for line in reader.lines() {
         let line = line?;
@@ -179,7 +181,7 @@ pub fn load_feature_vectors_from_reader<R: BufRead>(
 pub fn load_feature_vectors<P: AsRef<std::path::Path>>(
     infile: P,
     is_bin: bool,
-) -> anyhow::Result<Vec<FeatureVector>> {
+) -> Result<Vec<FeatureVector>> {
     let reader = BufReader::new(File::open(infile)?);
     load_feature_vectors_from_reader(reader, is_bin)
 }
@@ -195,7 +197,7 @@ pub fn load_feature_vectors<P: AsRef<std::path::Path>>(
 pub fn validate_uniform_length(
     entries1: &[FeatureVector],
     entries2: &[FeatureVector],
-) -> anyhow::Result<()> {
+) -> Result<()> {
     let expected = entries1
         .first()
         .or_else(|| entries2.first())
@@ -203,12 +205,12 @@ pub fn validate_uniform_length(
         .unwrap_or(0);
     for e in entries1.iter().chain(entries2.iter()) {
         if e.list().len() != expected {
-            anyhow::bail!(
+            return Err(Error::InvalidParameter(format!(
                 "vector length mismatch: {} has {} value(s), expected {}",
                 e.name(),
                 e.list().len(),
                 expected
-            );
+            )));
         }
     }
     Ok(())
@@ -269,7 +271,7 @@ mod tests {
     }
 
     #[test]
-    fn test_load_feature_vectors() -> anyhow::Result<()> {
+    fn test_load_feature_vectors() -> Result<()> {
         let temp = tempfile::TempDir::new()?;
         let path = temp.path().join("features.tsv");
         let mut file = std::fs::File::create(&path)?;
@@ -286,7 +288,7 @@ mod tests {
     }
 
     #[test]
-    fn test_load_feature_vectors_malformed() -> anyhow::Result<()> {
+    fn test_load_feature_vectors_malformed() -> Result<()> {
         let temp = tempfile::TempDir::new()?;
         let path = temp.path().join("features.tsv");
         let mut file = std::fs::File::create(&path)?;
@@ -299,7 +301,7 @@ mod tests {
     }
 
     #[test]
-    fn test_load_feature_vectors_binarize() -> anyhow::Result<()> {
+    fn test_load_feature_vectors_binarize() -> Result<()> {
         let temp = tempfile::TempDir::new()?;
         let path = temp.path().join("features.tsv");
         let mut file = std::fs::File::create(&path)?;

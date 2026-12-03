@@ -106,7 +106,7 @@ impl ParsedNode {
     ///
     /// This function recursively traverses the `ParsedNode` tree, creating `Node`s in the `Tree` struct
     /// and linking them together.
-    fn into_tree(self, tree: &mut Tree) -> anyhow::Result<NodeId> {
+    fn into_tree(self, tree: &mut Tree) -> crate::error::Result<NodeId> {
         let id = tree.add_node();
         for child in self.children {
             let child_id = child.into_tree(tree)?;

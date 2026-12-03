@@ -1,6 +1,7 @@
 use std::collections::{BTreeSet, HashMap};
 
 use super::{Tree, Weighting};
+use crate::error::{Error, Result};
 use crate::phylo::node::{Node, NodeId};
 
 /// Return the path from root to `id` (inclusive).
@@ -9,26 +10,25 @@ use crate::phylo::node::{Node, NodeId};
 ///
 /// Returns an error if `id` does not resolve, if the walk hits a cycle, or if
 /// the node turns out to be detached from the root.
-pub fn path_from_root(tree: &Tree, id: NodeId) -> anyhow::Result<Vec<NodeId>> {
+pub fn path_from_root(tree: &Tree, id: NodeId) -> Result<Vec<NodeId>> {
     let mut path = Vec::new();
     let mut current = id;
     let mut visited = BTreeSet::new();
 
     if tree.node(current).is_none() {
-        anyhow::bail!("Node {} not found", current);
+        return Err(Error::NodeNotFound { id: current });
     }
 
     loop {
         if !visited.insert(current) {
-            anyhow::bail!("cycle detected on path to root at node {}", current);
+            return Err(Error::TreeInvariant(format!(
+                "cycle detected on the path to the root at node {current}"
+            )));
         }
         path.push(current);
-        let node = tree.node(current).ok_or_else(|| {
-            anyhow::anyhow!(
-                "Node {} not found or deleted while building root path",
-                current
-            )
-        })?;
+        let node = tree
+            .node(current)
+            .ok_or(Error::NodeNotFound { id: current })?;
         match node.parent {
             Some(p) => current = p,
             None => break,
@@ -37,11 +37,11 @@ pub fn path_from_root(tree: &Tree, id: NodeId) -> anyhow::Result<Vec<NodeId>> {
 
     path.reverse();
     // Validate root
-    let root = tree
-        .root
-        .ok_or_else(|| anyhow::anyhow!("Tree has no root"))?;
+    let root = tree.root.ok_or(Error::NoRoot)?;
     if path.first() != Some(&root) {
-        anyhow::bail!("Node is detached from root");
+        return Err(Error::TreeInvariant(format!(
+            "node {id} is detached from the root"
+        )));
     }
 
     Ok(path)
@@ -52,7 +52,7 @@ pub fn path_from_root(tree: &Tree, id: NodeId) -> anyhow::Result<Vec<NodeId>> {
 /// # Errors
 ///
 /// Returns an error if either id does not resolve or is detached from the root.
-pub fn common_ancestor(tree: &Tree, a: NodeId, b: NodeId) -> anyhow::Result<NodeId> {
+pub fn common_ancestor(tree: &Tree, a: NodeId, b: NodeId) -> Result<NodeId> {
     let path_a = path_from_root(tree, a)?;
     let path_b = path_from_root(tree, b)?;
 
@@ -67,7 +67,7 @@ pub fn common_ancestor(tree: &Tree, a: NodeId, b: NodeId) -> anyhow::Result<Node
     }
 
     lca.ok_or_else(|| {
-        anyhow::anyhow!("Nodes are not in the same tree (no common ancestor)")
+        Error::TreeInvariant(format!("nodes {a} and {b} share no common ancestor"))
     })
 }
 
@@ -76,9 +76,11 @@ pub fn common_ancestor(tree: &Tree, a: NodeId, b: NodeId) -> anyhow::Result<Node
 /// # Errors
 ///
 /// Returns an error if `nodes` is empty, or if a node id does not resolve.
-pub fn lca(tree: &Tree, nodes: &[NodeId]) -> anyhow::Result<NodeId> {
+pub fn lca(tree: &Tree, nodes: &[NodeId]) -> Result<NodeId> {
     if nodes.is_empty() {
-        anyhow::bail!("Cannot find LCA of empty node set");
+        return Err(Error::InvalidParameter(
+            "the LCA of an empty node set is undefined".to_string(),
+        ));
     }
     let mut lca = nodes[0];
     for &n in &nodes[1..] {
@@ -94,10 +96,10 @@ pub fn lca(tree: &Tree, nodes: &[NodeId]) -> anyhow::Result<NodeId> {
 ///
 /// Returns an error if either id does not resolve, if the two nodes are not
 /// connected through a common ancestor, or if a cycle is found on the path.
-pub fn distance(tree: &Tree, a: NodeId, b: NodeId) -> anyhow::Result<(f64, usize)> {
+pub fn distance(tree: &Tree, a: NodeId, b: NodeId) -> Result<(f64, usize)> {
     let lca = common_ancestor(tree, a, b)?;
 
-    let dist_to_lca = |start: NodeId, end: NodeId| -> anyhow::Result<(f64, usize)> {
+    let dist_to_lca = |start: NodeId, end: NodeId| -> Result<(f64, usize)> {
         let mut weighted = 0.0;
         let mut topo = 0;
         let mut curr = start;
@@ -105,25 +107,17 @@ pub fn distance(tree: &Tree, a: NodeId, b: NodeId) -> anyhow::Result<(f64, usize
 
         while curr != end {
             if !visited.insert(curr) {
-                anyhow::bail!(
-                    "cycle detected while computing distance to LCA at node {}",
-                    curr
-                );
+                return Err(Error::TreeInvariant(format!(
+                    "cycle detected while measuring the distance to node {end} at {curr}"
+                )));
             }
-            let node = tree.node(curr).ok_or_else(|| {
-                anyhow::anyhow!(
-                    "Node {} not found or deleted while computing distance to LCA",
-                    curr
-                )
-            })?;
+            let node = tree.node(curr).ok_or(Error::NodeNotFound { id: curr })?;
             weighted += node.finite_length();
             topo += 1;
             curr = node.parent.ok_or_else(|| {
-                anyhow::anyhow!(
-                    "Reached root before finding LCA node {} (start was {})",
-                    end,
-                    start
-                )
+                Error::TreeInvariant(format!(
+                    "reached the root before node {end} (start was {start})"
+                ))
             })?;
         }
         Ok((weighted, topo))
@@ -148,7 +142,7 @@ pub fn node_distance_in(
     a: NodeId,
     b: NodeId,
     weighting: Weighting,
-) -> anyhow::Result<f64> {
+) -> Result<f64> {
     let (edge_sum, num_edges) = distance(tree, a, b)?;
     Ok(if weighting.is_weighted() {
         edge_sum
@@ -169,7 +163,7 @@ pub fn node_distance_in(
 /// # Errors
 ///
 /// Same as [`distance`].
-pub fn node_distance(tree: &Tree, a: NodeId, b: NodeId) -> anyhow::Result<f64> {
+pub fn node_distance(tree: &Tree, a: NodeId, b: NodeId) -> Result<f64> {
     node_distance_in(tree, a, b, Weighting::for_tree(tree))
 }
 

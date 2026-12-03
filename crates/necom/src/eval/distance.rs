@@ -1,4 +1,5 @@
 use super::LabelMap;
+use crate::error::{Error, Result};
 use crate::pairmat::NamedMatrix;
 use crate::phylo::node::NodeId;
 use crate::phylo::tree::{Tree, Weighting};
@@ -53,12 +54,15 @@ impl TreeDistance {
     ///
     /// Returns an error if the tree contains duplicate leaf names, because
     /// they cannot be unambiguously resolved to a single leaf node.
-    pub fn new(tree: Tree) -> anyhow::Result<Self> {
+    pub fn new(tree: Tree) -> Result<Self> {
         let mut name_map: HashMap<String, NodeId> = HashMap::new();
         for id in tree.leaves() {
             if let Some(name) = tree.node(id).and_then(|n| n.name.as_ref()) {
                 if name_map.insert(name.clone(), id).is_some() {
-                    anyhow::bail!("duplicate leaf name: {}", name);
+                    return Err(Error::DuplicateName {
+                        kind: "leaf name",
+                        name: name.clone(),
+                    });
                 }
             }
         }
