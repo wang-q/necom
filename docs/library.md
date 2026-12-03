@@ -69,6 +69,10 @@ fn parse_or_report(path: &str) {
 
 A downstream `match` on `TreeError` needs a `_` arm: the enum is `#[non_exhaustive]`.
 
+There is no crate-wide `necom::Error`. Everything else fails with `anyhow`, because the only thing a
+caller can do with those failures is print them; a second enum would change dozens of return types
+to say the same thing.
+
 ## Parse a tree and query it
 
 ```rust
@@ -152,6 +156,26 @@ fn main() -> anyhow::Result<()> {
     Ok(())
 }
 ```
+
+### Implementing `MatrixView`
+
+`MatrixView` is open on purpose: a downstream crate can adapt its own storage and hand it to
+`linkage`, and `necom` does not seal the trait. Generic algorithms trust the implementation instead
+of re-checking every cell, so an implementation must hold these invariants:
+
+* `size()` is the side of a square matrix, and every index passed to `get` / `get_or` is `< size()`;
+  neither method may panic on such an index.
+* `get` answers only "is there a value here": `Some` for a cell the matrix defines, `None` for an
+  out-of-bounds index or a cell left undefined. A cell can be defined without being stored —
+  `CondensedMatrix` reports its zero diagonal as `Some(0.0)`.
+* `get_or` never panics and falls back to the default the implementation declares (`ScoringMatrix`'s
+  `same` / `missing`, `0.0` for the other two), never to fabricated data: a cell where `get`
+  returns `None` may only yield that default.
+* Symmetry is a property of the data, not of the trait. An algorithm that needs a symmetric matrix
+  checks it itself.
+
+`NamedMatrix`, `CondensedMatrix`, and `ScoringMatrix` are the three implementations that ship with
+the crate.
 
 ## Cut a tree into clusters
 
@@ -253,6 +277,11 @@ Distance-based and coordinate-based metrics are separate entry points
 (`silhouette_score`, `davies_bouldin_distance_score`, `calinski_harabasz_score`, …); see the `eval` module
 docs for the exact input types.
 
+`EvalTarget`, `run_single`, and `run_batch` sit one level above the metrics. They pick the metric
+family that fits an input kind and render a fixed table for the CLI; what they print is exactly what
+the metric functions return. A program that wants a different layout should call the metrics directly
+rather than post-process that text.
+
 ## Notes and pitfalls
 
 * **`NodeId` is a newtype, not a `usize`.** There is no `From<usize>`: ids come from the tree
@@ -267,11 +296,10 @@ docs for the exact input types.
   `named_leaves()` all return nodes left to right as written in the Newick string, so
   `((A,B),C)` gives `A, B, C`.
 * **Matrix reads can say "no value".** `get()` returns `Option`: `None` means the index is out of
-  bounds or nothing was stored. Both implementations of `MatrixView` provide `get_or()`, which
-  applies their declared default (`ScoringMatrix`'s `same` / `missing`, or `0.0` for `NamedMatrix`);
-  algorithms read that instead of inventing a fallback. `CondensedMatrix` needs no `get_or`:
-  every valid triangle index holds a value. Writes go through `set()`, which returns `Result`
-  instead of dropping an out-of-bounds write.
+  bounds or nothing was stored. `get_or()` applies the default the implementation declares
+  (`ScoringMatrix`'s `same` / `missing`, `0.0` for the other two) rather than a fallback invented at
+  the call site; [Implementing `MatrixView`](#implementing-matrixview) spells out the contract.
+  Writes go through `set()`, which returns `Result` instead of dropping an out-of-bounds write.
 * **Matrix distances are `f32`, tree branch lengths are `f64`.** `CondensedMatrix` stores `f32`;
   `Node::length` and all tree distance queries use `f64`.
 * **The diagonal is synthesized, never validated.** `CondensedMatrix` answers `get(i, i)` with
@@ -309,6 +337,11 @@ docs for the exact input types.
 * **No feature flags, and no thread pool.** Every algorithm runs on the calling thread, so the
   library has no `rayon` dependency. Parallelise across inputs in your own code if you need to; the
   CLI's writer-thread + rayon helper stays in `necom-cli`.
+* **The API is pre-1.0 and breaks in windows, not in patches.** A breaking change is collected into
+  a release window and listed under *Breaking Changes* in `CHANGELOG.md`, so an upgrade either
+  compiles unchanged or breaks in one place you can read. CI compares the public API against the
+  previous tag with `cargo-semver-checks`, so a break that never reached the changelog shows up as a
+  failed check rather than at a caller's site.
 * **Output formatting is not your concern.** `clust` re-exports `format_flat_clusters` /
   `format_flat_clusters_with_rep` and `cut` re-exports `format_clusters`; they produce the exact
   text that the CLI prints, so reuse them if you want identical output.
