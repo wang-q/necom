@@ -264,6 +264,11 @@
     string renderers (`to_newick`, `to_newick_subtree`,
     `to_newick_with_format`, `to_dot`, `to_svg`). `Result` and `Option` returns
     already carry the attribute from `std`, so they are not annotated.
+*   `CondensedMatrix` implements `MatrixView<f32>`, so generic entry points such
+    as `clust::linkage` accept it directly instead of forcing a
+    `linkage_inplace` call or a `NamedMatrix` wrapper. The trait reads agree
+    with the inherent `get` cell for cell; the unstored diagonal reads back as
+    `Some(0.0)`. `linkage_inplace` is still the way to skip the internal copy.
 *   CI runs `cargo-semver-checks` against the most recent tag in a new `semver`
     job. It is advisory (`continue-on-error`) while the pre-release API batches
     land, and is meant to become blocking once the surface settles.

@@ -1239,3 +1239,31 @@ fn test_scipy_num_obs_y() {
     assert!(CondensedMatrix::from_vec(6, vec![1.0; 14]).is_err());
     assert!(CondensedMatrix::from_vec(6, vec![1.0; 16]).is_err());
 }
+
+#[test]
+fn test_condensed_matrix_view_matches_inherent_accessors() {
+    use super::MatrixView;
+
+    let mut m = CondensedMatrix::new(3);
+    m.set(0, 1, 0.5).unwrap();
+    m.set(0, 2, 0.8).unwrap();
+    m.set(1, 2, 0.3).unwrap();
+
+    assert_eq!(MatrixView::size(&m), 3);
+
+    // The trait reads must agree with the inherent accessors cell by cell.
+    for i in 0..3 {
+        for j in 0..3 {
+            assert_eq!(MatrixView::get(&m, i, j), m.get(i, j));
+        }
+    }
+
+    assert_eq!(MatrixView::get_or(&m, 0, 1), 0.5);
+    // Diagonal: stored implicitly as 0, reported as a value not as "missing".
+    assert_eq!(MatrixView::get(&m, 1, 1), Some(0.0));
+    assert_eq!(MatrixView::get_or(&m, 1, 1), 0.0);
+
+    // Out of bounds: `get` reports None, `get_or` falls back to the default.
+    assert_eq!(MatrixView::get(&m, 3, 0), None);
+    assert_eq!(MatrixView::get_or(&m, 3, 0), 0.0);
+}

@@ -130,8 +130,10 @@ pub(crate) fn parse_pair_scores<R: std::io::BufRead>(
 /// - Symmetry is a property of the data, not a requirement of the trait. An
 ///   algorithm that needs a symmetric matrix checks it itself.
 ///
-/// Two implementations ship with the crate: [`NamedMatrix`] (default `0.0`) and
-/// [`ScoringMatrix`] (explicit `same` / `missing` values).
+/// Three implementations ship with the crate: [`NamedMatrix`] (default `0.0`),
+/// [`CondensedMatrix`] (default `0.0`; the diagonal reads back as `0.0` rather
+/// than as "no value") and [`ScoringMatrix`] (explicit `same` / `missing`
+/// values).
 pub trait MatrixView<T = f32>
 where
     T: Copy,

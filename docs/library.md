@@ -111,18 +111,19 @@ for tree in &trees {
 
 ## Cluster a distance matrix
 
-`linkage()` and `linkage_inplace()` accept anything implementing `MatrixView<f32>`.
-`linkage_inplace()` consumes a `CondensedMatrix`, avoiding an extra allocation.
+`linkage()` accepts anything implementing `MatrixView<f32>`, including a
+`CondensedMatrix`. `linkage_inplace()` takes a `CondensedMatrix` by value and
+reuses its buffer instead of copying it, which matters for large matrices.
 
 ```rust
-use necom::clust::{linkage_inplace, to_tree, Linkage};
+use necom::clust::{linkage, to_tree, Linkage};
 use necom::pairmat::CondensedMatrix;
 
 fn main() -> anyhow::Result<()> {
     // Condensed upper triangle: d(A,B) = 1, d(A,C) = 4, d(B,C) = 4.
     let matrix = CondensedMatrix::from_vec(3, vec![1.0, 4.0, 4.0])?;
 
-    let steps = linkage_inplace(matrix, Linkage::Average);
+    let steps = linkage(&matrix, Linkage::Average)?;
     println!("{} merge steps", steps.len()); // 2
 
     let names: Vec<String> = ["A", "B", "C"].iter().map(|s| s.to_string()).collect();

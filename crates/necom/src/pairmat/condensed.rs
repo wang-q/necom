@@ -9,6 +9,13 @@
 /// For N=3, indices (0,1), (0,2), (1,2) are stored at 0, 1, 2.
 /// The diagonal is implicitly 0.0. The matrix is symmetric.
 ///
+/// # As a `MatrixView`
+///
+/// `CondensedMatrix` implements [`MatrixView<f32>`](crate::pairmat::MatrixView),
+/// so it can be handed straight to generic algorithms such as
+/// [`clust::linkage`](crate::clust::linkage). The diagonal is not stored, but
+/// reads back as `Some(0.0)` rather than as "no value".
+///
 /// # Examples
 /// ```
 /// # use necom::pairmat::CondensedMatrix;
@@ -114,6 +121,20 @@ impl CondensedMatrix {
         let idx = condensed_index(self.size, row.min(col), row.max(col));
         self.data[idx] = value;
         Ok(())
+    }
+}
+
+impl super::MatrixView<f32> for CondensedMatrix {
+    fn size(&self) -> usize {
+        self.size()
+    }
+
+    fn get(&self, row: usize, col: usize) -> Option<f32> {
+        self.get(row, col)
+    }
+
+    fn get_or(&self, row: usize, col: usize) -> f32 {
+        self.get(row, col).unwrap_or(0.0)
     }
 }
 

@@ -316,7 +316,7 @@ cargo package -p necom --list --allow-dirty
 
 连带整理：`lib.rs` 上 `cut` / `eval` / `linalg` 三处 `///` 单行说明删掉——文件内已有 `//!`，两者会被拼成重复段落；`eval` 模块 doc 里的 `([`evaluate`](crate::eval::evaluate))` 去掉显式路径，否则在新位置触发 `rustdoc::redundant_explicit_links`。
 
-发现但未处理：`CondensedMatrix` 没有 `impl MatrixView<f32>`，所以 `linkage(&condensed)` 编译不过，只能走 `linkage_inplace`（消费所有权）或包一层 `NamedMatrix`。不在本计划的 19 条清单里，记此待定——补上是纯增量改动，但属于「新增功能」而非契约收紧。
+后续补齐（B 之后的增量项）：`CondensedMatrix` 原先没有 `impl MatrixView<f32>`，`linkage(&condensed)` 编译不过，只能走 `linkage_inplace`（消费所有权）或包一层 `NamedMatrix`。现已实现该 trait：`size` / `get` / `get_or` 转发到同名固有方法，`get` 未存储的对角读作 `Some(0.0)`，`get_or` 越界回落 `0.0`。trait doc 从「两个实现」改为三个，`CondensedMatrix` 类型 doc 新增 `As a MatrixView` 小节，`linkage` 的示例改成直接借 `CondensedMatrix`（不再绕 `NamedMatrix`），`lib.rs` / 两份 README / `docs/library.md` 的示例同步。`linkage_inplace` 保留，仍是不拷贝的路径。测试：`pairmat::tests::test_condensed_matrix_view_matches_inherent_accessors` 逐格比对 trait 与固有访问器。
 
 ### 批次 C（已完成）
 
@@ -337,7 +337,7 @@ cargo package -p necom --list --allow-dirty
 
 Windows 上 `TEMP` / `TMP` 必须传 Windows 路径（`cygpath -w`），否则 `tempfile` 回落到 `%LOCALAPPDATA%\Temp` 并因权限被拒，表现为几十个测试同时失败——不是代码问题。
 
-剩下的是发布动作本身，由维护者做：定版本号 → `CHANGELOG.md` 的 `Unreleased` 段落位 → `cargo release` → 外部试用（§5 的「首发前」判据）。另有一处未定：`CondensedMatrix` 是否补 `impl MatrixView<f32>`（见上文 B 第 6 项）。
+剩下的是发布动作本身，由维护者做：定版本号 → `CHANGELOG.md` 的 `Unreleased` 段落位 → `cargo release` → 外部试用（§5 的「首发前」判据）。`CondensedMatrix` 的 `impl MatrixView<f32>` 已补，见上文批次 B 的「后续补齐」一段，不再有待定项。
 
 ## 附录 外部依据
 
