@@ -46,6 +46,27 @@ pub struct Metrics {
 /// reference/true clustering. This matters for asymmetric metrics such as
 /// homogeneity and completeness.
 ///
+/// # Examples
+///
+/// ```
+/// use necom::eval::{evaluate, LabelMap};
+///
+/// // {A, B} | {C, D} on both sides, but the second side splits C from D.
+/// let pred: LabelMap = [("A", 0), ("B", 0), ("C", 0), ("D", 1)]
+///     .into_iter()
+///     .map(|(name, id)| (name.to_string(), id))
+///     .collect();
+/// let truth: LabelMap = [("A", 0), ("B", 0), ("C", 1), ("D", 1)]
+///     .into_iter()
+///     .map(|(name, id)| (name.to_string(), id))
+///     .collect();
+///
+/// let metrics = evaluate(&pred, &truth)?;
+/// assert_eq!(metrics.ari, Some(0.0)); // one pair moved, no net agreement
+/// assert_eq!(metrics.jaccard, Some(0.25)); // 1 shared pair out of 4
+/// # Ok::<(), anyhow::Error>(())
+/// ```
+///
 /// # Errors
 ///
 /// Returns an error when the two partitions do not label exactly the same

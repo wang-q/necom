@@ -1,4 +1,28 @@
 //! A *symmetric* scoring matrix to be used for clustering.
+//!
+//! Three containers, one layout: [`CondensedMatrix`] (unnamed `f32` distances),
+//! [`NamedMatrix`] (same, plus row/column names), and [`ScoringMatrix`] (any
+//! `Copy` value, diagonal included). All store only one triangle, and all are
+//! read through [`MatrixView`].
+//!
+//! # Example
+//!
+//! ```
+//! use necom::pairmat::{CondensedMatrix, NamedMatrix};
+//!
+//! // Unnamed: condensed upper triangle for three items.
+//! let mut matrix = CondensedMatrix::from_vec(3, vec![1.0, 4.0, 4.0])?;
+//! assert_eq!(matrix.get(0, 1), Some(1.0));
+//! assert_eq!(matrix.get(1, 0), Some(1.0)); // symmetric
+//!
+//! // Named: build a pair table from a 3-column TSV.
+//! let tsv = "A\tB\t1\nA\tC\t4\nB\tC\t4\n";
+//! let named = NamedMatrix::from_pair_scores_reader(tsv.as_bytes(), 0.0, f32::NAN)?;
+//! assert_eq!(named.names(), vec!["A", "B", "C"]);
+//! assert_eq!(named.get_by_name("C", "A"), Some(4.0));
+//! # Ok::<(), anyhow::Error>(())
+//! ```
+
 mod condensed;
 mod named;
 mod output;

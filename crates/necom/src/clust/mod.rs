@@ -5,6 +5,24 @@
 //!
 //! Every public symbol is re-exported here and the submodules are private, so
 //! `necom::clust::foo` is the only public path.
+//!
+//! # Example
+//!
+//! Flat clustering from a pairwise relation table — every connected component
+//! becomes one cluster:
+//!
+//! ```
+//! use necom::clust::connected_components;
+//!
+//! let tsv = "A\tB\nB\tC\nD\tE\n";
+//! let (names, components) = connected_components(tsv.as_bytes())?;
+//!
+//! assert_eq!(names.len(), 5);
+//! assert_eq!(components.len(), 2); // {A, B, C} and {D, E}
+//! # Ok::<(), anyhow::Error>(())
+//! ```
+//!
+//! For tree building, start at [`linkage`] and finish with [`to_tree`].
 
 mod dbscan;
 mod format;

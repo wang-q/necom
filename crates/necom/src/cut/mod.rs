@@ -5,6 +5,25 @@
 //! the only public path. `cut::scan::ScanParams`, `cut::scan::run_scan`, and
 //! `cut::scan::MAX_SCAN_STEPS` are the documented exception: they remain
 //! reachable only through the `scan` module.
+//!
+//! # Example
+//!
+//! ```
+//! use necom::cut::cut_k;
+//! use necom::phylo::Tree;
+//!
+//! let tree = Tree::from_newick("((A:1,B:1):2,C:3);")?;
+//! let partition = cut_k(&tree, 2)?;
+//!
+//! assert_eq!(partition.num_clusters(), 2);
+//!
+//! // Membership is keyed by `NodeId`; names come from the tree.
+//! let ids = tree.name_id();
+//! let cluster_of = |name: &str| partition.assignment()[&ids[name]];
+//! assert_eq!(cluster_of("A"), cluster_of("B"));
+//! assert_ne!(cluster_of("A"), cluster_of("C"));
+//! # Ok::<(), anyhow::Error>(())
+//! ```
 
 use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;

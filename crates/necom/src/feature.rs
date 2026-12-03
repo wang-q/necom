@@ -4,6 +4,22 @@
 //! shared across modules: `mat from-vector` uses it to compute pairwise
 //! distance matrices, and `eval` uses it for internal cluster
 //! evaluation metrics (Davies-Bouldin, Calinski-Harabasz, etc.).
+//!
+//! # Example
+//!
+//! ```
+//! use necom::feature::load_feature_vectors_from_reader;
+//!
+//! let tsv = "A\t1\t2\t3\nB\t4\t5\t6\n";
+//! let vectors = load_feature_vectors_from_reader(tsv.as_bytes(), false)?;
+//!
+//! assert_eq!(vectors.len(), 2);
+//! assert_eq!(vectors[1].name(), "B");
+//! assert_eq!(vectors[1].list(), &[4.0, 5.0, 6.0]);
+//! # Ok::<(), anyhow::Error>(())
+//! ```
+//!
+//! Pass `true` for the second argument to binarize every value to `0.0`/`1.0`.
 
 use anyhow::anyhow;
 use std::fs::File;

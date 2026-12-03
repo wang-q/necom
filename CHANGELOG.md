@@ -249,6 +249,10 @@
 *   `phylo::read_taxonomy_from_path` loads a taxonomy TSV from a file, the
     path-based counterpart to `read_taxonomy`. The two loader kinds now line
     up with the `from_file` / `from_reader` split used elsewhere.
+*   Every module now carries a runnable example in its own doc comment:
+    `clust`, `cut`, `eval`, `feature`, `linalg`, `pairmat`, and `phylo`. The
+    entry points that most examples build on got one too — `Tree::from_newick`,
+    `Tree::from_file`, `eval::load_partition`, and `clust::linkage`.
 
 ### Fixed
 

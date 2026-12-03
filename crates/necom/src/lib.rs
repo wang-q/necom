@@ -62,12 +62,9 @@
 //! ```
 
 pub mod clust;
-/// Tree-to-partition cutting strategies and the partition type.
 pub mod cut;
-/// Clustering evaluation metrics over partitions, distance matrices, and coordinates.
 pub mod eval;
 pub mod feature;
-/// Distance, similarity, and correlation primitives.
 pub mod linalg;
 pub mod pairmat;
 pub mod phylo;

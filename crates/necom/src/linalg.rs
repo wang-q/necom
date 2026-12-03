@@ -1,3 +1,22 @@
+//! Distance, similarity, and correlation primitives.
+//!
+//! Plain `&[f32]` slices in, `f32` out — no allocation, no matrix type. These
+//! are the building blocks behind [`pairmat`](crate::pairmat)'s transforms and
+//! the `mat` subcommands; call them directly when you need one number.
+//!
+//! # Example
+//!
+//! ```
+//! use necom::linalg::{cosine_similarity, euclidean_distance};
+//!
+//! let a = [1.0, 2.0, 3.0];
+//! let b = [2.0, 4.0, 6.0];
+//!
+//! // `b` is `a` scaled by 2: same direction, distance |b - a|.
+//! assert!((cosine_similarity(&a, &b) - 1.0).abs() < 1e-6);
+//! assert!((euclidean_distance(&a, &b) - 14f32.sqrt()).abs() < 1e-6);
+//! ```
+
 use wide::f32x8;
 
 /// Number of lanes in the SIMD vector.

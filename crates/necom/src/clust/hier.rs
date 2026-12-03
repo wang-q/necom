@@ -115,6 +115,33 @@ pub enum Algorithm {
 /// Returns a list of steps (merges) forming the dendrogram.
 /// The length of the result will be N-1 for a matrix of size N.
 ///
+/// # Examples
+///
+/// ```
+/// use necom::clust::{linkage, to_tree, Linkage};
+/// use necom::pairmat::NamedMatrix;
+///
+/// // d(A,B)=1, d(A,C)=4, d(B,C)=4, read from a 3-column pair table.
+/// let tsv = "A\tB\t1\nA\tC\t4\nB\tC\t4\n";
+/// let matrix = NamedMatrix::from_pair_scores_reader(tsv.as_bytes(), 0.0, 0.0)?;
+///
+/// let steps = linkage(&matrix, Linkage::Average)?;
+/// assert_eq!(steps.len(), 2); // N - 1 merges
+///
+/// let names: Vec<String> = matrix.names().iter().map(|s| s.to_string()).collect();
+/// let tree = to_tree(&steps, &names)?;
+/// assert_eq!(tree.to_newick(), "(C:2,(A:0.5,B:0.5):1.5);");
+/// # Ok::<(), anyhow::Error>(())
+/// ```
+///
+/// [`Algorithm::Auto`] picks the implementation from the linkage method
+/// (NN-chain where the method is reducible, primitive otherwise); the result is
+/// the same either way. Pass an explicit variant only to force one.
+/// [`linkage_inplace`] takes a [`CondensedMatrix`](crate::pairmat::CondensedMatrix)
+/// by value and skips the copy; [`CondensedMatrix`](crate::pairmat::CondensedMatrix)
+/// itself is not a [`MatrixView`](crate::pairmat::MatrixView), so this generic
+/// entry point cannot take one directly.
+///
 /// # Errors
 ///
 /// Never in practice for a consistent [`MatrixView`]: the matrix is copied into

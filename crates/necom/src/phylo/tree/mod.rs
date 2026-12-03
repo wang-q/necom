@@ -577,6 +577,26 @@ impl Tree {
     /// `downcast_ref::<TreeError>()`, which separates a syntax failure from an
     /// I/O failure.
     ///
+    /// # Examples
+    ///
+    /// ```
+    /// use necom::phylo::{Tree, TreeError};
+    ///
+    /// let dir = tempfile::tempdir()?;
+    /// let path = dir.path().join("trees.nwk");
+    /// std::fs::write(&path, "((A:1,B:2):3,C:4);\n(D:1,E:1);\n")?;
+    ///
+    /// let trees = Tree::from_file(&path)?;
+    /// assert_eq!(trees.len(), 2); // every top-level expression is kept
+    /// assert_eq!(trees[1].to_newick(), "(D:1,E:1);");
+    ///
+    /// // A syntax error stays matchable inside the `anyhow::Error`.
+    /// std::fs::write(&path, "(A,B")?;
+    /// let err = Tree::from_file(&path).unwrap_err();
+    /// assert!(err.downcast_ref::<TreeError>().is_some());
+    /// # Ok::<(), anyhow::Error>(())
+    /// ```
+    ///
     /// # Errors
     ///
     /// Returns an error if the file cannot be opened or read, or if the content

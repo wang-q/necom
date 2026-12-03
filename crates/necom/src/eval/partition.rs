@@ -93,6 +93,22 @@ pub fn load_partition_from_reader<R: BufRead>(
 
 /// Load a partition from a file.
 ///
+/// # Examples
+///
+/// ```
+/// use necom::eval::{load_partition, PartitionFormat};
+///
+/// let dir = tempfile::tempdir()?;
+/// let path = dir.path().join("clusters.txt");
+/// std::fs::write(&path, "c1\tA\tB\nc2\tC\n")?;
+///
+/// // Cluster format: one cluster per line, whitespace-separated members.
+/// let labels = load_partition(&path, PartitionFormat::Cluster)?;
+/// assert_eq!(labels["A"], labels["B"]);
+/// assert_ne!(labels["A"], labels["C"]);
+/// # Ok::<(), anyhow::Error>(())
+/// ```
+///
 /// # Errors
 ///
 /// Returns an error if the file cannot be opened or read, or for any reason

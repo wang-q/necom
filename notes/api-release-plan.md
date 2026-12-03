@@ -38,7 +38,7 @@
 | C-SEND-SYNC | 通过 | 公共类型只含标量、`Vec`、`HashMap`/`BTreeMap`、`FixedBitSet`，无 `Rc`/裸指针；验收时用编译断言固定 |
 | C-GOOD-ERR | 部分 | 库层以 `anyhow` 为主，错误不可按类型匹配；`TreeError` 是唯一可匹配项，类型名保留、只补穷尽性（D5） |
 | C-FAILURE | 部分 | 绝大多数返回 `Result` 的入口没有 `# Errors` |
-| C-EXAMPLE | 部分 | `# Examples` 少，模块级入口只有零散示例 |
+| C-EXAMPLE | 通过 | 7 个模块各一条模块级示例，关键入口另有函数级示例（§8） |
 | C-METADATA | 部分 | `categories` 含语义不对的 `rust-patterns`；docs.rs 未配置（当前无 feature，可暂缓） |
 | C-CRATE-DOC / C-LINK | 通过 | crate 根有模块表与示例；文档内链接可构建 |
 | C-CALLER-CONTROL | 通过 | 路径、读写均泛型；不强制调用方构造具体类型 |
@@ -298,7 +298,25 @@ cargo package -p necom --list --allow-dirty
 - `Tree::get_node_mut`（`pub(crate)`）→ `node_mut`；`pairmat::get_condensed_index`、`algo::get_sort_key` 同理。
 - `Weighting::for_tree(&tree)` 取代散落在 `distance.rs`、`TreeDistance::new`、`node_distance` 里的 `has_branch_lengths` 判断。
 
-第 6 项（`# Examples`）按 §3.2 的约定另立一轮，不在 B 的验收范围内。
+### 批次 B 第 6 项（`# Examples`，已完成）
+
+7 个模块级示例，各自跑一条 doctest：
+
+| 模块 | 示例内容 |
+| --- | --- |
+| `clust` | `connected_components` 读 TSV → 两个连通分量 |
+| `cut` | `cut_k` 切 Newick → `num_clusters` + 用 `assignment()` 断言 A/B 同簇、C 异簇 |
+| `eval` | 两份标签名不同、分组相同的 partition → `ari == 1.0`（标签不变性） |
+| `feature` | `load_feature_vectors_from_reader` 解析 TSV |
+| `linalg` | `cosine_similarity` / `euclidean_distance`（此前该文件只有函数级示例，无 `//!`） |
+| `pairmat` | `CondensedMatrix::from_vec` 对称读取 + `NamedMatrix::from_pair_scores_reader` |
+| `phylo` | `from_newick` → `len`、`leaf_names`、`name_id` + `lca` |
+
+函数级改动四处：`Tree::from_newick`（原示例只有 `println!`，改成断言 `TreeError::ParseError`）、`Tree::from_file`（多树文件 + `downcast_ref` 取回 `TreeError`）、`load_partition`（`tempfile` 写 Cluster 格式）、`linkage`（pair 表 → steps → `to_tree`）。
+
+连带整理：`lib.rs` 上 `cut` / `eval` / `linalg` 三处 `///` 单行说明删掉——文件内已有 `//!`，两者会被拼成重复段落；`eval` 模块 doc 里的 `([`evaluate`](crate::eval::evaluate))` 去掉显式路径，否则在新位置触发 `rustdoc::redundant_explicit_links`。
+
+发现但未处理：`CondensedMatrix` 没有 `impl MatrixView<f32>`，所以 `linkage(&condensed)` 编译不过，只能走 `linkage_inplace`（消费所有权）或包一层 `NamedMatrix`。不在本计划的 19 条清单里，记此待定——补上是纯增量改动，但属于「新增功能」而非契约收紧。
 
 ## 附录 外部依据
 

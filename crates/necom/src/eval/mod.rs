@@ -7,12 +7,31 @@
 //! `0.0` (or a stand-in `NaN`/`Infinity`) for a computation that failed.
 //!
 //! Genuine input mistakes are `Err` rather than `None`: partitions that label
-//! different sample sets ([`evaluate`](crate::eval::evaluate)) and partitions
-//! with no shared sample ([`evaluate_overlap`](crate::eval::evaluate_overlap)).
+//! different sample sets ([`evaluate`]) and partitions
+//! with no shared sample ([`evaluate_overlap`]).
 //! A partition sample missing from the supplied distance matrix or coordinates
 //! is `None` instead; the CLI rejects that case up front by checking coverage
 //! before it calls a metric. That keeps "the number is unavailable" separable
 //! from "the question was malformed".
+//!
+//! # Example
+//!
+//! Compare two partitions that group the same samples but name their clusters
+//! differently — the metrics are label-invariant:
+//!
+//! ```
+//! use necom::eval::{evaluate, load_partition_from_reader, PartitionFormat};
+//!
+//! let truth = "1\tA\n1\tB\n2\tC\n2\tD\n";
+//! let pred = "x\tA\nx\tB\ny\tC\ny\tD\n";
+//!
+//! let p1 = load_partition_from_reader(pred.as_bytes(), PartitionFormat::Pair)?;
+//! let p2 = load_partition_from_reader(truth.as_bytes(), PartitionFormat::Pair)?;
+//!
+//! let metrics = evaluate(&p1, &p2)?;
+//! assert_eq!(metrics.ari, Some(1.0));
+//! # Ok::<(), anyhow::Error>(())
+//! ```
 
 mod coordinates;
 mod distance;

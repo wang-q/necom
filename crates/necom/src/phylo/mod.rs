@@ -3,6 +3,23 @@
 //! [`Tree`] is reachable both as `phylo::Tree` and as `phylo::tree::Tree`; the
 //! re-exported `phylo::Tree` is the canonical path, and the `tree` submodule is
 //! kept public for the operations that hang off it.
+//!
+//! # Example
+//!
+//! ```
+//! use necom::phylo::Tree;
+//!
+//! let tree = Tree::from_newick("((A:1,B:1)AB:2,C:3)root;")?;
+//!
+//! assert_eq!(tree.len(), 5); // 3 leaves + 2 internal nodes
+//! assert_eq!(tree.leaf_names(), vec![Some("A"), Some("B"), Some("C")]);
+//!
+//! // Node handles are indices into the arena, so look names up first.
+//! let ids = tree.name_id();
+//! let mrca = tree.lca(&[ids["A"], ids["B"]])?;
+//! assert_eq!(tree.node(mrca).unwrap().name(), Some("AB"));
+//! # Ok::<(), anyhow::Error>(())
+//! ```
 
 /// Tree comparison algorithms.
 pub mod cmp;

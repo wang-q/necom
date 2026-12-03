@@ -770,20 +770,18 @@ fn make_tree_error(input: &str, e: DetailedError) -> TreeError {
 impl Tree {
     /// Parse a Newick string into a Tree.
     ///
-    /// # Example
-    /// ```
-    /// use necom::phylo::tree::Tree;
+    /// # Examples
     ///
-    /// // Successful parse
-    /// let input = "(A:0.1,B:0.2)Root;";
-    /// let tree = Tree::from_newick(input).unwrap();
+    /// ```
+    /// use necom::phylo::{Tree, TreeError};
+    ///
+    /// let tree = Tree::from_newick("(A:0.1,B:0.2)Root;")?;
     /// assert_eq!(tree.len(), 3);
     ///
-    /// // Error handling
-    /// let invalid_input = "(A,B:invalid)C;";
-    /// let result = Tree::from_newick(invalid_input);
-    /// assert!(result.is_err());
-    /// println!("Error: {}", result.err().unwrap());
+    /// // A syntax failure is a typed error carrying line and column.
+    /// let err = Tree::from_newick("(A,B:invalid)C;").unwrap_err();
+    /// assert!(matches!(err, TreeError::ParseError { .. }));
+    /// # Ok::<(), TreeError>(())
     /// ```
     ///
     /// # Errors
