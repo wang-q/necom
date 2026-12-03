@@ -6,12 +6,10 @@
 //! a worker. Adding a type that holds `Rc`, a raw pointer, or a non-`Sync`
 //! trait object breaks this test at compile time instead of at the call site.
 //!
-//! `EvalTarget` is the one public type that cannot be listed: it holds
-//! `&dyn DistanceMatrix`, and a bare trait object is not `Sync` unless the
-//! trait declares that bound. Widening the variant to
-//! `&(dyn DistanceMatrix + Sync)` is a signature change, so it is left for the
-//! batch that already reshapes signatures (D7 / D8 window) rather than done
-//! here.
+//! `EvalTarget` holds `&dyn DistanceMatrix`, which is only `Send + Sync`
+//! because the trait declares those bounds as supertraits. That is the one
+//! place where the assertion depends on a trait definition rather than on the
+//! fields of a struct.
 
 use necom::clust::{
     Algorithm, ClusterFormat, Dbscan, EpsCriterion, KMedoids, Linkage, Mcl, ScanRow,
@@ -22,7 +20,7 @@ use necom::cut::{
     Cluster, ClusterId, CutSpec, DynamicTreeOptions, HybridOptions, Method, Partition,
     RepMode,
 };
-use necom::eval::{Coordinates, Metrics, PartitionFormat, TreeDistance};
+use necom::eval::{Coordinates, EvalTarget, Metrics, PartitionFormat, TreeDistance};
 use necom::feature::FeatureVector;
 use necom::linalg::{ScoreConversion, ScoreMode, VectorScoreSpec};
 use necom::pairmat::{
@@ -61,6 +59,7 @@ fn public_types_are_send_and_sync() {
 
     // eval
     assert_send_sync::<Coordinates>();
+    assert_send_sync::<EvalTarget<'static>>();
     assert_send_sync::<Metrics>();
     assert_send_sync::<PartitionFormat>();
     assert_send_sync::<TreeDistance>();

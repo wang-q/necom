@@ -8,7 +8,13 @@ use std::collections::HashMap;
 ///
 /// Implementations include `NamedMatrix` (PHYLIP-style) and `TreeDistance`
 /// (patristic / edge-count distance).
-pub trait DistanceMatrix {
+///
+/// `Send + Sync` are supertraits so a `&dyn DistanceMatrix` — the payload of
+/// [`EvalTarget::Matrix`](crate::eval::EvalTarget::Matrix) — can cross threads.
+/// Implementations are read-only lookups over owned data, so the bound costs
+/// nothing to satisfy; it does rule out a matrix backed by `Rc` or a raw
+/// pointer.
+pub trait DistanceMatrix: Send + Sync {
     /// Distance between two named items.
     ///
     /// `None` when either item is missing from this matrix, or when the pair has
