@@ -55,6 +55,24 @@ jobs:
       - name: Check library docs
         run: RUSTDOCFLAGS="-D warnings" cargo doc --locked -p necom --no-deps
 
+  package:
+    name: package
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          build-warnings: warn
+
+      # `--list` only prints paths; `cargo package` itself repacks the crate and
+      # recompiles it, so a missing README/LICENSE or a bad `include`/`exclude`
+      # fails here instead of at release time. Only the library is checked:
+      # `necom-cli` depends on a published `necom`, and that is verified by
+      # `cargo publish --workspace --dry-run` against the temporary registry.
+      - name: Package the library
+        run: cargo package --locked -p necom
+
   semver:
     name: semver
     runs-on: ubuntu-latest
