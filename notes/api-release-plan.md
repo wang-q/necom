@@ -32,21 +32,21 @@
 
 | 条目 | 结论 | 说明 |
 | --- | --- | --- |
-| C-DEBUG / C-DEBUG-NONEMPTY | 不通过 | 7 个公共类型缺 `Debug`：`FeatureVector`、`KMedoids`、`ScanRow`、`EpsCriterion`、`TreeDistance`、`CutSpec`、`EvalTarget`；其余公共类型可读 |
+| C-DEBUG / C-DEBUG-NONEMPTY | 通过 | 7 个类型补齐，`EvalTarget` 为手写实现（持 `&dyn DistanceMatrix`） |
 | C-COMMON-TRAITS | 部分 | 值对象普遍 `Clone`/`PartialEq`；`Serialize` 豁免（C-SERDE：用不上就别加） |
 | C-CONV-TRAITS | 通过 | 不提供 `From`/`AsRef` 式的转换噪音；值语义清楚 |
-| C-SEND-SYNC | 通过 | 公共类型只含标量、`Vec`、`HashMap`/`BTreeMap`、`FixedBitSet`，无 `Rc`/裸指针；验收时用编译断言固定 |
-| C-GOOD-ERR | 部分 | 库层以 `anyhow` 为主，错误不可按类型匹配；`TreeError` 是唯一可匹配项，类型名保留、只补穷尽性（D5） |
-| C-FAILURE | 部分 | 绝大多数返回 `Result` 的入口没有 `# Errors` |
+| C-SEND-SYNC | 通过 | 公共类型只含标量、`Vec`、`HashMap`/`BTreeMap`、`FixedBitSet`，无 `Rc`/裸指针；`tests/api_assertions.rs` 编译期固定，含补了 `Send + Sync` 超 trait 后的 `EvalTarget` |
+| C-GOOD-ERR | 通过 | 库层 `anyhow` 为主；`TreeError` 是唯一需要程序化区分的情形，类型名保留、加 `#[non_exhaustive]`，`from_file` 后可 `downcast_ref` 取回（D5、C4） |
+| C-FAILURE | 通过 | 138 个返回 `Result` 的公共函数补 `# Errors`；实际不可失败者写明原因 |
 | C-EXAMPLE | 通过 | 7 个模块各一条模块级示例，关键入口另有函数级示例（§8） |
-| C-METADATA | 部分 | `categories` 含语义不对的 `rust-patterns`；docs.rs 未配置（当前无 feature，可暂缓） |
+| C-METADATA | 通过 | `categories` 改为 `science` / `science::bioinformatics` / `algorithms`；docs.rs 元数据仍不加（无 feature，见 C2） |
 | C-CRATE-DOC / C-LINK | 通过 | crate 根有模块表与示例；文档内链接可构建 |
 | C-CALLER-CONTROL | 通过 | 路径、读写均泛型；不强制调用方构造具体类型 |
-| C-NEWTYPE | 部分 | `ClusterId`/`Split` 已用；`NodeId` 仍是 `usize` 别名（D2） |
-| C-CUSTOM-TYPE | 部分 | `StripTopology`/`SvgOptions` 已把成组参数收成结构体；`Weighting`/`SortOrder` 尚未抽（D7） |
+| C-NEWTYPE | 通过 | `NodeId` 改成 newtype，与 `ClusterId`/`Split` 一致（D2） |
+| C-CUSTOM-TYPE | 通过 | `Weighting`/`SortOrder` 抽出；三处单开关保留 `bool` 并在 doc 首句写明 `true` 的含义（D7） |
 | C-NO-OUT | 通过 | 返回 `Option`/`Result`/迭代器或结构体；无输出参数 |
-| C-ITER | 通过 | 返回 `Vec` 或映射，调用方自己决定是否再收集；映射的确定性见 D6 |
-| C-WORD-ORDER | 部分 | `sort_by_name(tree, descending)` 可读，但 bool 换成 `SortOrder` 更稳 |
+| C-ITER | 通过 | 返回 `Vec` 或映射，调用方自己决定是否再收集；映射统一 `BTreeMap`，迭代顺序确定（D6） |
+| C-WORD-ORDER | 通过 | `sort_by_name(tree, SortOrder::Descending)`；`height(tree, Weighting::Weighted)` 同理 |
 | C-RELNOTES | 通过 | `CHANGELOG.md` 存在，`cargo release` 维护 |
 | C-STABLE | 刻意简化 | 公开依赖只有 `anyhow`；不因「以后可能用」暴露 `serde`/`chrono` |
 | C-STRUCT-PRIVATE | 通过 | 公共结构体字段全部私有；`phylo::tree` 的子模块可见性是另一回事（D8） |
@@ -317,6 +317,19 @@ cargo package -p necom --list --allow-dirty
 连带整理：`lib.rs` 上 `cut` / `eval` / `linalg` 三处 `///` 单行说明删掉——文件内已有 `//!`，两者会被拼成重复段落；`eval` 模块 doc 里的 `([`evaluate`](crate::eval::evaluate))` 去掉显式路径，否则在新位置触发 `rustdoc::redundant_explicit_links`。
 
 发现但未处理：`CondensedMatrix` 没有 `impl MatrixView<f32>`，所以 `linkage(&condensed)` 编译不过，只能走 `linkage_inplace`（消费所有权）或包一层 `NamedMatrix`。不在本计划的 19 条清单里，记此待定——补上是纯增量改动，但属于「新增功能」而非契约收紧。
+
+### 批次 C（已完成）
+
+| 项 | 结果 |
+| --- | --- |
+| C1 semver 门禁 | `build.yml` 新增 `semver` job：`fetch-depth: 0`（默认浅克隆没有 tag）→ `git describe --tags --abbrev=0` 取基线 → `obi1kenobi/cargo-semver-checks-action@v2`，参数 `package: necom`、`baseline-rev`、`feature-group: default`（输入名按 `action.yml` 核对过）。`continue-on-error: true`：破坏性批次还在落地、版本由维护者手动定，此时阻断只会挡住自己；API 定稿后删掉这一行即变门禁 |
+| C2 README | 新增「Versioning」小节：pre-1.0、破坏性改动集中在发布窗口而非散落在 patch 里、升级前看 `CHANGELOG.md` 的 Breaking 段。docs.rs 元数据按原计划不加（当前没有 feature） |
+| C3 `#[must_use]` | 只加在两处「丢掉返回值是静默 bug」的地方：`TransformSpec::with_*` 五个 builder（`self` 进 `Self` 出，`spec.with_scale(2.0);` 是空操作）、`Tree::to_newick*` / `to_dot` / `to_svg` 五个字符串渲染器。原稿点名的 `linalg::vector_score`、`Tree` 的路径/距离查询都返回 `Result`，`Result` 与 `Option` 在 `std` 里已是 `#[must_use]`，再加一遍不产生任何新告警 |
+| C4 `necom::Error` | 不加。`TreeError` 已覆盖唯一需要程序化区分的情形（解析 vs I/O，可 `downcast_ref`），其余失败对调用方只有「打印出来」一个用途；引入 `necom::Error` 要改几十个入口的返回类型，换来的只是把 `anyhow` 的字符串分三类。`# Errors` 是文档契约，不是类型契约 |
+| C5 eval 编排层 | `eval` 模块 doc 新增「Core metrics vs. orchestration」小节：指标函数是接口，`EvalTarget` / `run_single` / `run_batch` 只是把「哪类输入对应哪组指标 + 表头 + `NA` 渲染」收在一处；要别的输出格式就直接调指标函数，别去后处理这些文本。`run_batch` 补上「一个 group 失败即整体失败，消息带 group 名」 |
+| C6 `tree` 子模块审计 | 逐个核 `pub fn` 的调用点：`support::compute_all_bitsets` 只有同模块的 `count_clades` / `annotate_support` 在用，降为 `pub(crate)`；`query::count_descendants` 只被自己的测试调用，但它是合法的「子树节点数」查询，删掉就变成死代码，保留公开并在 doc 写明「每次调用重建计数」；其余（`ops` / `query` / `stat` / `algo` / `balance` / `distance` / `support` / `traversal`）都有库内或 CLI 调用点，保留 |
+
+顺带收掉批次 B 遗留的 `EvalTarget` 例外：给 `DistanceMatrix` 加 `Send + Sync` 超 trait（两个实现都是纯数据，天然满足），`&dyn DistanceMatrix` 随之可跨线程，`tests/api_assertions.rs` 里 `EvalTarget<'static>` 进入断言清单，文件头那段「无法列入」的说明改写。这是给公开 trait 加约束，属破坏性改动，已进 `CHANGELOG.md` 的 Breaking 段。
 
 ## 附录 外部依据
 

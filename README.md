@@ -81,6 +81,14 @@ macOS, and Windows are attached to each [GitHub release](https://github.com/wang
 necom = "0.4"
 ```
 
+### Versioning
+
+This is a pre-1.0 library: the public API is still settling. Breaking changes are collected into
+short release windows rather than sprinkled across patch releases, so an upgrade either compiles
+unchanged or breaks in a way that is listed in one place. Check the *Breaking Changes* section of
+[`CHANGELOG.md`](CHANGELOG.md) before upgrading — it names the affected types, functions, and enum
+variants, and says what replaced them.
+
 ## Quick start
 
 After installation, the `necom` binary is available in your `PATH`:

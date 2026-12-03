@@ -55,6 +55,37 @@ jobs:
       - name: Check library docs
         run: RUSTDOCFLAGS="-D warnings" cargo doc --locked -p necom --no-deps
 
+  semver:
+    name: semver
+    runs-on: ubuntu-latest
+
+    steps:
+      # The baseline is a tag, so the full history is required -- the default
+      # shallow clone has no tags and the baseline lookup would fail.
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          build-warnings: warn
+
+      - name: Find the baseline tag
+        id: baseline
+        run: echo "tag=$(git describe --tags --abbrev=0)" >> "$GITHUB_OUTPUT"
+
+      # Advisory for now: the pre-release API cleanup is landing as several
+      # intentional breaking batches, and the version is bumped by hand once
+      # they are in. `continue-on-error` keeps the diff visible in the job log
+      # without failing the branch. Drop it once the API settles.
+      - name: Check the public API against the last release
+        continue-on-error: true
+        uses: obi1kenobi/cargo-semver-checks-action@v2
+        with:
+          package: necom
+          baseline-rev: ${{ steps.baseline.outputs.tag }}
+          feature-group: default
+          verbose: false
+
   msrv:
     name: msrv (${{ matrix.rust }})
     runs-on: ubuntu-latest

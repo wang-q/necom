@@ -14,6 +14,19 @@
 //! before it calls a metric. That keeps "the number is unavailable" separable
 //! from "the question was malformed".
 //!
+//! # Core metrics vs. orchestration
+//!
+//! The metric functions are the interface this module exists for:
+//! [`evaluate`], [`silhouette_score`], [`davies_bouldin_score`], and the rest
+//! take plain data and return a number (or `None`).
+//!
+//! [`EvalTarget`], [`run_single`], and [`run_batch`] sit one level above them.
+//! They exist so the CLI can format a metric table without re-deriving which
+//! metric belongs to which input kind, and so headers and `NA` rendering stay
+//! in one place. They are convenience wrappers: what they write is exactly what
+//! the metric functions return, and a program that wants a different table
+//! layout should call the metrics directly rather than post-process the text.
+//!
 //! # Example
 //!
 //! Compare two partitions that group the same samples but name their clusters
@@ -67,6 +80,10 @@ pub type LabelMap = HashMap<String, u32>;
 
 /// Evaluation target (clap-free). The caller loads resources and constructs
 /// this enum; `run_single`/`run_batch` consume it.
+///
+/// This is a dispatch helper, not a data model: each variant borrows the input
+/// that the corresponding metric family needs. Call the metric functions
+/// directly when the output format is not `run_single`'s.
 #[non_exhaustive]
 pub enum EvalTarget<'a> {
     /// External partition for ARI/AMI/V-Measure.
@@ -90,6 +107,10 @@ impl fmt::Debug for EvalTarget<'_> {
 }
 
 /// Run single evaluation of `p1` against `target`. Writes header + one row.
+///
+/// The row is the tab-separated text form of the metric values, with `NA` for
+/// `None`; nothing is computed here that the metric functions do not already
+/// return.
 ///
 /// # Errors
 ///
@@ -126,6 +147,9 @@ pub fn run_single<W: Write>(
 
 /// Run batch evaluation. Writes a dynamic header (Group + each target's metric
 /// names) followed by one row per batch group.
+///
+/// One group's external target failing is an error for the whole run: the
+/// message names the group, so a partially written table never looks complete.
 ///
 /// # Errors
 ///

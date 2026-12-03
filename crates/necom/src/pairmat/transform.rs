@@ -115,24 +115,28 @@ impl TransformSpec {
     }
 
     /// Set [`TransformSpec::max_val`].
+    #[must_use]
     pub fn with_max_val(mut self, max_val: f32) -> Self {
         self.max_val = max_val;
         self
     }
 
     /// Set [`TransformSpec::scale`].
+    #[must_use]
     pub fn with_scale(mut self, scale: f32) -> Self {
         self.scale = scale;
         self
     }
 
     /// Set [`TransformSpec::offset`].
+    #[must_use]
     pub fn with_offset(mut self, offset: f32) -> Self {
         self.offset = offset;
         self
     }
 
     /// Set [`TransformSpec::normalize`].
+    #[must_use]
     pub fn with_normalize(mut self, normalize: bool) -> Self {
         self.normalize = normalize;
         self

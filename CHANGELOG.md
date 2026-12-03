@@ -46,6 +46,11 @@
     are `#[non_exhaustive]`, so a downstream `match` over them needs a `_` arm.
     The variants themselves are unchanged: `TreeError` keeps `ParseError` and
     `LogicError`.
+*   `eval::DistanceMatrix` now declares `Send + Sync` as supertraits. Every
+    implementation in this crate already satisfies them; the bound is what makes
+    a `&dyn DistanceMatrix` — the payload of `EvalTarget::Matrix` — shareable
+    across threads. A downstream implementation backed by `Rc` or a raw pointer
+    would no longer compile.
 *   `Tree::from_file` (and the re-exported `phylo::tree::from_file`) attach the
     file path as `anyhow` context instead of formatting the parser error into a
     string. `Display` therefore prints the path and the reason moves into the
@@ -253,6 +258,15 @@
     `clust`, `cut`, `eval`, `feature`, `linalg`, `pairmat`, and `phylo`. The
     entry points that most examples build on got one too — `Tree::from_newick`,
     `Tree::from_file`, `eval::load_partition`, and `clust::linkage`.
+*   `#[must_use]` on the two places where dropping the value is a silent bug:
+    the `TransformSpec::with_*` builders (which take `self` and return a new
+    spec, so `spec.with_scale(2.0);` would be a no-op) and the `Tree::to_*`
+    string renderers (`to_newick`, `to_newick_subtree`,
+    `to_newick_with_format`, `to_dot`, `to_svg`). `Result` and `Option` returns
+    already carry the attribute from `std`, so they are not annotated.
+*   CI runs `cargo-semver-checks` against the most recent tag in a new `semver`
+    job. It is advisory (`continue-on-error`) while the pre-release API batches
+    land, and is meant to become blocking once the surface settles.
 
 ### Fixed
 

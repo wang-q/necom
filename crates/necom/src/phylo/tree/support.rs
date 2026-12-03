@@ -47,11 +47,15 @@ pub fn build_leaf_map(tree: &Tree) -> anyhow::Result<BTreeMap<String, usize>> {
 /// Compute the leaf split of every node in the tree.
 /// Returns a map NodeId -> [`Split`].
 ///
+/// Internal to [`count_clades`] and [`annotate_support`]: it walks the whole
+/// tree and allocates a [`Split`] per node, so it is not worth exposing as a
+/// standalone entry point.
+///
 /// # Errors
 ///
 /// Returns an error if a leaf name is missing from `leaf_map`, which only
 /// happens when the map was built from a different tree.
-pub fn compute_all_bitsets(
+pub(crate) fn compute_all_bitsets(
     tree: &Tree,
     leaf_map: &BTreeMap<String, usize>,
 ) -> anyhow::Result<HashMap<NodeId, Split>> {

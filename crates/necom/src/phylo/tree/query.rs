@@ -271,6 +271,10 @@ pub fn height(tree: &Tree, id: NodeId, weighting: Weighting) -> Option<f64> {
 }
 
 /// Count number of descendants (all nodes in subtree excluding self).
+///
+/// The counts are rebuilt by a postorder walk on every call, so asking for
+/// many nodes is O(n) each time; the cost is a consequence of `Tree` not
+/// caching subtree sizes.
 pub fn count_descendants(tree: &Tree, id: NodeId) -> usize {
     let mut counts: HashMap<NodeId, usize> = HashMap::new();
     for node_id in tree.postorder(id) {

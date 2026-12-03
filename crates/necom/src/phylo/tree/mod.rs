@@ -606,26 +606,31 @@ impl Tree {
     }
 
     /// Serialize the tree to a Newick string.
+    #[must_use]
     pub fn to_newick(&self) -> String {
         io::to_newick(self)
     }
 
     /// Serialize a subtree to a Newick string.
+    #[must_use]
     pub fn to_newick_subtree(&self, root: NodeId) -> String {
         io::to_newick_subtree(self, root, "")
     }
 
     /// Serialize the tree to a Newick string with indentation.
+    #[must_use]
     pub fn to_newick_with_format(&self, indent: &str) -> String {
         io::to_newick_with_format(self, indent)
     }
 
     /// Serialize the tree to Graphviz DOT format.
+    #[must_use]
     pub fn to_dot(&self) -> String {
         io::to_dot(self)
     }
 
     /// Serialize the tree to SVG format.
+    #[must_use]
     pub fn to_svg(&self, opts: SvgOptions) -> String {
         io::to_svg(self, opts)
     }
