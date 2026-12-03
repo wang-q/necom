@@ -53,6 +53,12 @@ pub enum Error {
     /// A string did not name a known variant of an enum.
     UnknownVariant {
         /// What was being parsed, e.g. `matrix format`.
+        ///
+        /// Name it after the thing the user typed — a CLI argument
+        /// (`linkage method`, `matrix format`) or the format being read
+        /// (`clustering output format`) — so `unknown <kind>: <value>` reads
+        /// like the flag that was wrong. New `FromStr` impls follow the same
+        /// wording instead of inventing their own.
         kind: &'static str,
         /// The rejected string.
         value: String,

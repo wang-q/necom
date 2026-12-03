@@ -1,0 +1,420 @@
+# 工程教训
+
+本文件只记**踩过一次、不能再踩**的东西，以及**换了环境就会重新踩**的东西。它不是设计文档，
+也不是待办：解释"这里为什么长这样"的去处是 [`design/`](design/README.md)，
+发版步骤去 [`RELEASING.md`](RELEASING.md)，依赖策略去 [`dependencies.md`](dependencies.md)。
+
+读法：接手或改到相关模块前扫一遍索引；踩到新坑时按下面的格式追加，不重排、不复用编号。
+
+## 约定
+
+- **编号只追加**：`item N` 一旦分配就不动。插在中间会让所有外部引用（提交信息、issue）失效。
+- **编号与位置不一致是正常的**：正文按主题分组，编号按引入顺序分配。找某一条查索引表，
+  不要顺着正文数。
+- **每条固定四段**：现象 / 根因 / 修法 / 回归。没有"回归"的教训等于没修——下次改回去没人拦。
+- **来源标注**：`[本项目]` 是在这个仓库里真实发生过的；`[借自 xxx]` 是兄弟项目已经踩过、
+  结论可以直接照搬的，出处写在条目里（那些文件不在本仓库，所以不给链接）。
+- **不写会变的数字**：见 `AGENTS.md` 的「数字与计数」。历史快照例外，写明"当次"。
+
+## 索引
+
+| # | 教训 | 分类 | 来源 |
+|---:|---|---|---|
+| 1 | 断言错误文案 = 借了一笔迟早要还的债 | 测试与验证 | 本项目 |
+| 2 | 测试要有牙：改坏实现，看它变不变红 | 测试与验证 | 本项目 |
+| 3 | 生成器不许复用被测逻辑 | 测试与验证 | 本项目 |
+| 4 | 随机测试用定种子，别急着引 proptest | 测试与验证 | 本项目 |
+| 5 | `Display` 已含原因时不要覆盖 `source()` | 错误与 API | 本项目 |
+| 6 | 反向 `From<anyhow::Error>` 会让依赖变双向 | 错误与 API | 本项目 |
+| 7 | 写 `String` 不可能失败，formatter 不该返回 `Result` | 错误与 API | 本项目 |
+| 8 | 尺寸算术会静默回绕，且比 panic 更危险 | 错误与 API | 本项目 |
+| 9 | `cargo publish --dry-run` 会复用 registry 里的旧副本 | 发布与打包 | 本项目 |
+| 10 | `cargo package --list` 永远成功，不是判据 | 发布与打包 | 本项目 |
+| 11 | yanked 只警告不失败，"无关漂移"可能是修复 | 发布与打包 | 本项目 |
+| 12 | `cargo audit` 拉不动库时，换 git 命令行来拉 | 发布与打包 | 本项目 |
+| 13 | 沙箱里 `%TEMP%` 不可写，测试会成批假失败 | Windows 与沙箱 | 本项目 + dkrev |
+| 14 | Git Bash 的 `$PWD` 不是 Windows 路径 | Windows 与沙箱 | 本项目 |
+| 15 | `error deleting lock file ... os error 5` 多半是噪音 | Windows 与沙箱 | 本项目 + helixplay |
+| 16 | 生成物与源文件会悄悄漂移 | 文档与仓库 | 本项目 |
+| 17 | 删掉文件后，别人拿它当例子的句子会变成空话 | 文档与仓库 | 本项目 |
+| 18 | rustdoc 的短路径链接在模块文档里会解析失败 | 文档与仓库 | 本项目 |
+| 19 | 文档里"已经配好了"的陈述，写的时候跑一遍 | 文档与仓库 | 借自 helixplay |
+| 20 | 跨语言文本 golden 存 LF + UTF-8，比较前归一 | 测试与验证 | 借自 dkrev |
+| 21 | 判据定下之后，要对全部场景跑一遍 | 测试与验证 | 借自 helixplay |
+| 22 | 什么时候才配开一个新 crate | 结构与依赖 | 借自 helixplay |
+| 23 | 性能只拿 release 对 release 比 | 测试与验证 | 借自 dkrev |
+| 24 | 先让判据变准，不要用强制绕过 | 测试与验证 | 借自 dkrev |
+
+## A. 测试与验证
+
+### item 1 — 断言错误文案 = 借了一笔迟早要还的债
+
+**现象**：把 `anyhow` 换成 typed error 之后，六个测试一起红。它们都没在查行为，而是在查
+`err.to_string().contains("...")`。消息改一个字就挂，改了实现没改行为也挂。
+
+**根因**：错误消息是给人看的，不是契约的一部分。把它写进断言，等于把文案冻结成 API。
+
+**修法**：断言变体，不断言句子——`matches!(&err, Error::DuplicateName { kind, name } if ...)`。
+只有在消息本身就是交付物的地方（CLI 的 stderr）才断文本，且断的是**结构性片段**
+（`cannot open` + 路径），不是整句。
+
+**回归**：`crates/necom/tests/api_assertions.rs` 用变体匹配；CLI 侧那条 I/O 断言同时查
+`cannot open` 和路径本身。
+
+### item 2 — 测试要有牙：改坏实现，看它变不变红
+
+**现象**：新写的随机往返测试第一次跑就全绿。全绿有两种可能：实现是对的，或者测试根本没在测。
+分不出来。
+
+**根因**：「测试通过」不提供信息，除非你知道它在什么情况下会失败。
+
+**修法**：故意改坏实现，确认测试变红，再改回来——这是变异测试的手工版，一分钟就能做完。
+当次做了两次：把 `quote_label` 的判定改成恒假（引号测试红）、把长度输出改成 `{:.2}`
+（往返测试在 seed 0 就红，并且打印出了触发输入）。第二次尤其关键，它证明生成器能抓到
+**精度丢失**而不只是语法错。
+
+**回归**：改 `to_newick` 的写出逻辑之后，手动跑一次 `--test roundtrip`，别只看全绿。
+
+### item 3 — 生成器不许复用被测逻辑
+
+**现象**：往返测试的第一版是「生成一棵树 → 序列化 → 解析 → 再序列化 → 比较」。它永远通过，
+因为两边是同一条代码路径。
+
+**根因**：拿被验证的实现去生成期望值，断言退化成恒等式。
+
+**修法**：生成器**直接产出 Newick 文本**，让解析器去承担不确定性。引号和 NHX 这类
+"writer 和 parser 必须约定同一套转义"的地方，不用生成器，改用手写字面量——让生成器复刻
+`quote_label` 等于用被测逻辑测被测逻辑。
+
+**回归**：`crates/necom/tests/roundtrip.rs` 的生成器只吐文本；引号条目是常量字符串。
+
+### item 4 — 随机测试用定种子，别急着引 proptest
+
+**现象**：需要随机输入时，第一反应是加 `proptest` 或 `cargo-fuzz`。
+
+**根因**：`cargo-fuzz` 要 nightly 的 sanitizer，而 `rust-toolchain.toml` 钉在 stable——
+这个 job 会是最先腐烂的那个。`proptest` 的卖点是自动收缩，但这里的失败信息里已经带了
+seed、尺寸参数和触发输入，收缩没有额外价值。
+
+**修法**：`StdRng::seed_from_u64`，失败时把 seed 和输入打进 `panic!`。种子即最小复现，
+`cargo test --test robustness` 重跑一次就够。
+
+**回归**：`AGENTS.md` 的测试约定里写了"不要为这两个目标引 `proptest` / `cargo-fuzz`"。
+
+### item 20 — 跨语言文本 golden 存 LF + UTF-8，比较前归一 `[借自 dkrev]`
+
+**现象**：同一份 golden 在 Linux 上过、Windows 上第一批用例就 diff 出满屏 `\r`；带非 ASCII
+名字的行还会抛编码错误。
+
+**根因**：对拍脚本把「平台默认编码 / 行尾」当成了工具输出的一部分。Windows 控制台是
+cp936/cp1252 + CRLF，而 Rust 的 `println!` 只写 `\n`。
+
+**修法**：夹具一律存 LF + UTF-8；比较前统一做一次 `\r\n → \n`；生成端固定
+`PYTHONIOENCODING=utf-8`。不要把「Windows 默认」写进断言。
+
+**回归**：本仓库目前没有跨语言对拍，但 `.gitattributes` 已经是 `eol=lf`——新增夹具和
+任何写文件的测试都按这条走。
+
+**出处**：dkrev `docs/LESSONS.md` item 82。
+
+### item 21 — 判据定下之后，要对全部场景跑一遍 `[借自 helixplay]`
+
+**现象**：定了一条判据（"叠起来只剩一张图就不该播放"），只用在被投诉的那一屏，另外四屏
+照旧。用户第二次说同样的话才发现。
+
+**根因**：改一屏的收尾是"测试全绿 + 截图好看"，这个局部最优点不会提醒你旁边还有四屏。
+
+**修法**：定下判据就顺手对全部场景跑一遍，留一张清单：谁该命中、谁不该、凭什么。
+能自动化的部分写成一对测试，而不是靠记忆。
+
+**回归**：本仓库的对应物是"改了行为要扫全部子命令"——`crates/necom-cli/help/*.md` 与
+`docs/*.md` 里同一个概念往往有五六处表述，改一处等于制造五处谎言。
+
+**出处**：helixplay `docs/LESSONS.md` §27。
+
+### item 23 — 性能只拿 release 对 release 比 `[借自 dkrev]`
+
+**现象**：debug 测出 4.98 ms、release 6.23 ms，看起来"release 更慢"。实际差的是负载与重试，
+不是代码。
+
+**根因**：debug 构建下不同代码路径的相对开销和 release 完全不同，跨 profile 比较没有意义。
+
+**修法**：性能结论只用 `cargo bench`（本仓库是 `crates/necom/benches/`，criterion）或
+`--release` 二进制；把重试、IO 等待从计时里剔出去。
+
+**回归**：`AGENTS.md` 的「基准测试」条：性能敏感改动先写基准定基线。
+
+**出处**：dkrev `docs/LESSONS.md` item 43。
+
+### item 24 — 先让判据变准，不要用强制绕过 `[借自 dkrev]`
+
+**现象**：一个"强制读档"开关让流程在状态没变时提前返回，看起来成功、实际没读。
+
+**根因**：判据不准（"等它变成已加载"在同状态下本来就为真），于是加了个开关绕过判据。
+
+**修法**：删掉开关，先把判据改准。绕过手段会把"判据不准"这个真问题永久藏起来。
+
+**回归**：本仓库对应的是"容忍畸形输入"的开关（`from_pair_scores_reader` 的宽容模式）。
+它是有意的产品决策，写进了文档；但**新增**宽容行为时要先问是不是在绕开一个本该报的错。
+
+**出处**：dkrev `docs/LESSONS.md` item 41。
+
+## B. 错误与 API
+
+### item 5 — `Display` 已含原因时不要覆盖 `source()`
+
+**现象**：`necom nwk stat bad.nwk` 先打印
+`Parse error ... <snippet>`，再在 `Caused by:` 里把同一段重复一遍。
+
+**根因**：`Error::Parse(TreeError)` 的 `Display` 已经把 `TreeError` 的完整报告拼进去了，
+同时又实现 `source()` 返回那个 `TreeError`。anyhow 的 `Debug` 会顺着 source 链再打一次。
+
+**修法**：二选一，不能都要。这里选"`Display` 是完整报告、`source()` 保持 `None`"，
+理由写进了 `crates/necom/src/error.rs` 的 doc：调用方要拿内层错误，`match Error::Parse` 就行，
+不必走 source 链。反过来（`source()` 有值、`Display` 只写高层）也成立，但那样库的
+`Display` 就不再是自足的。
+
+**回归**：`crates/necom/tests/api_assertions.rs` 断言 `Error::Parse` 保留 `TreeError`、
+且 `Display` 里含原文——两条一起钉住"只打印一次"。
+
+### item 6 — 反向 `From<anyhow::Error>` 会让依赖变双向
+
+**现象**：库改成 typed error 之后，CLI 里那些在闭包中回传错误的调用点编译不过，
+最省事的做法是给 `necom::Error` 加一个 `From<anyhow::Error>`。
+
+**根因**：那一条 `From` 会把 `anyhow` 重新拉回库的依赖表——刚删掉的依赖换个方向又回来了，
+而且新变体 `Other(String)` 会让 typed error 退化成一个装了字符串的盒子。
+
+**修法**：单向。`necom::Error: std::error::Error` 已经让调用方的 `?` 自然工作；
+真正需要反向的地方（要求回调返回库错误的闭包）在 CLI 侧开一个唯一转换点
+`libs::err::to_necom`。
+
+**回归**：`crates/necom/Cargo.toml` 没有 `anyhow`；`libs/err.rs` 是唯一出现反向转换的文件。
+
+### item 7 — 写 `String` 不可能失败，formatter 不该返回 `Result`
+
+**现象**：`format_flat_clusters` 这类函数返回 `Result<String>`，唯一的失败点是
+`write!(&mut String, ...)`，而这个操作在 Rust 里永远成功。
+
+**根因**：为了统一风格而保留 `Result`，结果是每个调用点都要写一个没有意义的 `?`，
+调用方还得处理一个不可能发生的分支。
+
+**修法**：改成返回 `String`，内部用 `push_str` / `push`。调用点去掉 `?`——注意
+`?` 不能作用于 `String`，去掉 `Result` 时如果漏删 `?`，报的是 `expected one of ...` 这种
+和真因无关的语法错。
+
+**回归**：`CHANGELOG.md` 的 Changed 有一条；四个 formatter 的调用点全在
+`crates/necom-cli/src/cmd_necom/{clust,cut}/`。
+
+### item 8 — 尺寸算术会静默回绕，且比 panic 更危险
+
+**现象**：`CondensedMatrix::new(size)` 用 `size * (size - 1) / 2`。`size` 超过 `2^32` 时
+debug 直接 panic，release **不回绕成 panic，而是回绕成一个小整数**，于是
+`vec![0.0; len]` 分配成功，构造出一个 `size` 声称几十亿格、`data` 只有几百字节的矩阵；
+之后第一次 `get` 越界。
+
+**根因**：debug 的溢出检查让这个 bug 只在 release 出现，而 release 才是发出去的那个。
+
+**修法**：共享一个 `condensed_len(size) -> Option<usize>`，内部 `checked_mul`，
+`size == 0` 特判。能返回错误的地方翻成 `Error::InvalidParameter`；不能返回错误的
+（`new` 的签名是 `-> Self`）就带消息 panic，并在 rustdoc 里写 `# Panics` 说明为什么。
+
+**回归**：`pairmat::tests::test_condensed_cell_count_is_checked` 与
+`test_condensed_matrix_new_panics_instead_of_wrapping`。`AGENTS.md` 里这条规则写成了
+"用 `checked_*`，范例看 `condensed_len`"。
+
+## C. 发布与打包
+
+### item 9 — `cargo publish --dry-run` 会复用 registry 里的旧副本
+
+**现象**：删掉 `anyhow` 之后，`cargo publish --workspace --dry-run` 报几百个
+`unresolved import anyhow`，而本地 `cargo build` 全绿。
+
+**根因**：`dry-run` 走的是"打包 → 解到 `~/.cargo/registry/src/<hash>/necom-<version>` →
+在那里编译"的路径。**版本号没变就不会重新解包**，于是它编译的是上一次留下的旧副本，
+里面还有 `anyhow`。
+
+**修法**：删掉那个解包目录再跑。判断自己是否踩到这一条：报错文件路径里带着
+`registry/src/-<hash>/`，且错误内容和当前源码对不上。
+
+**回归**：没有自动回归——这是 cargo 的缓存行为。记在这里，下次 dry-run 报出与源码无关的
+错误时先怀疑它。
+
+### item 10 — `cargo package --list` 永远成功，不是判据
+
+**现象**：把 `cargo package --list` 写进发版自检，看起来在检查打包，实际什么都没检查。
+
+**根因**：`--list` 只列文件名，不重新打包、不重新编译，`include` 漏了 README、
+`license-file` 指向已移动的路径，它都照样成功。
+
+**修法**：判据是 `cargo package`（不带 `--list`）本身通过——它会把打包后的源码在临时目录
+里重新编译一遍。`build.yml` 的 `package` job 就是这条。
+
+**回归**：`notes/RELEASING.md` 的自检清单与 `.github/workflows/build.yml` 都按这条写。
+
+### item 11 — yanked 只警告不失败，"无关漂移"可能是修复
+
+**现象**：`Cargo.lock` 里 `pin-project-lite` 从 0.2.18 跳到 0.2.19，看起来和本次改动无关，
+被当成噪音改了回去。之后 `cargo package` 打印
+`package 'pin-project-lite v0.2.18' in Cargo.lock is yanked in registry`——但构建照样过，
+很容易被当成警告忽略。
+
+**根因**：0.2.18 被 yank 了，那个"漂移"正是修复。yank 在 `cargo package` 里只警告，
+在 `cargo audit` 里才失败。而这条依赖链藏在 dev 依赖深处
+（`criterion → plotters → web-sys → js-sys → futures-util`），**只有 `cargo tree --target all`
+看得到**，默认 target 里根本不出现。
+
+**修法**：lock 里第三方版本莫名变动时，先 `cargo tree --target all -i <crate>` 查是不是
+yank 驱动的；确认是修复就保留，别"还原无关差异"。
+
+**回归**：`notes/dependencies.md` 的「yank 比 advisory 更早咬人」一节；发版自检里的
+`cargo audit` 默认就查 yanked。
+
+### item 12 — `cargo audit` 拉不动库时，换 git 命令行来拉
+
+**现象**：`cargo audit` 卡住直到超时，或报 git transport 握手失败；同一时刻 crates.io 的
+sparse 索引完全正常，`git ls-remote https://github.com/RustSec/advisory-db` 也正常。
+
+**根因**：cargo-audit 用 libgit2 拉 advisory-db，在这类网络/代理下会失败，而 git 命令行
+（走系统 git 的 HTTPS 栈）能过。失败后 `~/.cargo/advisory-db` 留下一个只有 `.git`、
+`git status` 报 `No commits yet` 的半截 clone。
+
+**修法**：用 git 把那个目录补全，然后 `--no-fetch` 让它用本地库：
+
+```bash
+git -C ~/.cargo/advisory-db fetch --depth 1 origin main
+git -C ~/.cargo/advisory-db checkout -f -B main FETCH_HEAD
+cargo audit --no-fetch
+```
+
+**回归**：`notes/dependencies.md` 的「安全审计」一节。另外记住：**无漏洞时 cargo-audit 只打印
+两行、不打印 "Success"，判据是 `exit=0`**——别以为它没跑。
+
+## D. Windows 与沙箱
+
+### item 13 — 沙箱里 `%TEMP%` 不可写，测试会成批假失败 `[本项目 + dkrev 印证]`
+
+**现象**：`cargo test` 一下子红了成批用例，全是 `tempfile::TempDir::new()` 的
+`PermissionDenied`。看起来像代码被改坏了。
+
+**根因**：沙箱 / 受控目录 ACL 让测试进程写不了 `%TEMP%`。不是代码问题——CI 的 Ubuntu
+不受影响，所以远端永远复现不出来。
+
+**修法**：把临时目录指到工程内，并且**必须是 Windows 路径形式**：
+
+```bash
+mkdir -p target/tmp
+TMP="$(cygpath -w target/tmp)" TEMP="$(cygpath -w target/tmp)" cargo test --workspace --locked
+```
+
+**回归**：`AGENTS.md` 的「构建与测试」有这条，含"别去改测试"的提醒。dkrev 的 item 38 是同一个
+坑，采取的方案是"测试写仓库内的 `state/`，文件名带 pid + 原子计数"——本仓库用的是环境变量，
+效果一样，不必改测试。
+
+### item 14 — Git Bash 的 `$PWD` 不是 Windows 路径
+
+**现象**：`TMP=$PWD/target/tmp cargo test` 看起来设了，实际测试照样 `PermissionDenied`。
+
+**根因**：Git Bash 里 `$PWD` 展开成 `/c/Users/...`，Windows 程序不认这个路径，通常静默回落到
+`%LOCALAPPDATA%\Temp`，于是又回到了不可写的目录。失败不报"路径无效"而报"权限不足"。
+
+**修法**：`cygpath -w` 转成 `C:\...`。任何要传给 Windows 程序的路径都走它，
+别手拼斜杠。
+
+**回归**：`AGENTS.md` 的「构建与测试」，命令是可直接复制的。
+
+### item 15 — `error deleting lock file ... os error 5` 多半是噪音 `[本项目 + helixplay 印证]`
+
+**现象**：`cargo build` / `clippy` / `package` 的输出里反复出现
+`error deleting lock file for incremental compilation session directory ... 拒绝访问 (os error 5)`。
+"error" 开头，看着像坏了。
+
+**根因**：rustc 收尾时 unlink 一个已经消失的 session 锁，Windows 返回 `ACCESS_DENIED`
+而不是 `NOT_FOUND`（杀软或文件句柄）。helixplay 里实测过：warning 指名的 `.lock` 在磁盘上
+根本不存在，删掉全部残留锁之后照样出现一条。
+
+**修法**：**不看文字看耗时**。warning + 构建 1 秒 = 忽略；warning + 卡住 / CPU 不涨 = 真坏了，
+那时才按顺序清理：停后台任务 → 杀掉残留 `cargo` / `rustc` → 删 `target/*/incremental` →
+用 `CARGO_INCREMENTAL=0` 编一次。只删缓存不杀进程，下一个 build 会卡在同一把锁上。
+
+**回归**：本仓库的 `clippy -- -D warnings` 输出里一直有这条，不构成失败。
+另记一条 helixplay 的结论：**删过一次 incremental 之后就不能再拿之前的耗时当基准**。
+
+## E. 文档与仓库
+
+### item 16 — 生成物与源文件会悄悄漂移
+
+**现象**：`docs/README.md` 由 `scripts/build-docs.sh` 从根 README 用 `sed` 生成。根 README 里
+`CHANGELOG.md` 是相对链接，书里没有这个文件，所以此前每次都是"生成完再手工改成绝对 URL"。
+下一次构建又静默回退，反复多次，diff 里总有一处莫名其妙的改动。
+
+**根因**：生成脚本只做一部分变换，剩下的一部分靠人肉补。人肉那一步没有留痕，
+于是"生成结果"和"已提交结果"永远对不上，而脚本看起来是幂等的。
+
+**修法**：把差异推到源文件——根 README 的链接直接写成绝对 GitHub URL（在 GitHub 上照样能点）。
+改完重新生成，`git diff` 为空，才算修好。
+
+**回归**：改根 README 的任何链接之后，跑一遍 `scripts/build-docs.sh` 并确认
+`git status` 里 `docs/README.md` 没有意外改动。
+
+### item 17 — 删掉文件后，别人拿它当例子的句子会变成空话
+
+**现象**：`notes/TODO.md` 删除之后，`AGENTS.md` 里还有两处拿它举例
+（"一次性草稿不进 git（例：`notes/TODO.md`）"）。
+
+**根因**：例子是为了让规则具体，但例子本身会消失。删除时只搜了文件内容引用，
+没搜"文件名作为举例"的引用。
+
+**修法**：删文件时按文件名全文搜一遍（`grep -rn "<basename>" --include=*.md .`），
+把举例改成不带具体文件名的表述。
+
+**回归**：没有自动检查。删任何被文档引用的文件时手动做这一步。
+
+### item 18 — rustdoc 的短路径链接在模块文档里会解析失败
+
+**现象**：`phylo::parser` 的模块文档里写 `[`parse_newick`]`，`cargo doc -D warnings` 报
+`no item named parse_newick in scope`——尽管该函数就在同一个模块里、页面也生成了。
+同一个提交里，`phylo::cmp` 的 `[`TreeComparison`]`、`phylo::taxonomy` 的
+`[`read_taxonomy`]` 都能正常解析。
+
+**根因**：未查明。三个文件的模块文档结构相同，差别只在函数定义与文档块的距离。
+
+**修法**：改用全路径 `[`parse_newick`](crate::phylo::parser::parse_newick)`。已验证不会触发
+`redundant_explicit_links`（因为短路径确实解析不了，不构成冗余）。
+
+**回归**：`RUSTDOCFLAGS="-D warnings" cargo doc -p necom --no-deps` 在发版自检里；新写模块
+文档时如果报"no item named X in scope"，先试全路径，不要在文件里到处加 `#[allow]`。
+
+### item 19 — 文档里"已经配好了"的陈述，写的时候跑一遍 `[借自 helixplay]`
+
+**现象**：文档写"`ref/` 已在 `.gitignore` 里"，而 `.gitignore` 里从来没有这一条。照着做的人
+先被 `git status` 里冒出来的一排文件提醒一次，然后开始怀疑自己记错。
+
+**根因**：写的时候是"打算这么配"，落笔成了"已经配好"。两者差一次验证。
+
+**修法**：凡是"某处已经配置好 / 已经支持 / 已经有测试"的陈述，写的时候顺手跑一遍：
+`git check-ignore -v <path>`、`grep -x '/ref' .gitignore`、`cargo test -- <name>`。
+写"以后放这里"可以，别写成"已经在那里"。
+
+**回归**：本仓库刚踩过一次同类——`AGENTS.md` 里"`phylo::tree`、`cmp`、`parser`、`taxonomy`
+还没补模块示例"这句话在示例补齐后过时了，同一段还在"模块级示例是门槛"这条规则下面。
+改规则时顺手检查同段的事实陈述。
+
+**出处**：helixplay `docs/LESSONS.md` §15。
+
+## F. 结构与依赖
+
+### item 22 — 什么时候才配开一个新 crate `[借自 helixplay]`
+
+**现象**：想把"工具"分出去，理由是"别链接那个重框架"，于是多了一个 manifest。
+
+**根因**：分家的真实判据不是"看起来是另一件事"，而是"它有没有独立的验证面"。
+
+**修法**：**能靠 example / feature 解决的别开 crate，有独立断言面的才配一个 manifest。**
+本仓库的 `necom` / `necom-cli` 分家符合这条：库有 doctest、单元测试、`api_assertions` 三套
+独立断言面，CLI 有集成测试；而且 CLI 依赖 `clap`、库不能有它。
+反过来也别把工具塞进 `necom-cli` 当第二个 bin——`clap` 会跟着进库的依赖图。
+
+**回归**：`AGENTS.md` 的模块清单写了谁依赖谁；`cargo tree -p necom` 里不应出现 CLI 的依赖。
+
+**出处**：helixplay `docs/LESSONS.md` §12。

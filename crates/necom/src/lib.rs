@@ -13,6 +13,7 @@
 //! | --- | --- |
 //! | [`clust`] | `cc`, `dbscan`, `scan-dbscan`, `hier`, `k-medoids`, `mcl`, `nj`, `upgma` |
 //! | [`cut`] | Tree-to-partition strategies (`k`, `height`, `root-dist`, clade metrics) |
+//! | [`error`] | [`Error`] and the [`Result`] alias used by every fallible entry point |
 //! | [`eval`] | External, distance-based, and coordinate-based cluster metrics |
 //! | [`pairmat`] | [`CondensedMatrix`](pairmat::CondensedMatrix), [`NamedMatrix`](pairmat::NamedMatrix), [`MatrixView`](pairmat::MatrixView) |
 //! | [`phylo`] | Newick parsing, tree manipulation, comparison, and rendering |

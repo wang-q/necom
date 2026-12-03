@@ -31,6 +31,35 @@
 * 提交前验证：`cargo fmt`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace --locked`。
 * `cargo tree -d` 查重复版本；`cargo report future-incompatibilities` 定位 future-incompat 依赖（CI 已把依赖的 build warnings 放宽为 warn）。
 
+## 安全审计
+
+用 `cargo audit`（RustSec advisory-db）。它不在三件套里——要联网拉库，跑不通时不该阻断本地验证——但**发版前必须跑过一次**，位置见 `notes/RELEASING.md` 的自检清单。
+
+```bash
+cargo install cargo-audit --locked     # 每台机器一次
+cargo audit
+```
+
+`cargo audit` 走 `https://github.com/RustSec/advisory-db.git`，网络在 git transport 握手阶段就断的情况遇到过（crates.io 的 sparse 索引同时正常，所以不是 cargo 配置问题）。**git 命令行能通、cargo-audit 自己的 libgit2 不行**，所以改用「git 拉库 + `--no-fetch`」：
+
+```bash
+git -C ~/.cargo/advisory-db fetch --depth 1 origin main
+git -C ~/.cargo/advisory-db checkout -f -B main FETCH_HEAD
+cargo audit --no-fetch          # 已有本地库时不再联网
+```
+
+`cargo audit` 第一次运行会在 `~/.cargo/advisory-db` clone 一份；如果那次 clone 中途断了，目录里只剩一个 `.git` 且 `git status` 报「No commits yet」，用上面两条 `git` 命令把它补全即可，不必删目录重来。
+
+现状：**2026-12-03 跑通**，134 个依赖、1596 条 advisory，无漏洞；默认也检查 yanked（`--no-yanked` 才关），同样无告警。是否加 CI job（周更，或随 `Cargo.lock` 改动触发）还没定；真要加，注意它依赖 advisory-db 的可用性，失败时应当只警告不阻断。
+
+### yank 比 advisory 更早咬人
+
+踩过一次：`pin-project-lite 0.2.18` 被 yank，路径是 dev 依赖 `criterion → plotters → web-sys → js-sys → futures-util`，**只有 `cargo tree --target all` 才看得到**（默认 target 下不出现）。`cargo package` 会打印 `package 'pin-project-lite v0.2.18' in Cargo.lock is yanked in registry`，但构建照样过，很容易被当成噪音。
+
+处理：`cargo update -p pin-project-lite --precise <未 yank 的版本>`，然后照常同步 `Cargo.lock`。
+
+**教训**：`Cargo.lock` 里第三方版本号莫名其妙变动时，先查是不是 yank 驱动的修复，别当成无关漂移改回去——那正是把一个修复还原成告警的操作。
+
 ## 什么情况下改回去
 
 只有仓库变成纯库——删掉 `necom-cli`、不再发二进制、也不再要求三平台可复现构建时——才值得考虑移除 lock 的跟踪。届时要在同一提交里一并删掉 CI 的 `--locked`，否则流水线立刻失败。

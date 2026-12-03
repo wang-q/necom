@@ -10,9 +10,12 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace -- --test-threads=1
 RUSTDOCFLAGS="-D warnings" cargo doc --no-deps -p necom
 cargo package -p necom
+cargo audit
 ```
 
 `cargo package --list` 只列文件、永远成功，不是判据。判据是 `cargo package`（不带 `--list`）本身通过——它会把打包后的源码重新编译一遍，`include` / `exclude` 或元数据写错会在这里失败——以及列表里没有 `ref/`、`target/`、`.screenshots/`、`.idea/`、`.trae/` 这些被 `.gitignore` 忽略的目录。
+
+`cargo audit` 要联网拉 advisory-db。cargo-audit 自带的 libgit2 在某些网络下拉不动（`git` 命令行却可以），那就先 `git -C ~/.cargo/advisory-db fetch` 再用 `cargo audit --no-fetch`，做法见 `notes/dependencies.md` 的「安全审计」。这一项目前靠人工记得住，CI 里还没有对应 job。
 
 ## 1. 改版本号、写 CHANGELOG、打 tag
 

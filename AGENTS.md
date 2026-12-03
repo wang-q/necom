@@ -99,6 +99,8 @@
 - 库（`crates/necom`）的公开函数返回 `crate::error::Result<T>`，错误用 `Error` 的具体变体构造，不拼字符串；CLI（`crates/necom-cli`）仍用 `anyhow::Result` / `anyhow::bail!`，面向终端的错误不需要 typed。
 - 不写冗余注释 — 函数名和类型签名已经说明行为时不要画蛇添足。
 - 不用 `unsafe`。
+- 尺寸与索引算术用 `checked_*`：`size * (size - 1) / 2` 这类在超大输入上会 debug panic、release 回绕。`pairmat::condensed::condensed_len` 是范例——先 `checked_mul` 再用，`None` 向上翻成 `Error::InvalidParameter`（无法返回错误的地方，如 `CondensedMatrix::new`，则给出说明原因的 panic）。
+- CLI 的 I/O 错误由 `libs::io::reader` / `writer` 统一补路径（`cannot open {path} for reading`），**新调用点不要再包一层 `.with_context()`**；只有 `reader` / `writer` 之外的打开动作（如直接 `File::open`）才需要自己补。
 - 同一模式出现三次再抽象；不为"可能"的未来需求设计。
 - 不写半成品：stub / TODO 必须带明确后续。
 
@@ -107,7 +109,7 @@
 - 不引入新依赖，除非用户明确要求（现有依赖见"依赖"）。
 - 默认不主动 `git commit` / `git push`，只有用户明确要求时才提交。
 - 不写反向兼容的 shim（rename `_vars`、re-export 旧类型等）。
-- 不提交临时的规划 / 草稿文件：一次性的 TODO、方案草稿、审核笔记只服务当前对话，留在工作区供参考，不进 git（例：`notes/TODO.md`）。
+- 不提交临时的规划 / 草稿文件：一次性的 TODO、排期、审核笔记只服务当前对话，留在工作区供参考，不进 git。
 - 不碰版本号与发版机制：不改 `Cargo.toml` 的 `version`、不改 CHANGELOG 的版本标题、不改 `release.toml`、不建议"应该发哪个版本"、不动 tag。版本号与 tag 由用户用 `cargo release` 统一处理，tag 形如 `necom-v<version>` / `necom-cli-v<version>` 是预期结果，不需修正。除非用户在本轮对话中明确要求，否则连提醒都不必。
 
 ## 项目概览
@@ -142,6 +144,14 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 - 工具链由 `rust-toolchain.toml` 固定为 stable + `rustfmt` / `clippy` / `rust-src`。
 - `rustfmt.toml`：`max_width = 89`；缩进 4 空格、LF、UTF-8（`.editorconfig`、`.gitattributes`）。
 - 测试会写临时文件；CI 用 `--test-threads=1`，本地遇到偶发失败先按单线程复跑确认是否为并发干扰。
+- Windows 上若 `%TEMP%` 对测试进程不可写（沙箱、受控目录 ACL），`tempfile` 会成批报 `PermissionDenied`，本机实测 65 个测试一起红——不是代码缺陷，别去改测试。把临时目录指到工程内即可：
+
+  ```bash
+  mkdir -p target/tmp
+  TMP="$(cygpath -w target/tmp)" TEMP="$(cygpath -w target/tmp)" cargo test --workspace --locked
+  ```
+
+  路径必须是 Windows 形式（`C:\...`）；Git Bash 里 `$PWD` 展开成 `/c/...`，Windows 程序不认，会静默回落 `%LOCALAPPDATA%\Temp` 继续失败。
 - CI（`.github/workflows/build.yml`）覆盖：三平台（Linux/macOS/Windows）`cargo test --locked -- --test-threads=1`、`cargo fmt --all --check` + `clippy -D warnings`、以及 MSRV 检查（版本见 `Cargo.toml` 的 `rust-version`）。`publish.yml` 在 `v*` tag 上先跑测试再打包三平台二进制。
 - `Cargo.lock` **提交进仓库**（workspace 产出二进制）；CI 全部命令带 `--locked`，本地要复现 CI 结果时也加 `--locked`，改依赖后必须同步提交 lock，否则 CI 直接失败。
 - CI 的 `setup-rust-toolchain@v2` **默认**把 `build.warnings` 设为 `deny`（任何警告都让 job 失败，且不失效缓存，所以几十秒内就红）。本项目显式设成 `build-warnings: warn`：`build.warnings` 覆盖**所有** crate，依赖的 future-incompat 通知（如 `proc-macro-error2`）我们改不了，不该拦 CI；自己代码的严格性由 lint job 的 `clippy -- -D warnings` 保证。依赖这类通知时的处理：`cargo report future-incompatibilities` 找到源头，升级到去掉该依赖的版本。
@@ -154,10 +164,11 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 
 - **依赖声明**：`[workspace.dependencies]` 只是版本表，条目要经 `foo.workspace = true` 才进入某个 crate 的依赖图。只有**两个以上 crate 都声明**的依赖放这里（如 `log`、`tempfile`），只被一个 crate 用的直接写在该 crate 的 `[dependencies]` 里——否则读依赖要翻两个文件。改完用 `cargo tree -p <crate> --depth 1` 复核归属。
 - **`crates/necom/`** — 核心算法库。
-  - **`src/lib.rs`** — 库入口，声明 `pub mod clust / cut / eval / feature / linalg / pairmat / phylo;`。下游直接 `use necom::clust::...`。`clust` / `cut` / `eval` / `pairmat` / `phylo::tree` 的**子模块私有**，公开符号只在根 re-export（`cut::scan` 是唯一例外，按模块 doc 声明保留深路径）。
+  - **`src/lib.rs`** — 库入口，声明 `pub mod clust / cut / error / eval / feature / linalg / pairmat / phylo;`。下游直接 `use necom::clust::...`。`clust` / `cut` / `eval` / `pairmat` / `phylo::tree` 的**子模块私有**，公开符号只在根 re-export（`cut::scan` 是唯一例外，按模块 doc 声明保留深路径）。
   - **`src/` 下的模块** — 库的全部实现，没有中间层目录；新增模块要同时加进 `lib.rs` 的 `pub mod` 列表与 crate 文档的模块表：
     - **`clust/`** — 聚类与建树。`hier.rs`（NN-chain 层次聚类）、`dbscan.rs`、`mcl.rs`、`k_medoids.rs` + `medoid.rs`、`nj.rs`、`upgma.rs`、`format.rs`；`mod.rs` 里的 `connected_components` 实现 `cc`。
     - **`cut/`** — 树切分。`method.rs`（`Method` 与名称表）、`simple.rs`、`dynamic.rs`、`hybrid.rs`、`scan.rs`、`inconsistent.rs`、`clade.rs`、`link.rs`、`partition.rs`（分区表示与输出）。
+    - **`error.rs`** — 全库唯一的 `Error` 与 `Result<T>`，由 `lib.rs` 在根 re-export；公开函数只返回它，错误用具体变体构造，不拼字符串（`phylo/error.rs` 的 `TreeError` 是唯一的底层语法错误类型，经 `Error::Parse` 上抛）。
     - **`eval/`** — 评估指标。`pairwise.rs`（`evaluate` / `Metrics`：ARI、AMI、V-Measure）、`distance.rs`（silhouette、dunn、c-index、gamma、tau）、`coordinates.rs`（Davies-Bouldin、Calinski-Harabasz、PBM、Xie-Beni、Wemmert-Gancarski）、`partition.rs`（分区加载与格式）、`format.rs`（指标名与行输出）。
     - **`phylo/`** — 系统发育核心。`node.rs` / `parser.rs`（Newick）/ `error.rs` / `taxonomy.rs` / `cmp.rs`（`TreeComparison`，Robinson-Foulds 等）；`tree/` 下 `ops.rs` / `algo.rs`（节点操作与算法）、`traversal.rs` / `query.rs`（遍历与 LCA/路径/距离/单系性）、`stat.rs` / `balance.rs` / `distance.rs` / `support.rs`、`io/`（`newick.rs`、`dot.rs`、`svg.rs`、`forest.rs`、`visual.rs`、`util.rs`）。
     - **`pairmat/`** — 配对距离矩阵。`named.rs`（`NamedMatrix`）、`condensed.rs`、`output.rs`、`scoring.rs`、`transform.rs`。
@@ -231,6 +242,8 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 - 必须用 `assert_cmd` 定位二进制，以兼容自定义构建目录。
 - 测试函数**不需要**返回 `anyhow::Result<()>`，也不需要以 `Ok(())` 结尾。
 - **稳定性原则 (Zero Panic)**：任何用户输入（畸形数据、二进制文件）都不应导致 Panic，必须捕获并返回友好错误。
+- **随机测试**：`crates/necom/tests/` 有 `roundtrip.rs`（Newick 与矩阵的往返性质）与 `robustness.rs`（对抗输入只要不 panic 就算过）。两者都用 `StdRng::seed_from_u64` 定种子，失败信息带 seed 与触发输入，按 seed 重跑即可复现；生成器直接产文本而不是先建对象，否则往返会退化成恒等式。**不要**为它们引 `proptest` 或 `cargo-fuzz`：后者的 nightly + sanitizer 会跟 `rust-toolchain.toml` 的 stable 打架，而这里不需要自动收缩（种子即最小复现）。
+- 两个深递归用例（`cli_nwk_boundary.rs` 的 `command_deep_tree_indent_no_panic`、`command_deep_tree_to_svg_no_panic`）用 `cfg_attr(target_os = "windows", ignore = ...)` 跳过：Windows 默认栈小，递归写出会溢出，这是取舍不是漏测。若 CI 加 Windows runner，在 job 里显式排除或调栈，别直接删 `ignore`。
 - **基准测试**：性能敏感改动（SIMD 化、热路径算法替换）必须先写基准确定基线（`crates/necom/benches/`，`criterion`）；纯功能新增只需正确性测试。`cargo test` 不跑 `harness = false` 的 bench，`clippy --all-targets` 会编译它。
 
 ## 开发工作流
@@ -248,14 +261,16 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 
 - **`docs/`**：用户向文档（英文），由 `book.toml` 组成 mdBook 站点（`src = "docs"`），入口 `docs/SUMMARY.md`。目录内每个 md 都会出现在站点里，维护者向文档不放这里。
 - **`notes/`**：开发者向笔记（中文）。`notes/design/README.md` 是索引。
-  - **一次性草稿不入库**：规划 / 排期 / 审核类临时文件（如 `notes/TODO.md`）留在工作区，不 `git add`；只有 `notes/design/` 下的正式设计笔记才入库并登记到索引。
+  - **一次性草稿不入库**：规划 / 排期 / 审核类临时文件留在工作区，不 `git add`；只有 `notes/design/` 下的正式设计笔记才入库并登记到索引。下面三份是长期参考文档，随仓库走。
   - **`dependencies.md`**：依赖与 `Cargo.lock` 策略（为什么提交 lock、升级节奏、何时改回不入库）。
+  - **`lessons.md`**：踩过的坑与量出来的判据，按 `item N` 追加不重排，带"来源"标注区分本项目与兄弟项目。改到相关模块前扫一遍索引。
   - **`RELEASING.md`**：发版手册（中文，命令与输出保持原文），放在 `notes/` 顶层、不进 mdBook。
   - **已冻结**：`phylo.md`（`phylo` 架构规范）、`clust-impl.md`（`clust` 内存布局与算法）、`denied.md`（跨命令已决策不实现的功能）。
   - **草稿**：`eval-planned.md`（尚未实现的 `eval tree` / `eval quartet` 设计稿；`partition` / `compare` / `replicate` 已实现）、`eval-boot.md`（bootstrap p-value 设计稿）。
 - 提新功能前先看 `notes/design/denied.md`，避免重复讨论已否决的方案。
 - `notes/design/` 下新增笔记要登记到 `notes/design/README.md` 的对应分区。
 - 引用代码写"文件 + 符号名"，不写行号。
+- 模块级 `//! # Example` 是公开模块的门槛（API Guidelines C-EXAMPLE），示例要能跑（doctest）；`phylo` 的四个子模块已补齐，新增公开模块照此办理。
 - 改了行为、参数或输出，同步更新对应的 `crates/necom-cli/help/*.md` 与 `docs/*.md`。
 
 ### 数字与计数
