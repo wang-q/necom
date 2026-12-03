@@ -362,6 +362,8 @@ Windows 上 `TEMP` / `TMP` 必须传 Windows 路径（`cygpath -w`），否则 `
 
 剩下的是发布动作本身，由维护者做：定版本号 → `CHANGELOG.md` 的 `Unreleased` 段落位 → `cargo release` → 外部试用（§5 的「首发前」判据）。`CondensedMatrix` 的 `impl MatrixView<f32>` 已补，见上文批次 B 的「后续补齐」一段，不再有待定项。
 
+`Unreleased` 一段原为 278 行的逐项 API diff，已压到 90 行：破坏性条目只写「移了哪一类名字 + 一两个例子」，实现细节、文件路径、依赖包清单删除；0.1.0–0.4.3 的历史记录不动。维持这个粒度作为后续每一版的标准。
+
 ## 附录 外部依据
 
 | 来源 | 用途 |
