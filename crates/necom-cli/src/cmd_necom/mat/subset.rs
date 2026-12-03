@@ -29,8 +29,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     )?;
 
     let outfile = crate::libs::args::get_outfile(args);
-    let mut writer = crate::libs::io::writer(outfile)
-        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    let mut writer = crate::libs::io::writer(outfile)?;
 
     let missing =
         necom::pairmat::write_subset(&matrix, &wanted_names, Some(6), &mut writer)?;

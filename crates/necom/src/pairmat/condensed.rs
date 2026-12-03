@@ -38,8 +38,19 @@ pub struct CondensedMatrix {
 
 impl CondensedMatrix {
     /// Create a new condensed matrix of size N x N.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `N * (N - 1) / 2` overflows `usize`, which on a 64-bit target
+    /// takes a size above `2^32`. No such matrix can be allocated anyway — the
+    /// check exists so the arithmetic cannot wrap first and hand back a matrix
+    /// whose `size` claims more cells than `data` holds.
     pub fn new(size: usize) -> Self {
-        let len = if size == 0 { 0 } else { size * (size - 1) / 2 };
+        let Some(len) = condensed_len(size) else {
+            panic!(
+                "a {size}x{size} condensed matrix has more cells than a usize can index"
+            )
+        };
         Self {
             size,
             data: vec![0.0; len],
@@ -49,9 +60,15 @@ impl CondensedMatrix {
     /// Create from existing data vector.
     ///
     /// # Errors
-    /// Returns an error if data length doesn't match size*(size-1)/2.
+    ///
+    /// Returns an error if `data.len()` is not exactly `N * (N - 1) / 2`, or if
+    /// that count overflows `usize` (see [`CondensedMatrix::new`]).
     pub fn from_vec(size: usize, data: Vec<f32>) -> Result<Self> {
-        let expected = if size == 0 { 0 } else { size * (size - 1) / 2 };
+        let expected = condensed_len(size).ok_or_else(|| {
+            Error::InvalidParameter(format!(
+                "a {size}x{size} condensed matrix has more cells than a usize can index"
+            ))
+        })?;
         if data.len() != expected {
             return Err(Error::DimensionMismatch {
                 expected,
@@ -133,6 +150,23 @@ impl super::MatrixView<f32> for CondensedMatrix {
 
     fn get_or(&self, row: usize, col: usize) -> f32 {
         CondensedMatrix::get(self, row, col).unwrap_or(0.0)
+    }
+}
+
+/// Number of cells above the diagonal: `N * (N - 1) / 2`.
+///
+/// `None` when that count does not fit in a `usize`. The product is computed
+/// with `checked_mul` because wrapping would be silent: a wrapped length is
+/// small enough to allocate, so the matrix would appear to be built while its
+/// `size` claimed far more cells than `data` holds, and the first out-of-range
+/// `get` would read past the end.
+pub(crate) const fn condensed_len(size: usize) -> Option<usize> {
+    if size == 0 {
+        return Some(0);
+    }
+    match size.checked_mul(size - 1) {
+        Some(product) => Some(product / 2),
+        None => None,
     }
 }
 

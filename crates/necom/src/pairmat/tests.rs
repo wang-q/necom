@@ -1286,3 +1286,22 @@ fn test_condensed_matrix_view_matches_inherent_accessors() {
     assert_eq!(MatrixView::get(&m, 3, 0), None);
     assert_eq!(MatrixView::get_or(&m, 3, 0), 0.0);
 }
+
+#[test]
+fn test_condensed_cell_count_is_checked() {
+    // `usize::MAX * (usize::MAX - 1)` overflows on every target. Before the
+    // checked multiply the product wrapped to some small value, so `from_vec`
+    // compared the data against a bogus expected length and could accept a
+    // vector far too short for the size the matrix then reported.
+    let err = CondensedMatrix::from_vec(usize::MAX, Vec::new()).unwrap_err();
+    assert!(
+        matches!(err, crate::error::Error::InvalidParameter(_)),
+        "expected InvalidParameter, got {err:?}"
+    );
+}
+
+#[test]
+#[should_panic(expected = "more cells than a usize can index")]
+fn test_condensed_matrix_new_panics_instead_of_wrapping() {
+    let _ = CondensedMatrix::new(usize::MAX);
+}

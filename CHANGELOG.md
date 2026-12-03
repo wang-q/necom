@@ -114,6 +114,18 @@ public name; the list stays at that level rather than naming each renamed item.
 *   Empty Newick input reports `no trees found: the input is empty` instead of
     a nom combinator error, and errors that carry no position no longer print
     an empty snippet line.
+*   `CondensedMatrix::new` and `from_vec` compute `N * (N - 1) / 2` with
+    `checked_mul`. A size above `2^32` used to wrap the product in release
+    builds, which produced a matrix whose `size` claimed more cells than
+    `data` held, and the first `get` past the real length read out of bounds.
+    `from_vec` now returns `InvalidParameter`; `new` cannot, so it panics with
+    a message saying why.
+*   Every CLI file-open failure names the path. `libs::io::reader` and
+    `writer` add the context once, so a missing input reports
+    `cannot open missing.nwk for reading` instead of a bare
+    `No such file or directory`. The 43 call sites that added their own
+    "Failed to open writer for ..." no longer do, which is why the message is
+    the same everywhere.
 
 ## 0.4.3 - 2026-07-29
 

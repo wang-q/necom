@@ -1,4 +1,3 @@
-use anyhow::Context;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use necom::phylo::tree::Tree;
 use std::io::Write;
@@ -39,8 +38,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let trees = Tree::from_reader(crate::libs::io::reader(infile)?)?;
 
     let outfile = crate::libs::args::get_outfile(args);
-    let mut writer = crate::libs::io::writer(outfile)
-        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    let mut writer = crate::libs::io::writer(outfile)?;
 
     for mut tree in trees {
         tree.strip_topology(opts);

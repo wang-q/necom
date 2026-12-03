@@ -46,8 +46,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let newick = tree.to_newick();
 
     // Write output
-    let mut writer = crate::libs::io::writer(outfile)
-        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    let mut writer = crate::libs::io::writer(outfile)?;
     writer.write_all((newick + "\n").as_ref())?;
 
     writer.flush()?;

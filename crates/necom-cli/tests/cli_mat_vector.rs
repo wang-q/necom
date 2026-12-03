@@ -164,8 +164,8 @@ fn command_mat_from_vector_bad_outfile() {
         .run_fail();
 
     assert!(
-        stderr.contains("failed to open writer"),
-        "expected writer open error in stderr, got: {}",
+        stderr.contains("cannot open") && stderr.contains(bad_out),
+        "expected the writer error to name the path, got: {}",
         stderr
     );
 }

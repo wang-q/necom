@@ -1,4 +1,3 @@
-use anyhow::Context;
 use clap::{builder, Arg, ArgMatches, Command};
 use std::io::Write;
 
@@ -82,8 +81,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let values = eps_values(start, end, step)?;
     let rows = scan(&matrix, &values, opt_min_points)?;
 
-    let mut writer = crate::libs::io::writer(outfile)
-        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    let mut writer = crate::libs::io::writer(outfile)?;
 
     // 4. Output
     if let Some(criterion) = opt_eps {

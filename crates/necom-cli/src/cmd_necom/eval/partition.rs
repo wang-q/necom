@@ -1,4 +1,3 @@
-use anyhow::Context;
 use clap::{Arg, ArgMatches, Command};
 use necom::eval::{
     load_batch_partitions_from_reader, load_partition_from_reader, remove_singletons,
@@ -364,8 +363,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         let eval_targets = targets.eval_targets();
 
         // Open the writer only after all inputs have been loaded and validated.
-        let mut writer = crate::libs::io::writer(outfile)
-            .with_context(|| format!("Failed to open writer for {}", outfile))?;
+        let mut writer = crate::libs::io::writer(outfile)?;
         run_batch(processed_batches, &eval_targets, &mut writer)?;
         writer.flush()?;
         return Ok(());
@@ -396,8 +394,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     }
 
     // Open the writer only after all inputs have been loaded and validated.
-    let mut writer = crate::libs::io::writer(outfile)
-        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    let mut writer = crate::libs::io::writer(outfile)?;
     run_single(&p1, targets.single_eval_target()?, &mut writer)?;
     writer.flush()?;
     Ok(())

@@ -1,4 +1,3 @@
-use anyhow::Context;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use necom::phylo::tree::Tree;
 use std::collections::{BTreeMap, BTreeSet};
@@ -100,8 +99,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     }
 
     let out_string = tree.to_newick();
-    let mut writer = crate::libs::io::writer(outfile)
-        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    let mut writer = crate::libs::io::writer(outfile)?;
     writer.write_fmt(format_args!("{}\n", out_string))?;
 
     writer.flush()?;

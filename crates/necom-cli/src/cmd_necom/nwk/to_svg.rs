@@ -1,4 +1,3 @@
-use anyhow::Context;
 use clap::{Arg, ArgMatches, Command};
 use necom::phylo::tree::Tree;
 use std::io::Write;
@@ -72,8 +71,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let out_string = necom::phylo::tree::to_svg(&tree, opts);
 
     let outfile = crate::libs::args::get_outfile(args);
-    let mut writer = crate::libs::io::writer(outfile)
-        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    let mut writer = crate::libs::io::writer(outfile)?;
 
     writer.write_all(out_string.as_ref())?;
 

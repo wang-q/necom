@@ -1,4 +1,3 @@
-use anyhow::Context;
 use clap::{ArgMatches, Command};
 use necom::phylo::tree::{AnnotationMode, Tree};
 use std::io::Write;
@@ -47,8 +46,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let mut trees = Tree::from_reader(crate::libs::io::reader(infile)?)?;
 
     let outfile = crate::libs::args::get_outfile(args);
-    let mut writer = crate::libs::io::writer(outfile)
-        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    let mut writer = crate::libs::io::writer(outfile)?;
 
     for tree in &mut trees {
         tree.replace_annotations(

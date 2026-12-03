@@ -35,8 +35,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     )?;
 
     let outfile = crate::libs::args::get_outfile(args);
-    let mut writer = crate::libs::io::writer(outfile)
-        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    let mut writer = crate::libs::io::writer(outfile)?;
 
     necom::pairmat::write_phylip_matrix(
         &matrix,

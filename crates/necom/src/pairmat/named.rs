@@ -70,6 +70,11 @@ impl NamedMatrix {
     }
 
     /// Create a matrix with numeric names ("0", "1", ..., "size-1").
+    ///
+    /// # Panics
+    ///
+    /// Panics for a `size` whose cell count overflows `usize`; see
+    /// [`CondensedMatrix::new`].
     pub fn with_ids(size: usize) -> Self {
         let matrix = CondensedMatrix::new(size);
         let mut names_map = IndexMap::with_capacity(size);
@@ -312,8 +317,9 @@ impl NamedMatrix {
         let (names, entries) = super::parse_pair_scores(reader)?;
 
         let size = names.len();
-        let len = if size == 0 { 0 } else { size * (size - 1) / 2 };
-        let mut matrix = CondensedMatrix::from_vec(size, vec![missing; len])?;
+        let mut matrix = CondensedMatrix::new(size);
+        matrix.data_mut().fill(missing);
+        let len = matrix.data().len();
         let mut diags = vec![same; size];
         let mut seen_pairs: Vec<bool> = vec![false; len];
         let mut seen_self_pairs: HashSet<usize> = HashSet::new();

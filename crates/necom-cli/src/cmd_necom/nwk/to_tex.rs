@@ -46,8 +46,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
 
     let out_string = if args.get_flag("forest") {
-        let mut reader = crate::libs::io::reader(infile)
-            .with_context(|| format!("Failed to open reader for {}", infile))?;
+        let mut reader = crate::libs::io::reader(infile)?;
         let mut s = String::new();
         reader
             .read_to_string(&mut s)
@@ -140,8 +139,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     template.replace_range(style_begin..style_after_end, &style_replacement);
 
     let outfile = crate::libs::args::get_outfile(args);
-    let mut writer = crate::libs::io::writer(outfile)
-        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    let mut writer = crate::libs::io::writer(outfile)?;
 
     writer.write_all(template.as_ref())?;
 

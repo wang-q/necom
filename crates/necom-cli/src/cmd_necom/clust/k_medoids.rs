@@ -1,4 +1,3 @@
-use anyhow::Context;
 use clap::{ArgMatches, Command};
 use std::io::Write;
 
@@ -92,8 +91,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         opt_format,
     );
 
-    let mut writer = crate::libs::io::writer(outfile)
-        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    let mut writer = crate::libs::io::writer(outfile)?;
     writer.write_all(out.as_bytes())?;
 
     writer.flush()?;

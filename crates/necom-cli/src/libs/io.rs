@@ -9,23 +9,36 @@ use std::fs::File;
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::Path;
 
+use anyhow::Context;
+
 /// Open a buffered reader for a file, or stdin when `infile` is `"stdin"`.
+///
+/// The error names the path. Forty-odd call sites used to add their own
+/// "Failed to open reader for ..." context and the rest added none, so a
+/// missing file reached the user as a bare "No such file or directory" as
+/// often as not. One message, generated here, is the only one.
 pub fn reader<P: AsRef<Path>>(infile: P) -> anyhow::Result<Box<dyn BufRead>> {
     let infile = infile.as_ref();
     if infile.as_os_str() == "stdin" {
         Ok(Box::new(BufReader::new(io::stdin())))
     } else {
-        Ok(Box::new(BufReader::new(File::open(infile)?)))
+        let file = File::open(infile)
+            .with_context(|| format!("cannot open {} for reading", infile.display()))?;
+        Ok(Box::new(BufReader::new(file)))
     }
 }
 
 /// Open a writer for a file, or stdout when `outfile` is `"stdout"`.
+///
+/// Reports the path on failure, for the same reason as [`reader`].
 pub fn writer<P: AsRef<Path>>(outfile: P) -> anyhow::Result<Box<dyn Write>> {
     let outfile = outfile.as_ref();
     if outfile.as_os_str() == "stdout" {
         Ok(Box::new(io::stdout()))
     } else {
-        Ok(Box::new(File::create(outfile)?))
+        let file = File::create(outfile)
+            .with_context(|| format!("cannot open {} for writing", outfile.display()))?;
+        Ok(Box::new(file))
     }
 }
 
@@ -34,10 +47,12 @@ pub fn writer<P: AsRef<Path>>(outfile: P) -> anyhow::Result<Box<dyn Write>> {
 pub fn read_lines<P: AsRef<Path>>(
     path: P,
 ) -> anyhow::Result<impl Iterator<Item = anyhow::Result<String>>> {
+    let path = path.as_ref();
+    let label = path.display().to_string();
     let reader = reader(path)?;
-    Ok(reader
-        .lines()
-        .map(|r| r.map_err(|e| anyhow::anyhow!("failed to read line: {}", e))))
+    Ok(reader.lines().map(move |line| {
+        line.map_err(|e| anyhow::anyhow!("failed to read a line from {label}: {e}"))
+    }))
 }
 
 /// Read whitespace-delimited names from a file or stdin.

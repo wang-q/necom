@@ -1,4 +1,3 @@
-use anyhow::Context;
 use clap::{ArgMatches, Command};
 use std::io::Write;
 
@@ -25,8 +24,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // 2. Load Graph & Clustering (before opening writer so input failures do
     //    not truncate the output file).
-    let reader = crate::libs::io::reader(infile)
-        .with_context(|| format!("Failed to open reader for {}", infile))?;
+    let reader = crate::libs::io::reader(infile)?;
     let (names_vec, mut scc) = necom::clust::connected_components(reader)?;
 
     // 3. Output
@@ -35,8 +33,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             c.first().copied()
         });
 
-    let mut writer = crate::libs::io::writer(outfile)
-        .with_context(|| format!("Failed to open writer for {}", outfile))?;
+    let mut writer = crate::libs::io::writer(outfile)?;
     writer.write_all(out.as_bytes())?;
 
     writer.flush()?;

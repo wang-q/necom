@@ -34,8 +34,7 @@ pub fn spawn_writer_and_pool(
 
     let output = outfile.to_string();
     let writer_thread = std::thread::spawn(move || {
-        let mut writer = crate::libs::io::writer(&output)
-            .with_context(|| format!("failed to open writer for {}", output))?;
+        let mut writer = crate::libs::io::writer(&output)?;
         for result in receiver {
             writer
                 .write_all(result.as_bytes())

@@ -119,8 +119,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     // Read taxonomy TSV
     run_cmd!(info "==> Read taxonomy TSV")?;
 
-    let taxon_reader = crate::libs::io::reader(&abs_taxon)
-        .with_context(|| format!("Failed to open reader for {}", abs_taxon))?;
+    let taxon_reader = crate::libs::io::reader(&abs_taxon)?;
     let taxon_table = necom::phylo::read_taxonomy(taxon_reader, &ranks, &leaf_names)?;
     let taxon_map = taxon_table.taxon_map;
     let all_groups = taxon_table.all_groups;
@@ -174,8 +173,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
             }
 
             // Write node list to a reusable file
-            let mut writer = crate::libs::io::writer("nodes.txt")
-                .with_context(|| "Failed to open writer for nodes.txt")?;
+            let mut writer = crate::libs::io::writer("nodes.txt")?;
             for node in &nodes_in_group {
                 writeln!(writer, "{}", node)?;
             }
@@ -228,8 +226,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     // Only persist condensed.tsv to tempdir when --map is requested; otherwise
     // the file is unused and writing it is pure I/O waste.
     if args.get_flag("map") {
-        let mut writer = crate::libs::io::writer("condensed.tsv")
-            .with_context(|| "Failed to open writer for condensed.tsv")?;
+        let mut writer = crate::libs::io::writer("condensed.tsv")?;
         for line in condensed.iter() {
             writeln!(writer, "{}", line)?;
         }

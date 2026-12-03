@@ -1,4 +1,4 @@
-use anyhow::{Context, Result};
+use anyhow::Result;
 use clap::{ArgMatches, Command};
 use necom::clust::ClusterFormat;
 use necom::cut::{
@@ -200,8 +200,7 @@ impl<'a> OutputOptions<'a> {
 /// Write formatted clusters to the configured output destination.
 pub fn write_clusters(clusters: &[cut::Cluster], opts: &OutputOptions) -> Result<()> {
     let output = cut::format_clusters(clusters, opts.format);
-    let mut writer = crate::libs::io::writer(opts.outfile)
-        .with_context(|| format!("Failed to open writer for {}", opts.outfile))?;
+    let mut writer = crate::libs::io::writer(opts.outfile)?;
     writer.write_all(output.as_bytes())?;
     Ok(())
 }
@@ -209,10 +208,7 @@ pub fn write_clusters(clusters: &[cut::Cluster], opts: &OutputOptions) -> Result
 /// Open the `--stats-out` writer for scan commands.
 pub fn init_stats_writer(args: &ArgMatches) -> Result<Option<Box<dyn Write>>> {
     if let Some(stats_file) = args.get_one::<String>("stats_out") {
-        let w = Box::new(
-            crate::libs::io::writer(stats_file)
-                .with_context(|| format!("Failed to open writer for {}", stats_file))?,
-        );
+        let w = crate::libs::io::writer(stats_file)?;
         Ok(Some(w))
     } else {
         Ok(None)
