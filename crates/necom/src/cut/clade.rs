@@ -6,7 +6,9 @@ use std::collections::HashMap;
 
 /// TreeCluster: Max pairwise distance in clade <= threshold
 ///
-/// Errors when `threshold` is negative or not finite.
+/// # Errors
+///
+/// Returns an error if `threshold` is negative or not finite.
 pub fn cut_max_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
     ensure_threshold("max-clade", threshold)?;
 
@@ -89,7 +91,9 @@ pub fn cut_max_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
 
 /// Cut tree where average pairwise distance in cluster <= threshold.
 ///
-/// Errors when `threshold` is negative or not finite.
+/// # Errors
+///
+/// Returns an error if `threshold` is negative or not finite.
 pub fn cut_avg_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
     ensure_threshold("avg-clade", threshold)?;
 
@@ -128,7 +132,9 @@ pub fn cut_avg_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
 
 /// Cut tree based on median pairwise distance in clade.
 ///
-/// Errors when `threshold` is negative or not finite.
+/// # Errors
+///
+/// Returns an error if `threshold` is negative or not finite.
 pub fn cut_median_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
     ensure_threshold("med-clade", threshold)?;
 
@@ -265,7 +271,9 @@ pub fn cut_median_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
 
 /// Cut tree based on sum of branch lengths in clade.
 ///
-/// Errors when `threshold` is negative or not finite.
+/// # Errors
+///
+/// Returns an error if `threshold` is negative or not finite.
 pub fn cut_sum_branch(tree: &Tree, threshold: f64) -> Result<Partition> {
     ensure_threshold("sum-branch", threshold)?;
 

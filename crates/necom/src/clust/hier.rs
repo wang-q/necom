@@ -1,3 +1,16 @@
+//! Agglomerative hierarchical clustering.
+//!
+//! Two implementations share the same step output: the primitive O(N^3) loop
+//! and the nearest-neighbor chain O(N^2) loop. The chain version keeps a few
+//! `expect`s for invariants of its own ("the chain is non-empty after a
+//! refill", "the last two entries are a reciprocal nearest-neighbor pair").
+//! They are unreachable from outside: the chain length is derived from the
+//! condensed buffer, and that buffer only exists through
+//! [`CondensedMatrix`], whose constructor rejects a value count that does not
+//! match `n * (n - 1) / 2`. A [`MatrixView`] whose `size()` and `get_or()`
+//! disagree is copied into such a buffer first (see [`linkage_with_algo`]), so
+//! the data is consistent before the chain runs.
+
 use crate::pairmat::{get_condensed_index, CondensedMatrix, MatrixView};
 use crate::phylo::tree::Tree;
 
@@ -86,6 +99,7 @@ pub struct Step {
 
 /// Algorithm implementation to use for hierarchical clustering.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Algorithm {
     /// Primitive O(N^3) agglomerative algorithm.
     Primitive,
@@ -99,6 +113,13 @@ pub enum Algorithm {
 ///
 /// Returns a list of steps (merges) forming the dendrogram.
 /// The length of the result will be N-1 for a matrix of size N.
+///
+/// # Errors
+///
+/// Never in practice for a consistent [`MatrixView`]: the matrix is copied into
+/// a condensed buffer sized from `size()`, and that buffer's length check
+/// cannot fail. The `Result` is kept so a future matrix source can be rejected
+/// instead of panicking.
 pub fn linkage<M>(matrix: &M, method: Linkage) -> anyhow::Result<Vec<Step>>
 where
     M: MatrixView<f32>,
@@ -107,6 +128,10 @@ where
 }
 
 /// Perform hierarchical clustering with explicit algorithm selection.
+///
+/// # Errors
+///
+/// Same as [`linkage`]: none for a consistent [`MatrixView`].
 pub fn linkage_with_algo<M>(
     matrix: &M,
     method: Linkage,
@@ -351,6 +376,11 @@ fn sort_and_relabel(steps: &mut Vec<Step>, n: usize) {
 ///
 /// The resulting tree is rooted at the last merge.
 /// Branch lengths are derived from merge heights.
+///
+/// # Errors
+///
+/// Returns an error if `steps` holds more merges than `names` can produce
+/// (`steps.len() > names.len()`), which would index past the cluster table.
 pub fn to_tree(steps: &[Step], names: &[String]) -> anyhow::Result<Tree> {
     let mut tree = Tree::new();
     let n = names.len();

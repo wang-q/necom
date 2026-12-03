@@ -3,6 +3,7 @@
 use super::super::Tree;
 use crate::phylo::node::NodeId;
 use crate::phylo::parser::is_newick_reserved;
+use anyhow::Context;
 use std::fmt::Write as _;
 use std::fs::File;
 use std::io::{BufReader, Read};
@@ -13,6 +14,11 @@ use std::path::Path;
 /// The whole input is consumed before parsing, so only [`Read`] is required;
 /// the returned `Vec` holds one `Tree` per top-level Newick expression, in
 /// input order.
+///
+/// # Errors
+///
+/// Returns an error if the stream cannot be read, or if the content is not
+/// valid Newick (see [`Tree::from_newick_multi`]).
 pub fn from_reader<R: Read>(mut reader: R) -> anyhow::Result<Vec<Tree>> {
     let mut newick = String::new();
     reader
@@ -22,6 +28,18 @@ pub fn from_reader<R: Read>(mut reader: R) -> anyhow::Result<Vec<Tree>> {
 }
 
 /// Reads every tree in the file.
+///
+/// A Newick file may hold several top-level expressions, so the result is a
+/// `Vec` in input order rather than a single tree.
+///
+/// The returned [`anyhow::Error`] keeps the underlying
+/// [`TreeError`](crate::phylo::TreeError) reachable: `downcast_ref::<TreeError>()`
+/// distinguishes a syntax failure from an I/O failure.
+///
+/// # Errors
+///
+/// Returns an error if the file cannot be opened or read, or if the content is
+/// not valid Newick.
 ///
 /// # Example
 /// ```
@@ -38,7 +56,7 @@ pub fn from_file<P: AsRef<Path>>(infile: P) -> anyhow::Result<Vec<Tree>> {
     let infile = infile.as_ref();
     let reader = BufReader::new(File::open(infile)?);
     from_reader(reader)
-        .map_err(|e| anyhow::anyhow!("failed to parse '{}': {}", infile.display(), e))
+        .with_context(|| format!("failed to parse '{}'", infile.display()))
 }
 
 /// Serialize tree to Newick string.
@@ -445,21 +463,29 @@ mod tests {
             f.write_all(b"((A,B);").unwrap();
         }
 
-        let err = from_file(path.to_str().unwrap()).unwrap_err().to_string();
+        // The path is the outer context, so the reason only shows up when the
+        // whole chain is rendered (`{:#}`), which is also what a `main`
+        // returning `anyhow::Result` prints.
+        let err = from_file(path.to_str().unwrap()).unwrap_err();
+        let chain = format!("{:#}", err);
         assert!(
-            err.contains("line"),
+            chain.contains("line"),
             "error should contain line info: {}",
-            err
+            chain
         );
         assert!(
-            err.contains("column"),
+            chain.contains("column"),
             "error should contain column info: {}",
-            err
+            chain
         );
         assert!(
-            err.contains("Snippet"),
+            chain.contains("Snippet"),
             "error should contain snippet: {}",
-            err
+            chain
+        );
+        assert!(
+            err.downcast_ref::<crate::phylo::TreeError>().is_some(),
+            "the typed parser error must survive the path context"
         );
 
         let _ = std::fs::remove_file(&path);
@@ -470,7 +496,7 @@ mod tests {
         let path = std::env::temp_dir().join("necom_test_empty.nwk");
         std::fs::write(&path, "").unwrap();
 
-        let err = from_file(path.to_str().unwrap()).unwrap_err().to_string();
+        let err = format!("{:#}", from_file(path.to_str().unwrap()).unwrap_err());
         assert!(
             err.contains("no trees found: the input is empty"),
             "error should name the empty input: {}",

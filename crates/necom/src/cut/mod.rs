@@ -35,6 +35,7 @@ pub use simple::{cut_height, cut_k, cut_root_dist};
 
 /// A fully resolved tree-cut request. Callers resolve their own options into
 /// this type and let `dispatch_cut` execute the corresponding algorithm.
+#[derive(Debug)]
 #[non_exhaustive]
 pub enum CutSpec {
     /// Dynamic Tree Cut.
@@ -46,6 +47,12 @@ pub enum CutSpec {
 }
 
 /// Execute the cut specified by `spec` on `tree`.
+///
+/// # Errors
+///
+/// Propagates the error of the chosen strategy: an invalid scalar parameter, a
+/// `LeafDist*` threshold above the tree's leaf depth, a hybrid cut whose matrix
+/// misses leaf names, or a node id that stops resolving.
 pub fn dispatch_cut(tree: &Tree, spec: CutSpec) -> Result<Partition> {
     match spec {
         CutSpec::DynamicTree(opts) => cut_dynamic_tree(tree, opts),
@@ -64,6 +71,12 @@ pub fn dispatch_cut(tree: &Tree, spec: CutSpec) -> Result<Partition> {
 /// # Returns
 ///
 /// A `Result` containing the `Partition` or an error message.
+///
+/// # Errors
+///
+/// Returns an error for an invalid parameter — `K` below 1, a negative or
+/// non-finite threshold, `Inconsistent` with a depth below 2 — even when the
+/// tree is empty, so a bad request never reads as "no clusters".
 pub fn cut(tree: &Tree, method: Method) -> Result<Partition> {
     if tree.is_empty() {
         // Validate before the shortcut: an empty tree used to mask a NaN or
@@ -96,6 +109,12 @@ pub fn cut(tree: &Tree, method: Method) -> Result<Partition> {
 /// corresponding leaf-depth statistic. Scanners use this to reject an invalid
 /// range before opening an output file, instead of running a full cut whose
 /// result is discarded.
+///
+/// # Errors
+///
+/// Returns the same errors as [`cut`]: an invalid scalar parameter, or a
+/// `LeafDist*` threshold above the tree's corresponding leaf-depth statistic.
+/// An empty tree accepts every scalar-valid method.
 pub fn validate_method(tree: &Tree, method: &Method) -> Result<()> {
     validate_scalar_params(method)?;
     if tree.is_empty() {
@@ -310,6 +329,10 @@ const SUPPORT_FILTER_SENTINEL: f64 = 1e20;
 /// `balance::compute_avg_clade_distances`, `query::get_height`, etc. — maps
 /// non-finite lengths to `0.0`, which would silently disable the filter for
 /// `avg-clade`/`inconsistent`/`dynamic`/`hybrid` cut methods.
+///
+/// # Errors
+///
+/// Returns an error if `threshold` is negative or not finite.
 pub fn apply_support_filter(tree: &mut Tree, threshold: f64) -> Result<()> {
     if !threshold.is_finite() || threshold < 0.0 {
         anyhow::bail!(

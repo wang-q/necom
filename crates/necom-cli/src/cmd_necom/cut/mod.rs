@@ -542,8 +542,7 @@ mod tests {
         };
         let err = builder
             .build()
-            .err()
-            .expect("hybrid without a matrix must fail");
+            .expect_err("hybrid without a matrix must fail");
         assert_eq!(err.to_string(), "dynamic-hybrid requires a distance matrix");
     }
 }

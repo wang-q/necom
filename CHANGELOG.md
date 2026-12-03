@@ -2,6 +2,19 @@
 
 ## Unreleased - ReleaseDate
 
+### Breaking Changes
+
+*   `Algorithm`, `ScoreMode`, `ScoreConversion`, `EpsCriterion`, and `TreeError`
+    are `#[non_exhaustive]`, so a downstream `match` over them needs a `_` arm.
+    The variants themselves are unchanged: `TreeError` keeps `ParseError` and
+    `LogicError`.
+*   `Tree::from_file` (and the re-exported `phylo::tree::from_file`) attach the
+    file path as `anyhow` context instead of formatting the parser error into a
+    string. `Display` therefore prints the path and the reason moves into the
+    error chain (`{:#}`, which is what `main` returning `anyhow::Result`
+    prints). In exchange, `downcast_ref::<TreeError>()` now recovers the parser
+    error, so a syntax failure is distinguishable from an I/O failure.
+
 ### Changed
 
 *   Unified the library's API style before the first release. `clust`, `cut`,
@@ -175,6 +188,14 @@
 
 ### Added
 
+*   Every public type derives `Debug`, including `FeatureVector`, `KMedoids`,
+    `ScanRow`, `TreeDistance`, `CutSpec`, and `EvalTarget` (the one type with a
+    hand-written impl, because it holds a `&dyn DistanceMatrix`). A new
+    integration test, `tests/api_assertions.rs`, pins `Send + Sync` for the
+    public types at compile time.
+*   Every public function that returns a `Result` documents its failure modes
+    under `# Errors`. Functions that cannot fail in practice say so and explain
+    why the `Result` is kept.
 *   `eval::evaluate_overlap` scores two partitions on the samples they share, so
     partitions that label partly different sample sets can be compared without
     narrowing the maps by hand. Partitions that share no sample are an `Err`.

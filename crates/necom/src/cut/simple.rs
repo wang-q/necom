@@ -7,6 +7,10 @@ use anyhow::Result;
 ///
 /// When `k` is greater than or equal to the number of leaves, every leaf
 /// becomes its own cluster (no error is returned).
+///
+/// # Errors
+///
+/// Returns an error if `k` is zero, or if the tree has no root.
 pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
     if k == 0 {
         anyhow::bail!("K must be >= 1");
@@ -150,23 +154,29 @@ pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
     }
 
     // Renumber from 1 so that the root cluster (id 0) and any cluster that lost
-    // all of its leaves do not leave gaps.
-    let mut used: Vec<usize> = assignment.values().copied().collect();
-    used.sort_unstable();
-    used.dedup();
-    let renumbered = assignment
-        .into_iter()
-        .map(|(leaf, cid)| {
-            let new_cid = used.binary_search(&cid).expect("cluster id recorded") + 1;
-            (leaf, new_cid)
-        })
-        .collect();
-    Partition::from_raw_assignment(renumbered)
+    // all of its leaves do not leave gaps. Sorting by the old id and bumping the
+    // counter on every change gives the same ranks as a lookup in the sorted
+    // distinct list, without an index that the assignment itself guarantees.
+    let mut entries: Vec<_> = assignment.into_iter().collect();
+    entries.sort_unstable_by_key(|&(_, cid)| cid);
+    let mut new_id = 0;
+    let mut previous: Option<usize> = None;
+    for (_, cid) in entries.iter_mut() {
+        if previous != Some(*cid) {
+            new_id += 1;
+            previous = Some(*cid);
+        }
+        *cid = new_id;
+    }
+    Partition::from_raw_assignment(entries.into_iter().collect())
 }
 
 /// Cut tree at specific height (distance from leaves)
 ///
-/// Errors when `h` is negative or not finite.
+/// # Errors
+///
+/// Returns an error if `h` is negative or not finite, or if the tree has no
+/// root.
 pub fn cut_height(tree: &Tree, h: f64) -> Result<Partition> {
     ensure_threshold("height", h)?;
 
@@ -206,7 +216,10 @@ pub fn cut_height(tree: &Tree, h: f64) -> Result<Partition> {
 
 /// Cut tree at specific distance from root
 ///
-/// Errors when `d` is negative or not finite.
+/// # Errors
+///
+/// Returns an error if `d` is negative or not finite, or if the tree has no
+/// root.
 pub fn cut_root_dist(tree: &Tree, d: f64) -> Result<Partition> {
     ensure_threshold("root-dist", d)?;
 

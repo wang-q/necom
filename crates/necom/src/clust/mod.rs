@@ -36,6 +36,11 @@ use std::io::BufRead;
 ///
 /// Returns `(names, components)` where `names[i]` is the i-th node's name and
 /// `components` is a Vec of Vecs of node indices (one Vec per component).
+///
+/// # Errors
+///
+/// Returns an error if the reader fails, or if a line has fewer than two
+/// tab-separated columns. Blank lines and lines starting with `#` are skipped.
 pub fn connected_components<R: BufRead>(
     reader: R,
 ) -> Result<(Vec<String>, Vec<Vec<usize>>)> {

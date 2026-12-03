@@ -7,6 +7,7 @@ use crate::pairmat::NamedMatrix;
 use anyhow::Result;
 
 /// Internal metrics for one epsilon value.
+#[derive(Debug)]
 pub struct ScanRow {
     /// Epsilon value.
     pub eps: f32,
@@ -22,6 +23,8 @@ pub struct ScanRow {
 }
 
 /// Criterion for selecting the best epsilon.
+#[derive(Debug)]
+#[non_exhaustive]
 pub enum EpsCriterion {
     /// Highest silhouette score.
     Silhouette,
@@ -44,6 +47,12 @@ impl EpsCriterion {
 }
 
 /// Expand a scan range into epsilon values, including the explicit endpoint.
+///
+/// # Errors
+///
+/// Returns an error if the step count is not a finite non-negative number below
+/// the scan limit, which covers a non-positive `step`, `NaN` bounds, and ranges
+/// wider than the configured maximum.
 pub fn eps_values(start: f64, end: f64, step: f64) -> Result<Vec<f32>> {
     let n_steps_f = ((end - start) / step).floor();
     if !n_steps_f.is_finite() || n_steps_f < 0.0 || n_steps_f >= MAX_SCAN_STEPS as f64 {
@@ -71,6 +80,11 @@ pub fn eps_values(start: f64, end: f64, step: f64) -> Result<Vec<f32>> {
 }
 
 /// Run DBSCAN over `eps_values` and compute internal metrics for each value.
+///
+/// # Errors
+///
+/// Returns an error if any epsilon is non-positive or `NaN`, or if
+/// `min_points` is zero (see [`Dbscan::new`]).
 pub fn scan(
     matrix: &NamedMatrix,
     eps_values: &[f32],
@@ -101,6 +115,11 @@ pub fn scan(
 }
 
 /// Run DBSCAN at `eps` and return the flat clusters (noise as singletons).
+///
+/// # Errors
+///
+/// Returns an error if `eps` is non-positive or `NaN`, or if `min_points` is
+/// zero (see [`Dbscan::new`]).
 pub fn cluster_at(
     matrix: &NamedMatrix,
     eps: f32,

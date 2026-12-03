@@ -3,6 +3,19 @@
 //! Provides the core `Tree` type plus modules for traversal, topology
 //! operations, statistics, and queries.
 //!
+//! # Supported submodules
+//!
+//! [`algo`](crate::phylo::tree::algo), [`balance`](crate::phylo::tree::balance),
+//! [`distance`](crate::phylo::tree::distance), [`ops`](crate::phylo::tree::ops), [`query`](crate::phylo::tree::query),
+//! [`stat`](crate::phylo::tree::stat), [`support`](crate::phylo::tree::support), and
+//! [`traversal`](crate::phylo::tree::traversal) are public API, not internals. The `Tree`
+//! methods are thin wrappers around them, so both entry points are supported:
+//! use a method when the tree is the subject, and a free function when the same
+//! operation has to be applied without a `Tree` receiver. Crates that already
+//! call `necom::phylo::tree::ops::…` from their own code (the CLI does) are on a
+//! supported path; these modules will not be made private without a documented
+//! deprecation window.
+//!
 //! Format I/O is re-exported from this module rather than exposed as a
 //! submodule. Both a method and a free function exist for most formats: use
 //! the method (`tree.to_newick()`) for a single tree, and the free function
@@ -496,6 +509,21 @@ impl Tree {
     }
 
     /// Read Newick trees from a file.
+    ///
+    /// Reads every tree in the file: a Newick file may hold several top-level
+    /// expressions, so the result is a `Vec` in input order rather than a single
+    /// tree. Use [`Tree::from_newick`] when the input is known to hold exactly
+    /// one tree.
+    ///
+    /// The returned `anyhow::Error` keeps the underlying
+    /// [`TreeError`](crate::phylo::TreeError) reachable through
+    /// `downcast_ref::<TreeError>()`, which separates a syntax failure from an
+    /// I/O failure.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the file cannot be opened or read, or if the content
+    /// is not valid Newick.
     pub fn from_file<P: AsRef<std::path::Path>>(infile: P) -> anyhow::Result<Vec<Tree>> {
         io::from_file(infile)
     }

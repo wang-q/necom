@@ -217,6 +217,12 @@ impl ScoringMatrix<f32> {
     /// Self-pairs default to `same`; missing pairs default to `missing`.
     /// Parsed entries are stored as numeric indices rather than strings to keep
     /// peak memory low for large inputs.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the reader fails. Malformed rows, duplicate pairs,
+    /// and conflicting scores are skipped or resolved last-value-wins with a
+    /// warning rather than rejected.
     pub fn from_pair_scores_reader<R: BufRead>(
         reader: R,
         same: f32,
@@ -255,6 +261,10 @@ impl ScoringMatrix<f32> {
     /// pairwise TSV file.
     ///
     /// Self-pairs default to `same`; missing pairs default to `missing`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the file cannot be opened or read.
     pub fn from_pair_scores<P: AsRef<std::path::Path>>(
         infile: P,
         same: f32,

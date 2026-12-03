@@ -40,6 +40,7 @@ pub use partition::{
 };
 
 use std::collections::HashMap;
+use std::fmt;
 use std::io::Write;
 
 /// Item name -> cluster label.
@@ -57,7 +58,24 @@ pub enum EvalTarget<'a> {
     Coords(&'a Coordinates),
 }
 
+impl fmt::Debug for EvalTarget<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::External(labels) => f.debug_tuple("External").field(labels).finish(),
+            // `dyn DistanceMatrix` has no `Debug` bound; the trait object is
+            // named rather than skipped so the output stays self-explanatory.
+            Self::Matrix(_) => f.write_str("Matrix(<dyn DistanceMatrix>)"),
+            Self::Coords(coords) => f.debug_tuple("Coords").field(coords).finish(),
+        }
+    }
+}
+
 /// Run single evaluation of `p1` against `target`. Writes header + one row.
+///
+/// # Errors
+///
+/// Returns an error if an external evaluation rejects the pair of partitions
+/// (different sample sets, or no shared sample), or if `writer` fails.
 pub fn run_single<W: Write>(
     p1: &LabelMap,
     target: EvalTarget<'_>,
@@ -89,6 +107,11 @@ pub fn run_single<W: Write>(
 
 /// Run batch evaluation. Writes a dynamic header (Group + each target's metric
 /// names) followed by one row per batch group.
+///
+/// # Errors
+///
+/// Returns an error if `targets` is empty, if an external evaluation rejects a
+/// group's partitions, or if `writer` fails.
 pub fn run_batch<W: Write>(
     batches: Vec<(String, LabelMap)>,
     targets: &[EvalTarget<'_>],

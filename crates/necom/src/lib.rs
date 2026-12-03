@@ -40,6 +40,26 @@
 //! The same pipeline is available as `necom clust hier`. See `docs/library.md`
 //! in the repository for a longer guide, including the `NodeId` invalidation
 //! rules that apply after [`Tree::compact`](phylo::tree::Tree::compact).
+//!
+//! # Errors
+//!
+//! Fallible functions return `anyhow::Result`, so callers can use `?` without
+//! naming an error type. Newick parsing is the one typed exception: those
+//! entry points return [`TreeError`](phylo::TreeError), and
+//! [`Tree::from_file`](phylo::tree::Tree::from_file) keeps it reachable inside
+//! the `anyhow::Error`, so a caller can tell a syntax error from an I/O error.
+//!
+//! ```
+//! use necom::phylo::{Tree, TreeError};
+//!
+//! let dir = tempfile::tempdir()?;
+//! let path = dir.path().join("bad.nwk");
+//! std::fs::write(&path, "(A,B")?;
+//!
+//! let err = Tree::from_file(&path).unwrap_err();
+//! assert!(err.downcast_ref::<TreeError>().is_some());
+//! # Ok::<(), anyhow::Error>(())
+//! ```
 
 pub mod clust;
 /// Tree-to-partition cutting strategies and the partition type.

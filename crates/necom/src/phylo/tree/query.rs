@@ -4,6 +4,11 @@ use super::Tree;
 use crate::phylo::node::{Node, NodeId};
 
 /// Return the path from root to `id` (inclusive).
+///
+/// # Errors
+///
+/// Returns an error if `id` does not resolve, if the walk hits a cycle, or if
+/// the node turns out to be detached from the root.
 pub fn get_path_from_root(tree: &Tree, id: NodeId) -> anyhow::Result<Vec<NodeId>> {
     let mut path = Vec::new();
     let mut current = id;
@@ -43,6 +48,10 @@ pub fn get_path_from_root(tree: &Tree, id: NodeId) -> anyhow::Result<Vec<NodeId>
 }
 
 /// Find Lowest Common Ancestor (LCA) of two nodes.
+///
+/// # Errors
+///
+/// Returns an error if either id does not resolve or is detached from the root.
 pub fn get_common_ancestor(tree: &Tree, a: NodeId, b: NodeId) -> anyhow::Result<NodeId> {
     let path_a = get_path_from_root(tree, a)?;
     let path_b = get_path_from_root(tree, b)?;
@@ -63,6 +72,10 @@ pub fn get_common_ancestor(tree: &Tree, a: NodeId, b: NodeId) -> anyhow::Result<
 }
 
 /// Find the Lowest Common Ancestor (LCA) of multiple nodes.
+///
+/// # Errors
+///
+/// Returns an error if `nodes` is empty, or if a node id does not resolve.
 pub fn get_lca(tree: &Tree, nodes: &[NodeId]) -> anyhow::Result<NodeId> {
     if nodes.is_empty() {
         anyhow::bail!("Cannot find LCA of empty node set");
@@ -76,6 +89,11 @@ pub fn get_lca(tree: &Tree, nodes: &[NodeId]) -> anyhow::Result<NodeId> {
 
 /// Calculate distance between two nodes.
 /// Returns (weighted_distance, topological_distance).
+///
+/// # Errors
+///
+/// Returns an error if either id does not resolve, if the two nodes are not
+/// connected through a common ancestor, or if a cycle is found on the path.
 pub fn get_distance(tree: &Tree, a: NodeId, b: NodeId) -> anyhow::Result<(f64, usize)> {
     let lca = get_common_ancestor(tree, a, b)?;
 
@@ -121,6 +139,10 @@ pub fn get_distance(tree: &Tree, a: NodeId, b: NodeId) -> anyhow::Result<(f64, u
 ///
 /// `weighted = true` returns the sum of branch lengths along the path;
 /// `false` returns the number of edges.
+///
+/// # Errors
+///
+/// Same as [`get_distance`].
 pub fn node_distance_in(
     tree: &Tree,
     a: NodeId,
@@ -138,6 +160,10 @@ pub fn node_distance_in(
 /// non-root branch length use the sum of branch lengths, cladograms use the
 /// number of edges. Loops should call [`node_distance_in`] with a unit
 /// computed once, so that a single tree never mixes the two units.
+///
+/// # Errors
+///
+/// Same as [`get_distance`].
 pub fn node_distance(tree: &Tree, a: NodeId, b: NodeId) -> anyhow::Result<f64> {
     let weighted = super::stat::has_branch_lengths(tree);
     node_distance_in(tree, a, b, weighted)

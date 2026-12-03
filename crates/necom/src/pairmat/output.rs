@@ -63,6 +63,10 @@ fn truncate_strict_name(name: &str) -> &str {
 /// `write_phylip_matrix` calls this before writing. Command layers that can
 /// emit `Strict` should call it before opening the output writer so a name
 /// collision cannot truncate an existing file.
+///
+/// # Errors
+///
+/// Returns an error if two names share their first 10 bytes.
 pub fn check_strict_names(m: &NamedMatrix) -> anyhow::Result<()> {
     let mut seen: HashMap<&str, &str> = HashMap::new();
     for name in m.get_names().iter().take(m.size()) {
@@ -87,6 +91,11 @@ pub fn check_strict_names(m: &NamedMatrix) -> anyhow::Result<()> {
 ///
 /// `Strict` truncates names to 10 bytes; if two names become identical after
 /// truncation, an error is returned instead of writing ambiguous rows.
+///
+/// # Errors
+///
+/// Returns an error if `fmt` is [`MatrixFormat::Strict`] and two names collide
+/// after truncation, or if `writer` fails.
 pub fn write_phylip_matrix<W: Write>(
     m: &NamedMatrix,
     fmt: MatrixFormat,
@@ -145,6 +154,12 @@ pub fn write_phylip_matrix<W: Write>(
 /// Write a submatrix restricted to `names`. Returns the list of names not found in `m`.
 ///
 /// `precision` controls decimal places; `None` prints raw values.
+///
+/// # Errors
+///
+/// Returns an error if `writer` fails. Names absent from `m` are returned as
+/// the second element and duplicated names are skipped with a warning, so
+/// neither is an error.
 pub fn write_subset<W: Write>(
     m: &NamedMatrix,
     names: &[String],
@@ -194,6 +209,12 @@ pub fn write_subset<W: Write>(
 ///
 /// Builds an index map once (O(N)) so the nested pairwise loop uses direct `get(i, j)`
 /// indexing instead of repeated `get_by_name` hash lookups (O(N^2) lookups avoided).
+///
+/// # Errors
+///
+/// Returns an error if fewer than two names are common to both matrices, or if
+/// a common name cannot be resolved to an index (only reachable if a matrix's
+/// name index disagrees with its own name list).
 pub fn extract_common_lower_triangle(
     m1: &NamedMatrix,
     m2: &NamedMatrix,
@@ -216,16 +237,16 @@ pub fn extract_common_lower_triangle(
 
     // Pre-compute (idx_in_m1, idx_in_m2) for each common name so the O(N^2)
     // pairwise loop uses direct indexing instead of hash lookups.
-    let indices: Vec<(usize, usize)> = common_names
-        .iter()
-        .map(|name| {
-            // Safety: names come from the intersection of both matrices, so both
-            // lookups must succeed.
-            let i1 = m1.get_index(name).expect("common name missing in m1");
-            let i2 = m2.get_index(name).expect("common name missing in m2");
-            (i1, i2)
-        })
-        .collect();
+    let mut indices: Vec<(usize, usize)> = Vec::with_capacity(common_names.len());
+    for name in &common_names {
+        let i1 = m1
+            .get_index(name)
+            .ok_or_else(|| anyhow::anyhow!("common name missing in m1: {}", name))?;
+        let i2 = m2
+            .get_index(name)
+            .ok_or_else(|| anyhow::anyhow!("common name missing in m2: {}", name))?;
+        indices.push((i1, i2));
+    }
 
     let n = common_names.len();
     let mut values1 = Vec::with_capacity(n * (n - 1) / 2);

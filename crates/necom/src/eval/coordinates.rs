@@ -23,6 +23,10 @@ impl Coordinates {
     /// Validates that every vector has the same dimension so that downstream
     /// Euclidean-distance calculations cannot silently truncate mismatched
     /// lengths.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if two vectors differ in length.
     pub fn new(data: HashMap<String, Vec<f64>>) -> anyhow::Result<Self> {
         let dim = data.values().next().map(|v| v.len()).unwrap_or(0);
         for (name, vec) in &data {
@@ -55,6 +59,15 @@ impl Coordinates {
 
     /// Load coordinates from a reader.
     /// Format: Name `tab` Val1 `tab` Val2 `tab` Val3 ... (pure TSV)
+    ///
+    /// Blank lines and lines starting with `#` are skipped.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the reader fails, if a row does not match
+    /// `Name<tab>Val1<tab>Val2...`, if a value is not a finite number, if a
+    /// sample name repeats, if the input holds no data row, or if the rows
+    /// disagree on dimension.
     pub fn from_reader<R: BufRead>(reader: R) -> anyhow::Result<Self> {
         let mut data = HashMap::new();
         let mut dim = 0;
@@ -119,6 +132,11 @@ impl Coordinates {
     }
 
     /// Load coordinates from a FeatureVector file.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the file cannot be opened or read, or for any reason
+    /// listed on [`Coordinates::from_reader`].
     pub fn from_path<P: AsRef<Path>>(path: P) -> anyhow::Result<Self> {
         let reader = BufReader::new(File::open(path)?);
         Self::from_reader(reader)
@@ -158,9 +176,9 @@ pub fn davies_bouldin_score(partition: &LabelMap, coords: &Coordinates) -> Optio
         scatter: f64,
     }
 
-    let mut stats: HashMap<u32, ClusterStat> = HashMap::new();
+    let mut stats: Vec<ClusterStat> = Vec::with_capacity(n_clusters);
 
-    for (&cluster_id, members) in &clusters {
+    for members in clusters.values() {
         let n_members = members.len();
         if n_members == 0 {
             continue;
@@ -186,22 +204,20 @@ pub fn davies_bouldin_score(partition: &LabelMap, coords: &Coordinates) -> Optio
         }
         let scatter = sum_dist / n_members as f64;
 
-        stats.insert(cluster_id, ClusterStat { centroid, scatter });
+        stats.push(ClusterStat { centroid, scatter });
     }
 
     // 3. Calculate DB Index
     // DB = 1/k * sum_{i} max_{j!=i} ( (s_i + s_j) / d(c_i, c_j) )
     let mut total_db = 0.0;
 
-    for &i in stats.keys() {
+    for (i, stat_i) in stats.iter().enumerate() {
         let mut max_r = 0.0; // R_ij is always >= 0
-        let stat_i = stats.get(&i).expect("stat present (key from stats.keys())");
 
-        for &j in stats.keys() {
+        for (j, stat_j) in stats.iter().enumerate() {
             if i == j {
                 continue;
             }
-            let stat_j = stats.get(&j).expect("stat present (key from stats.keys())");
 
             let dist_centroids = euclidean_dist(&stat_i.centroid, &stat_j.centroid);
 
@@ -612,10 +628,11 @@ pub fn wemmert_gancarski_score(
     }
 
     // 2. Calculate Centroids
-    // Map cluster ID to centroid vector
-    let mut centroids: HashMap<u32, Vec<f64>> = HashMap::new();
+    // Each entry pairs the centroid with the member list it was built from, so
+    // step 3 never has to look a cluster up again by id.
+    let mut centroids: Vec<(Vec<f64>, &Vec<&String>)> = Vec::with_capacity(k);
 
-    for (&cid, members) in &clusters {
+    for members in clusters.values() {
         let n_members = members.len();
         if n_members == 0 {
             continue;
@@ -630,29 +647,24 @@ pub fn wemmert_gancarski_score(
         for val in cluster_centroid.iter_mut() {
             *val /= n_members as f64;
         }
-        centroids.insert(cid, cluster_centroid);
+        centroids.push((cluster_centroid, members));
     }
 
     // 3. Calculate J
     let mut weighted_j_sum = 0.0;
 
-    for (&cid, members) in &clusters {
+    for (idx, (current_centroid, members)) in centroids.iter().enumerate() {
         let n_members = members.len();
-        if n_members == 0 {
-            continue;
-        }
-
-        let current_centroid = centroids.get(&cid).expect("from clusters keys");
         let mut sum_r = 0.0;
 
-        for item in members {
+        for item in members.iter() {
             let vec = coords.data.get(*item)?;
             let dist_intra = euclidean_dist(vec, current_centroid);
 
             // Find min dist to other centroids
             let mut min_dist_inter = f64::INFINITY;
-            for (&other_cid, other_centroid) in &centroids {
-                if cid == other_cid {
+            for (other_idx, (other_centroid, _)) in centroids.iter().enumerate() {
+                if idx == other_idx {
                     continue;
                 }
                 let d = euclidean_dist(vec, other_centroid);

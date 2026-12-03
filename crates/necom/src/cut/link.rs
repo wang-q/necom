@@ -5,9 +5,11 @@ use std::collections::HashMap;
 
 /// Cut tree using Single Linkage (cut long branches).
 ///
-/// Errors when `threshold` is negative or not finite. The error uses the
-/// `max-edge` label, matching the `Method::SingleLinkage` validation path so a
-/// rejected threshold reads the same however the cut was reached.
+/// # Errors
+///
+/// Returns an error if `threshold` is negative or not finite. The error uses
+/// the `max-edge` label, matching the `Method::SingleLinkage` validation path so
+/// a rejected threshold reads the same however the cut was reached.
 pub fn cut_single_linkage(tree: &Tree, threshold: f64) -> Result<Partition> {
     ensure_threshold("max-edge", threshold)?;
 

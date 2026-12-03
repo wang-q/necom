@@ -33,6 +33,7 @@
 use rand::prelude::*;
 
 /// K-Medoids Clustering (Lloyd-like algorithm).
+#[derive(Debug)]
 pub struct KMedoids {
     /// Number of clusters to produce.
     k: usize,

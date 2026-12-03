@@ -1,7 +1,20 @@
 use std::fmt;
 
 /// Tree-level error type.
+///
+/// Returned by the Newick entry points ([`Tree::from_newick`],
+/// [`Tree::from_newick_multi`], and [`crate::phylo::parser::parse_newick`]) and
+/// reachable from [`Tree::from_file`]'s `anyhow::Error` through
+/// `downcast_ref::<TreeError>()`.
+///
+/// The enum is `#[non_exhaustive]`: new variants may be added without a
+/// breaking release, so downstream matches need a `_` arm.
+///
+/// [`Tree::from_newick`]: crate::phylo::tree::Tree::from_newick
+/// [`Tree::from_newick_multi`]: crate::phylo::tree::Tree::from_newick_multi
+/// [`Tree::from_file`]: crate::phylo::tree::from_file
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TreeError {
     /// Error during parsing (e.g., syntax error)
     ParseError {

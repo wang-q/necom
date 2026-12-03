@@ -443,6 +443,7 @@ pub fn to_dissimilarity(sim: f32) -> f32 {
 /// so `FromStr` and `Display` round-trip exactly. Parsing ignores case, like
 /// every other `FromStr` in the library.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ScoreMode {
     /// Euclidean distance.
     Euclid,
@@ -482,6 +483,7 @@ impl std::fmt::Display for ScoreMode {
 /// spelling out the four states removes the "both true" question from the
 /// call site.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum ScoreConversion {
     /// Return the raw score unchanged.
     #[default]
@@ -533,6 +535,10 @@ impl VectorScoreSpec {
 /// Returns a friendly error if `l1` and `l2` have different lengths, so a
 /// malformed vector file (rows with differing column counts) cannot produce
 /// silently wrong results.
+///
+/// # Errors
+///
+/// Returns an error if `l1` and `l2` differ in length.
 pub fn vector_score(
     l1: &[f32],
     l2: &[f32],

@@ -8,8 +8,10 @@ use std::collections::HashMap;
 /// `depth` counts the node itself as the first level, so at least one level
 /// below it is required; fewer levels leave the coefficient undefined.
 ///
-/// Errors when `threshold` is negative or not finite, or when `depth` is less
-/// than 2.
+/// # Errors
+///
+/// Returns an error if `threshold` is negative or not finite, or if `depth` is
+/// less than 2.
 pub fn cut_inconsistent(tree: &Tree, threshold: f64, depth: usize) -> Result<Partition> {
     ensure_threshold("inconsistent", threshold)?;
     ensure_depth(depth)?;

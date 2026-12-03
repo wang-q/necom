@@ -81,6 +81,12 @@ fn validate_tree_integrity(tree: &Tree) -> anyhow::Result<()> {
 
 /// Add a child to a parent node.
 /// Updates both parent's `children` list and child's `parent` field.
+///
+/// # Errors
+///
+/// Returns an error if either node id does not resolve, if `parent_id` equals
+/// `child_id`, if the child already has a parent, or if the move would create
+/// a cycle.
 pub fn add_child(
     tree: &mut Tree,
     parent_id: NodeId,
@@ -199,6 +205,11 @@ pub fn remove_node(tree: &mut Tree, id: NodeId, recursive: bool) {
 /// Edge lengths are summed (parent->node + node->child). Non-finite,
 /// negative, and zero lengths are normalized to 0.0 before summing, and sums
 /// that are not positive are stored as `None`.
+///
+/// # Errors
+///
+/// Returns an error if the node id does not resolve, or if it is the root
+/// (which has no parent to connect the children to).
 pub fn collapse_node(tree: &mut Tree, id: NodeId) -> anyhow::Result<()> {
     if tree.get_node(id).is_none() {
         anyhow::bail!("Node {} not found", id);
@@ -336,6 +347,11 @@ pub fn compact(tree: &mut Tree) {
 
 /// Insert a node in the middle of the desired node and its parent.
 /// Returns the new parent node ID.
+///
+/// # Errors
+///
+/// Returns an error if the node id does not resolve, or if the node is the
+/// root and therefore has no parent edge to split.
 pub fn insert_parent(tree: &mut Tree, id: NodeId) -> anyhow::Result<NodeId> {
     let node = tree
         .get_node(id)
@@ -449,6 +465,11 @@ pub fn insert_parent_pair(
 
 /// Remove nodes that have a parent and exactly one child (degree 2 nodes).
 /// This is often used after rerooting to clean up the tree.
+///
+/// # Errors
+///
+/// Returns an error if a collapse fails, which cannot happen for a node found
+/// by the degree-2 scan (it always has a parent and is not the root).
 pub fn remove_degree_two_nodes(tree: &mut Tree) -> anyhow::Result<()> {
     // Collect all degree-2 nodes in one pass.
     // Collapsing a degree-2 node replaces it with its child in the parent's
@@ -482,6 +503,10 @@ pub fn remove_degree_two_nodes(tree: &mut Tree) -> anyhow::Result<()> {
 ///
 /// If the root is not bifurcating (already multifurcating or degenerate),
 /// the tree is left unchanged and the call succeeds.
+///
+/// # Errors
+///
+/// Returns an error if the tree is empty or the root node id stops resolving.
 pub fn deroot(tree: &mut Tree) -> anyhow::Result<()> {
     let root = tree.root.ok_or_else(|| anyhow::anyhow!("Empty tree"))?;
     let children = tree
@@ -543,6 +568,11 @@ pub fn deroot(tree: &mut Tree) -> anyhow::Result<()> {
 
 /// Reroot the tree at the specified node.
 /// This reverses the direction of edges along the path from the old root to the new root.
+///
+/// # Errors
+///
+/// Returns an error if the new root id does not resolve, if the tree has no
+/// root, or if reversing an edge fails.
 pub fn reroot_at(
     tree: &mut Tree,
     new_root_id: NodeId,
@@ -698,6 +728,11 @@ where
 
 /// Condense the subtree rooted at `sub_root_id` into a single node with the given name.
 /// The new node inherits the edge length of the subtree root and gets `member` and `tri=white` properties.
+///
+/// # Errors
+///
+/// Returns an error if the subtree root id does not resolve, or if setting the
+/// condensed node as root fails.
 pub fn condense_subtree(
     tree: &mut Tree,
     sub_root_id: NodeId,
@@ -743,6 +778,10 @@ pub fn condense_subtree(
 /// For every node in `tree`, each property entry is serialized as `key=value`
 /// (or just `key` when the value is empty) and tested against `pattern`
 /// (case-insensitive, ASCII-only). Matching entries are removed in place.
+///
+/// # Errors
+///
+/// Returns an error if `pattern` is not a valid regular expression.
 pub fn remove_properties_matching(tree: &mut Tree, pattern: &str) -> anyhow::Result<()> {
     let re = regex::RegexBuilder::new(pattern)
         .case_insensitive(true)
@@ -807,6 +846,11 @@ fn append_remaining_properties<'a>(
 }
 
 /// Replace node names or append NHX-style annotations from a mapping.
+///
+/// # Errors
+///
+/// Never: a mapping key that names no node is skipped, and a key matching
+/// several nodes updates only the first match with a warning.
 pub fn replace_annotations(
     tree: &mut Tree,
     mode: AnnotationMode,
@@ -919,6 +963,11 @@ pub fn strip_topology(tree: &mut Tree, opts: StripTopology) {
 /// When `lax` is true and the LCA equals the current root, falls back to the
 /// complement LCA (unspecified leaves). Returns `Ok(())` with the tree
 /// unchanged when the LCA is already the root.
+///
+/// # Errors
+///
+/// Returns an error if a target id does not resolve, if the LCA cannot be
+/// computed, or if the reroot itself fails.
 pub fn reroot_at_lca(
     tree: &mut Tree,
     target_ids: &BTreeSet<NodeId>,
@@ -957,6 +1006,11 @@ pub fn reroot_at_lca(
 
 /// Reroot at the midpoint of the longest branch. No-op when the tree has no
 /// edges.
+///
+/// # Errors
+///
+/// Returns an error if the longest edge cannot be found or if the reroot
+/// itself fails.
 pub fn reroot_at_longest_branch(
     tree: &mut Tree,
     process_support: bool,

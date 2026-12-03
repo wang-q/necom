@@ -7,6 +7,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 ///
 /// Uses the first tree to establish the mapping. Duplicate leaf names are
 /// rejected because they cannot be unambiguously matched across replicate trees.
+///
+/// # Errors
+///
+/// Returns an error if the tree repeats a leaf name.
 pub fn build_leaf_map(tree: &Tree) -> anyhow::Result<BTreeMap<String, usize>> {
     let mut map = BTreeMap::new();
     let mut index = 0;
@@ -42,6 +46,11 @@ pub fn build_leaf_map(tree: &Tree) -> anyhow::Result<BTreeMap<String, usize>> {
 
 /// Compute the leaf split of every node in the tree.
 /// Returns a map NodeId -> [`Split`].
+///
+/// # Errors
+///
+/// Returns an error if a leaf name is missing from `leaf_map`, which only
+/// happens when the map was built from a different tree.
 pub fn compute_all_bitsets(
     tree: &Tree,
     leaf_map: &BTreeMap<String, usize>,
@@ -90,6 +99,11 @@ pub fn compute_all_bitsets(
 ///
 /// By default the root node is skipped so that any existing root label is
 /// preserved. Set `override_root` to `true` to also annotate the root.
+///
+/// # Errors
+///
+/// Returns an error if `target` carries a leaf that `leaf_map` does not cover,
+/// so replicate trees cannot be compared.
 pub fn annotate_support(
     target: &mut Tree,
     leaf_map: &BTreeMap<String, usize>,
@@ -152,6 +166,11 @@ pub fn annotate_support(
 /// a split is counted regardless of how a replicate happens to be rooted. Each
 /// split is counted at most once per tree: the two children of a root split
 /// describe the same bipartition.
+///
+/// # Errors
+///
+/// Returns an error if a replicate tree carries a leaf that `leaf_map` does
+/// not cover.
 pub fn count_clades(
     trees: &[Tree],
     leaf_map: &BTreeMap<String, usize>,

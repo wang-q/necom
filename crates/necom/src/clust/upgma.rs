@@ -6,6 +6,13 @@ use anyhow::Result;
 ///
 /// UPGMA (Unweighted Pair Group Method with Arithmetic Mean) is a simple
 /// agglomerative hierarchical clustering method.
+///
+/// # Errors
+///
+/// Never in practice for a [`NamedMatrix`]: its names, size, and cells are
+/// consistent by construction, so the internal node and distance lookups cannot
+/// fail. The `Result` lets those lookups report an inconsistency instead of
+/// panicking.
 pub fn upgma(matrix: &NamedMatrix) -> Result<Tree> {
     let names = matrix.get_names();
     let n = names.len();

@@ -21,6 +21,11 @@ pub struct TaxonomyTable {
 /// `ranks` is a list of 1-based column indices into the TSV. Lines with fewer
 /// than 2 columns are skipped with a warning. Nodes not in `leaf_names` are
 /// ignored. Group lists are deduplicated, sorted, and filtered to drop `"NA"`.
+///
+/// # Errors
+///
+/// Returns an error if the reader fails, or if `ranks` contains `0` (column
+/// indices are 1-based).
 pub fn read_taxonomy<R: BufRead>(
     reader: R,
     ranks: &[usize],
@@ -91,6 +96,11 @@ pub fn read_taxonomy<R: BufRead>(
 /// Path-based counterpart to [`read_taxonomy`], mirroring the
 /// `from_file` / `from_reader` split used by the other loaders. The path is
 /// always a real file; standard input stays an explicit choice of the caller.
+///
+/// # Errors
+///
+/// Returns an error if the file cannot be opened or read, or for any reason
+/// listed on [`read_taxonomy`].
 pub fn read_taxonomy_from_path<P: AsRef<Path>>(
     infile: P,
     ranks: &[usize],

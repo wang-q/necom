@@ -23,6 +23,11 @@ fn format_phylip_distance(dist: f64) -> String {
 }
 
 /// Write distance from each node (in `id_of`) to the root.
+///
+/// # Errors
+///
+/// Returns an error if the tree has no root, if a node id no longer resolves,
+/// or if `writer` fails.
 pub fn dist_root<W: Write>(
     tree: &Tree,
     id_of: &BTreeMap<String, NodeId>,
@@ -38,6 +43,12 @@ pub fn dist_root<W: Write>(
 }
 
 /// Write distance from each node to its parent.
+///
+/// A root node prints `0`, since it has no parent edge.
+///
+/// # Errors
+///
+/// Returns an error if a node id no longer resolves, or if `writer` fails.
 pub fn dist_parent<W: Write>(
     tree: &Tree,
     id_of: &BTreeMap<String, NodeId>,
@@ -62,6 +73,11 @@ pub fn dist_parent<W: Write>(
 }
 
 /// Write pairwise distances between all nodes in `id_of`.
+///
+/// # Errors
+///
+/// Returns an error if a node id no longer resolves, if a pair distance cannot
+/// be computed, or if `writer` fails.
 pub fn dist_pairwise<W: Write>(
     tree: &Tree,
     id_of: &BTreeMap<String, NodeId>,
@@ -83,6 +99,11 @@ pub fn dist_pairwise<W: Write>(
 }
 
 /// Write distance from each node in a pair to their Lowest Common Ancestor (LCA).
+///
+/// # Errors
+///
+/// Returns an error if a node id no longer resolves, if a pair has no common
+/// ancestor, or if `writer` fails.
 pub fn dist_lca<W: Write>(
     tree: &Tree,
     id_of: &BTreeMap<String, NodeId>,
@@ -107,6 +128,11 @@ pub fn dist_lca<W: Write>(
 }
 
 /// Write a Phylip-formatted distance matrix.
+///
+/// # Errors
+///
+/// Returns an error if a name in `id_of` has no entry, if a pair distance
+/// cannot be computed, or if `writer` fails.
 pub fn dist_phylip<W: Write>(
     tree: &Tree,
     id_of: &BTreeMap<String, NodeId>,

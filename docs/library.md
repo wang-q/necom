@@ -47,7 +47,27 @@ the canonical name for the tree type; `phylo::tree::Tree` is the same type.
 
 All fallible functions return `anyhow::Result`, so a `main` returning `anyhow::Result<()>` can use
 `?` directly. The Newick parse entry points (`Tree::from_newick`, `Tree::from_newick_multi`) are
-the exception: they return `TreeError`.
+the exception: they return `TreeError`. That type stays reachable through `Tree::from_file`'s
+`anyhow::Error`, so a syntax error can be told apart from an I/O error:
+
+```rust
+use necom::phylo::{Tree, TreeError};
+
+fn parse_or_report(path: &str) {
+    if let Err(err) = Tree::from_file(path) {
+        match err.downcast_ref::<TreeError>() {
+            Some(TreeError::ParseError { line, column, .. }) => {
+                eprintln!("bad Newick at {line}:{column}")
+            }
+            Some(other) => eprintln!("tree error: {other}"),
+            // I/O failure: the file could not be opened or read.
+            None => eprintln!("cannot read {path}: {err}"),
+        }
+    }
+}
+```
+
+A downstream `match` on `TreeError` needs a `_` arm: the enum is `#[non_exhaustive]`.
 
 ## Parse a tree and query it
 

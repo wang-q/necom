@@ -587,6 +587,14 @@ where
 ///
 /// # Returns
 /// * `Result<Tree, TreeError>` - The parsed tree or an error.
+///
+/// # Errors
+///
+/// Returns [`TreeError::ParseError`] with line, column, and snippet for a
+/// syntax failure — a missing semicolon, an unbalanced parenthesis, a bad
+/// branch length — or for a nesting depth above the supported maximum.
+/// [`TreeError::LogicError`] covers the cases where the parsed nodes cannot be
+/// assembled into a tree, or the parser thread cannot be spawned.
 pub fn parse_newick(input: &str) -> Result<Tree, TreeError> {
     let input = input.trim_start_matches('\u{feff}');
     check_nesting_depth(input)?;
@@ -628,6 +636,13 @@ fn parse_newick_impl(input: &str) -> Result<Tree, TreeError> {
 /// (like file headers) that are enclosed in square brackets `[...]` but are not part of a tree.
 ///
 /// This is useful for parsing files that contain multiple trees or have metadata headers.
+///
+/// # Errors
+///
+/// Returns [`TreeError::ParseError`] for empty input, for a syntax failure (with
+/// line, column, and snippet), or for a nesting depth above the supported
+/// maximum, and [`TreeError::LogicError`] when the parsed nodes cannot be
+/// assembled into a tree.
 pub fn parse_newick_multi(input: &str) -> Result<Vec<Tree>, TreeError> {
     let input = input.trim_start_matches('\u{feff}');
     // Reject empty input up front: `many1` would otherwise fail with a generic
@@ -770,11 +785,21 @@ impl Tree {
     /// assert!(result.is_err());
     /// println!("Error: {}", result.err().unwrap());
     /// ```
+    ///
+    /// # Errors
+    ///
+    /// See [`parse_newick`]: a syntax failure is a [`TreeError::ParseError`]
+    /// carrying line, column, and snippet.
     pub fn from_newick(input: &str) -> Result<Self, TreeError> {
         parse_newick(input)
     }
 
     /// Parse a string containing multiple Newick trees into a vector of Trees.
+    ///
+    /// # Errors
+    ///
+    /// See [`parse_newick_multi`]: empty input, a syntax failure, or a nesting
+    /// depth above the supported maximum.
     pub fn from_newick_multi(input: &str) -> Result<Vec<Self>, TreeError> {
         parse_newick_multi(input)
     }

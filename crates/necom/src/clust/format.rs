@@ -60,6 +60,11 @@ impl std::fmt::Display for ClusterFormat {
 /// cluster. For [`ClusterFormat::Pair`], returning `None` skips that cluster.
 /// For [`ClusterFormat::Cluster`], the representative is placed in the first
 /// column if one is returned.
+///
+/// # Errors
+///
+/// Never in practice: the only fallible step is writing into a `String`, which
+/// cannot fail. The `Result` keeps the formatting entry points uniform.
 pub fn format_flat_clusters<F>(
     clusters: &mut Vec<Vec<usize>>,
     names: &[String],
@@ -132,6 +137,10 @@ where
 /// sorting); any other value uses [`find_medoid`](crate::clust::find_medoid).
 /// `find_max` is forwarded to `find_medoid` (`true` for similarity matrices,
 /// `false` for distance matrices).
+///
+/// # Errors
+///
+/// Never in practice, for the same reason as [`format_flat_clusters`].
 pub fn format_flat_clusters_with_rep<M>(
     clusters: &mut Vec<Vec<usize>>,
     names: &[String],

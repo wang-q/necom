@@ -286,6 +286,11 @@ pub fn deladderize(tree: &mut Tree) {
 ///
 /// `dist` must be a symmetric distance matrix that covers every leaf in the
 /// tree. Non-finite distances cause an error.
+///
+/// # Errors
+///
+/// Returns an error if a leaf is missing from `dist`, if a distance is not
+/// finite, or if the tree cannot be re-ordered. An empty tree is a no-op.
 pub fn optimal_leaf_order(tree: &mut Tree, dist: &NamedMatrix) -> anyhow::Result<()> {
     if tree.is_empty() {
         return Ok(());
@@ -716,6 +721,11 @@ where
 /// This function calls `tree.compact()` before returning, so all previously
 /// held `NodeId`s are invalidated. Callers that need to keep using node IDs
 /// must do so before calling this function.
+///
+/// # Errors
+///
+/// Returns an error if a node id in `to_remove` no longer resolves, or if a
+/// removal fails (for example removing the root of a non-empty tree).
 pub fn prune_nodes(tree: &mut Tree, to_remove: Vec<NodeId>) -> anyhow::Result<()> {
     // 1. Snapshot internal nodes before pruning, so we can detect those that
     //    become leaves after removal.

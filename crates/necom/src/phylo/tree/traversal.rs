@@ -61,6 +61,11 @@ pub fn levelorder(tree: &Tree, start_node: NodeId) -> Vec<NodeId> {
 
 /// Extract a subtree rooted at `node_id`.
 /// Returns a new Tree.
+///
+/// # Errors
+///
+/// Returns an error if `node_id` does not resolve, or if the extracted root
+/// cannot be installed as the new tree's root.
 pub fn extract_subtree(tree: &Tree, node_id: NodeId) -> anyhow::Result<Tree> {
     if tree.get_node(node_id).is_none() {
         anyhow::bail!("Node {} not found", node_id);

@@ -41,6 +41,13 @@ impl DynamicTreeOptions {
 }
 
 /// Main entry point for dynamic tree cut
+///
+/// An empty tree yields an empty partition rather than an error.
+///
+/// # Errors
+///
+/// Returns an error if the tree has no root to start from, or if a node id
+/// stops resolving during the traversal.
 pub fn cut_dynamic_tree(
     tree: &Tree,
     options: DynamicTreeOptions,

@@ -33,6 +33,10 @@ pub struct NamedMatrix {
 
 impl NamedMatrix {
     /// Create a new named matrix from a list of unique sequence names.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a name appears twice.
     pub fn new(names: Vec<String>) -> anyhow::Result<Self> {
         let names_map = build_name_map(names)?;
         let matrix = CondensedMatrix::new(names_map.len());
@@ -45,6 +49,11 @@ impl NamedMatrix {
     }
 
     /// Create from existing names and values (condensed upper triangle).
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a name appears twice, or if `values` does not hold
+    /// exactly `n * (n - 1) / 2` entries for `n` names.
     pub fn new_from_values(
         names: Vec<String>,
         values: Vec<f32>,
@@ -87,8 +96,10 @@ impl NamedMatrix {
 
     /// Build a matrix from its parts as returned by [`NamedMatrix::into_parts`].
     ///
-    /// Errors when the number of names or the diagonal length does not match
-    /// the matrix size, or when a name is duplicated.
+    /// # Errors
+    ///
+    /// Returns an error if `names.len()` or `diags.len()` disagrees with
+    /// `matrix.size()`, or if a name appears twice.
     pub fn from_parts(
         names: Vec<String>,
         matrix: CondensedMatrix,
@@ -258,6 +269,10 @@ impl NamedMatrix {
     /// assert_eq!(matrix.get_by_name("seq1", "seq2"), Some(0.5));
     /// assert!(matrix.set_by_name("seq1", "seq3", 0.5).is_err());  // Non-existent name
     /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if either name is absent from the matrix.
     pub fn set_by_name(
         &mut self,
         name1: &str,
@@ -285,6 +300,12 @@ impl NamedMatrix {
     /// Parsed entries are stored as numeric indices rather than strings, and off-diagonal
     /// duplicate detection uses a dense `Vec<bool>` instead of a hash set, so dense inputs
     /// only pay for the matrix itself plus one byte per pair during construction.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the reader fails. Malformed rows, duplicate pairs,
+    /// and conflicting scores are skipped or resolved last-value-wins with a
+    /// warning rather than rejected.
     pub fn from_pair_scores_reader<R: BufRead>(
         reader: R,
         same: f32,
@@ -353,6 +374,10 @@ impl NamedMatrix {
     /// Self-pairs default to `same`; missing pairs default to `missing`.
     /// This delegates to [`NamedMatrix::from_pair_scores_reader`], which skips
     /// malformed rows with a warning instead of failing.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the file cannot be opened or read.
     pub fn from_pair_scores<P: AsRef<Path>>(
         infile: P,
         same: f32,
@@ -373,6 +398,13 @@ impl NamedMatrix {
     /// assert_eq!(matrix.size(), 3);
     /// # Ok::<(), anyhow::Error>(())
     /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the reader fails, if a name repeats, if the declared
+    /// sequence count disagrees with the number of data rows, if a row carries
+    /// too few values, if a value is not a number, or if a full matrix is not
+    /// symmetric within `1e-6`.
     pub fn from_relaxed_phylip_reader<R: BufRead>(reader: R) -> anyhow::Result<Self> {
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         enum Layout {
@@ -557,6 +589,11 @@ impl NamedMatrix {
     /// Accepts full, lower-triangular-with-diagonal, or lower-triangular-without-diagonal
     /// layouts. The optional first line may declare the sequence count; if absent, it is
     /// inferred from the data rows.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the file cannot be opened or read, or for any reason
+    /// listed on [`NamedMatrix::from_relaxed_phylip_reader`].
     pub fn from_relaxed_phylip<P: AsRef<Path>>(infile: P) -> anyhow::Result<Self> {
         let reader = BufReader::new(File::open(infile)?);
         Self::from_relaxed_phylip_reader(reader)

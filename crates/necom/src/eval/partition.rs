@@ -60,6 +60,12 @@ impl std::fmt::Display for PartitionFormat {
 ///    Additional columns are ignored.
 /// 3. Long: Returns an error — Long format contains multiple partitions and
 ///    must be loaded via [`load_batch_partitions_from_reader`] instead.
+///
+/// # Errors
+///
+/// Returns an error if the reader fails, if a pair-format line has fewer than
+/// two columns, if a sample appears twice, or if `format` is
+/// [`PartitionFormat::Long`]. An input with no data line yields an empty map.
 pub fn load_partition_from_reader<R: BufRead>(
     reader: R,
     format: PartitionFormat,
@@ -86,6 +92,11 @@ pub fn load_partition_from_reader<R: BufRead>(
 }
 
 /// Load a partition from a file.
+///
+/// # Errors
+///
+/// Returns an error if the file cannot be opened or read, or for any reason
+/// listed on [`load_partition_from_reader`].
 pub fn load_partition<P: AsRef<Path>>(
     path: P,
     format: PartitionFormat,
@@ -139,6 +150,11 @@ fn parse_cluster_format(lines: &[String]) -> anyhow::Result<LabelMap> {
 /// Load batch partitions from a reader in Long format.
 /// Format: GroupID `tab` ClusterID `tab` SampleID
 /// Returns a list of (GroupID, LabelMap).
+///
+/// # Errors
+///
+/// Returns an error if the reader fails, if a line has fewer than three
+/// tab-separated columns, or if a sample repeats within the same group.
 pub fn load_batch_partitions_from_reader<R: BufRead>(
     reader: R,
 ) -> anyhow::Result<Vec<(String, LabelMap)>> {
@@ -208,6 +224,11 @@ pub fn load_batch_partitions_from_reader<R: BufRead>(
 }
 
 /// Load batch partitions from a file in Long format.
+///
+/// # Errors
+///
+/// Returns an error if the file cannot be opened or read, or for any reason
+/// listed on [`load_batch_partitions_from_reader`].
 pub fn load_batch_partitions<P: AsRef<Path>>(
     path: P,
 ) -> anyhow::Result<Vec<(String, LabelMap)>> {

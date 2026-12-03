@@ -174,6 +174,12 @@ fn apply_transform(val: f32, spec: &TransformSpec) -> f32 {
 /// `Sqrt` of a negative value yields `NaN` and `Log` of a non-positive value
 /// yields `+Infinity`, so invalid input stays visible instead of being clamped
 /// to a plausible-looking number. The output formatters render both as `NA`.
+///
+/// # Errors
+///
+/// Never in practice for a cloned `NamedMatrix`: every index written is inside
+/// the matrix it was cloned from. The `Result` covers the `set`/`set_diags`
+/// bound checks.
 pub fn transform_matrix(
     matrix: &NamedMatrix,
     spec: TransformSpec,

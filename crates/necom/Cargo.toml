@@ -11,7 +11,7 @@ repository = "https://github.com/wang-q/necom"
 homepage = "https://wang-q.github.io/necom/"
 readme = "README.md"
 keywords = ["phylogenetics", "clustering", "newick", "distance-matrix", "bioinformatics"]
-categories = ["science", "rust-patterns"]
+categories = ["science", "science::bioinformatics", "algorithms"]
 publish = true
 
 [dependencies]

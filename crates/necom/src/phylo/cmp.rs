@@ -287,6 +287,11 @@ fn filter_trivial_splits(
 ///
 /// Reuses the leaf map and per-tree splits (2 `get_splits_with_values` calls
 /// instead of 6) to avoid redundant work when all three metrics are needed.
+///
+/// # Errors
+///
+/// Returns an error if either tree has an unnamed leaf, if a tree repeats a
+/// leaf name, or if the two trees do not carry the same leaf set.
 pub fn compute_tree_metrics(
     t1: &Tree,
     t2: &Tree,

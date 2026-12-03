@@ -60,6 +60,12 @@ struct BranchInfo {
 }
 
 /// Performs hybrid tree cutting on a phylogenetic tree.
+///
+/// # Errors
+///
+/// Returns an error if the distance matrix is empty, if it lacks a leaf name
+/// present in the tree, or if a node id stops resolving during the traversal.
+/// An empty tree yields an empty partition.
 pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> anyhow::Result<Partition> {
     let matrix = &options.dist_matrix;
     let min_size = options.min_cluster_size;

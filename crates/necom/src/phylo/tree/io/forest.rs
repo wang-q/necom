@@ -35,6 +35,11 @@ fn latex_escape(s: &str) -> String {
 /// # Arguments
 /// * `tree` - The tree to serialize.
 /// * `height` - Tree height for scaling branch lengths. If 0.0, uses cladogram mode (tier-based).
+///
+/// # Errors
+///
+/// Returns an error if a node id stops resolving while the tree is walked. An
+/// empty tree yields an empty string.
 pub fn to_forest(tree: &Tree, height: f64) -> anyhow::Result<String> {
     if let Some(root) = tree.get_root() {
         let depths = compute_depths(tree);

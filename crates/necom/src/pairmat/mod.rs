@@ -86,6 +86,28 @@ pub(crate) fn parse_pair_scores<R: std::io::BufRead>(
 ///
 /// Provides the minimal interface required by clustering algorithms: matrix size
 /// and symmetric element access.
+///
+/// # Implementor contract
+///
+/// The trait is deliberately open: `necom` does not seal it, so a downstream
+/// crate can adapt its own storage. An implementation must keep these
+/// invariants, because generic algorithms rely on them instead of re-checking
+/// each cell:
+///
+/// - `size()` is the side length of a square matrix; every index passed to
+///   `get` / `get_or` is `< size()`. Implementations must not panic on such an
+///   index.
+/// - `get(row, col)` reports only whether a cell has a value: `Some` for a
+///   stored value, `None` for "no value" and for any out-of-bounds index.
+/// - `get_or(row, col)` never panics; when the cell has no value it returns the
+///   default the implementation declares (see below).
+/// - `get` and `get_or` must agree: a cell where `get` returns `None` may only
+///   yield the declared default from `get_or`, never fabricated data.
+/// - Symmetry is a property of the data, not a requirement of the trait. An
+///   algorithm that needs a symmetric matrix checks it itself.
+///
+/// Two implementations ship with the crate: [`NamedMatrix`] (default `0.0`) and
+/// [`ScoringMatrix`] (explicit `same` / `missing` values).
 pub trait MatrixView<T = f32>
 where
     T: Copy,

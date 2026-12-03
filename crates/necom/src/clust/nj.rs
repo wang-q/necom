@@ -6,6 +6,13 @@ use anyhow::Result;
 ///
 /// NJ (Neighbor-Joining) is a bottom-up clustering method.
 /// This implementation roots the tree at the midpoint of the last edge.
+///
+/// # Errors
+///
+/// Never in practice for a [`NamedMatrix`]: its names, size, and cells are
+/// consistent by construction, so the internal node and distance lookups cannot
+/// fail. The `Result` lets those lookups report an inconsistency instead of
+/// panicking.
 pub fn nj(matrix: &NamedMatrix) -> Result<Tree> {
     let names = matrix.get_names();
     let n = names.len();

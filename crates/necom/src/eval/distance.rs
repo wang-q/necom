@@ -28,6 +28,7 @@ impl DistanceMatrix for NamedMatrix {
 /// along the LCA path); otherwise they are topological (number of edges). This
 /// keeps cladograms usable, where a pure weighted sum would collapse every pair
 /// distance to zero, and keeps a single metric from mixing both units.
+#[derive(Debug)]
 pub struct TreeDistance {
     tree: Tree,
     name_map: HashMap<String, usize>,
@@ -110,49 +111,50 @@ pub fn silhouette_score(
     let mut total_s = 0.0;
     let n = partition.len();
 
-    for (item_i, &cluster_i) in partition {
-        let cluster_i_members = clusters
-            .get(&cluster_i)
-            .expect("cluster id from partition must exist in cluster map");
-
-        // Sklearn convention: s(i) = 0 if |C_i| == 1
+    // Iterate the grouped map rather than the partition: the members of a
+    // cluster are already in hand, so no lookup by id can fail.
+    for (&cluster_i, cluster_i_members) in &clusters {
+        // Sklearn convention: s(i) = 0 if |C_i| == 1, so the cluster adds
+        // nothing to the sum and is skipped as a whole.
         if cluster_i_members.len() == 1 {
-            continue; // s_i is 0.0, so just skip adding
+            continue;
         }
 
-        // Calculate a(i): mean distance to other items in the same cluster
-        let mut sum_dist_a = 0.0;
-        for item_j in cluster_i_members.iter().copied().filter(|j| *j != item_i) {
-            sum_dist_a += dist_mat.get_distance(item_i, item_j)?;
+        for &item_i in cluster_i_members {
+            // Calculate a(i): mean distance to other items in the same cluster
+            let mut sum_dist_a = 0.0;
+            for item_j in cluster_i_members.iter().copied().filter(|j| *j != item_i) {
+                sum_dist_a += dist_mat.get_distance(item_i, item_j)?;
+            }
+            let a_i = sum_dist_a / (cluster_i_members.len() - 1) as f64;
+
+            // Calculate b(i): min mean distance to items in other clusters
+            let mut min_mean_dist_other = f64::MAX;
+
+            for (&cluster_j, cluster_j_members) in &clusters {
+                if cluster_j == cluster_i {
+                    continue;
+                }
+                let mut sum_dist_b = 0.0;
+                for &item_j in cluster_j_members {
+                    sum_dist_b += dist_mat.get_distance(item_i, item_j)?;
+                }
+                let mean_dist_b = sum_dist_b / cluster_j_members.len() as f64;
+                if mean_dist_b < min_mean_dist_other {
+                    min_mean_dist_other = mean_dist_b;
+                }
+            }
+            let b_i = min_mean_dist_other;
+
+            // Calculate s(i)
+            let s_i = if a_i == 0.0 && b_i == 0.0 {
+                0.0
+            } else {
+                (b_i - a_i) / a_i.max(b_i)
+            };
+
+            total_s += s_i;
         }
-        let a_i = sum_dist_a / (cluster_i_members.len() - 1) as f64;
-
-        // Calculate b(i): min mean distance to items in other clusters
-        let mut min_mean_dist_other = f64::MAX;
-
-        for (&cluster_j, cluster_j_members) in &clusters {
-            if cluster_j == cluster_i {
-                continue;
-            }
-            let mut sum_dist_b = 0.0;
-            for &item_j in cluster_j_members {
-                sum_dist_b += dist_mat.get_distance(item_i, item_j)?;
-            }
-            let mean_dist_b = sum_dist_b / cluster_j_members.len() as f64;
-            if mean_dist_b < min_mean_dist_other {
-                min_mean_dist_other = mean_dist_b;
-            }
-        }
-        let b_i = min_mean_dist_other;
-
-        // Calculate s(i)
-        let s_i = if a_i == 0.0 && b_i == 0.0 {
-            0.0
-        } else {
-            (b_i - a_i) / a_i.max(b_i)
-        };
-
-        total_s += s_i;
     }
 
     Some(total_s / n as f64)
@@ -206,22 +208,15 @@ pub fn dunn_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> Option
     // 3. Calculate Min Inter-cluster Distance (min_delta)
     let mut min_inter_dist = f64::MAX;
 
-    let cluster_ids: Vec<u32> = clusters.keys().cloned().collect();
-    for i in 0..cluster_ids.len() {
-        let cid_i = cluster_ids[i];
-        let members_i = clusters
-            .get(&cid_i)
-            .expect("cluster id from partition must exist in cluster map");
-
-        for cid_j in cluster_ids.iter().skip(i + 1) {
-            let cid_j = *cid_j;
-            let members_j = clusters
-                .get(&cid_j)
-                .expect("cluster id from partition must exist in cluster map");
-
+    // Pair the member lists against each other directly. Looking them up by id
+    // would be a repeat of what `clusters` already holds, and the only way such
+    // a lookup fails is a key that the map itself produced.
+    let groups: Vec<&Vec<&String>> = clusters.values().collect();
+    for (i, members_i) in groups.iter().enumerate() {
+        for members_j in groups.iter().skip(i + 1) {
             // Find min dist between C_i and C_j
-            for item_i in members_i {
-                for item_j in members_j {
+            for item_i in members_i.iter() {
+                for item_j in members_j.iter() {
                     let d = dist_mat.get_distance(item_i, item_j)?;
                     if d < min_inter_dist {
                         min_inter_dist = d;
@@ -414,63 +409,53 @@ pub fn davies_bouldin_distance_score(
         scatter: f64,
     }
 
-    let mut stats: HashMap<u32, ClusterStat> = HashMap::new();
+    let mut stats: Vec<ClusterStat> = Vec::with_capacity(n_clusters);
 
-    for (&cluster_id, members) in &clusters {
+    for members in clusters.values() {
         let n_members = members.len();
-        if n_members == 0 {
+        // A cluster entry only exists because a member was pushed into it, so
+        // `split_first` is `Some` for every entry; the empty arm keeps the
+        // signature honest rather than asserting it.
+        let Some((&first, rest)) = members.split_first() else {
             continue;
-        }
+        };
 
         // For each candidate medoid, compute mean distance to other members.
         // Tie-break on equal scatter by choosing the lexicographically smallest
         // name so the result is deterministic across HashMap iteration order.
-        let mut best_medoid: Option<&String> = None;
+        let mut best_medoid: &String = first;
         let mut best_scatter = f64::INFINITY;
 
-        for &candidate in members {
+        for candidate in std::iter::once(first).chain(rest.iter().copied()) {
             let mut sum_dist = 0.0;
             for &m in members {
                 sum_dist += dist_mat.get_distance(candidate, m)?;
             }
             let scatter = sum_dist / n_members as f64;
-            let better = match best_medoid {
-                None => true,
-                Some(current) => {
-                    scatter < best_scatter
-                        || (scatter == best_scatter
-                            && candidate.as_str() < current.as_str())
-                }
-            };
-            if better {
+            if scatter < best_scatter
+                || (scatter == best_scatter && candidate.as_str() < best_medoid.as_str())
+            {
                 best_scatter = scatter;
-                best_medoid = Some(candidate);
+                best_medoid = candidate;
             }
         }
 
-        let medoid = best_medoid.expect("non-empty cluster has a medoid").clone();
-        stats.insert(
-            cluster_id,
-            ClusterStat {
-                medoid,
-                scatter: best_scatter,
-            },
-        );
+        stats.push(ClusterStat {
+            medoid: best_medoid.clone(),
+            scatter: best_scatter,
+        });
     }
 
     // 3. Calculate DB Index
     let mut total_db = 0.0;
-    let cluster_ids: Vec<u32> = stats.keys().cloned().collect();
 
-    for &i in &cluster_ids {
-        let stat_i = stats.get(&i).expect("stat present");
+    for (i, stat_i) in stats.iter().enumerate() {
         let mut max_r = 0.0;
 
-        for &j in &cluster_ids {
+        for (j, stat_j) in stats.iter().enumerate() {
             if i == j {
                 continue;
             }
-            let stat_j = stats.get(&j).expect("stat present");
 
             let dist_medoids = dist_mat.get_distance(&stat_i.medoid, &stat_j.medoid)?;
 

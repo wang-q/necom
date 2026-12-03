@@ -27,6 +27,10 @@ impl ClusterId {
     ///
     /// Partition constructors are dense in `1..=num_clusters()`, so this is the
     /// one place where the `usize -> u32` narrowing happens.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if `raw` exceeds `u32::MAX`.
     pub fn from_usize(raw: usize) -> anyhow::Result<Self> {
         let raw = u32::try_from(raw)
             .map_err(|_| anyhow::anyhow!("cluster id {} does not fit in u32", raw))?;
@@ -353,6 +357,13 @@ pub fn partition_to_clusters(
 /// be counted as a cluster member during evaluation. Because the result is
 /// keyed by leaf name, duplicate leaf names are an error rather than a silent
 /// overwrite.
+///
+/// # Errors
+///
+/// Returns an error if two leaves share a name, or if a leaf id in the
+/// partition no longer resolves (for example after [`Tree::compact`]).
+///
+/// [`Tree::compact`]: crate::phylo::tree::Tree::compact
 pub fn partition_to_labels(
     partition: &Partition,
     tree: &Tree,
@@ -400,6 +411,10 @@ pub fn partition_to_labels(
 /// first column via remove+insert so the alphabetical order of the remaining
 /// members is preserved; clusters are always written even when no
 /// representative is selected.
+///
+/// # Errors
+///
+/// Never in practice: the only fallible step is writing into a `String`.
 pub fn format_clusters(
     clusters: &[Cluster],
     format: ClusterFormat,
@@ -440,6 +455,10 @@ pub fn format_clusters(
 
 /// Format a partition as scan-mode TSV rows.
 /// Each row is "group_label\tcluster_id\tmember_name", clusters ordered by ID.
+///
+/// # Errors
+///
+/// Never in practice: the only fallible step is writing into a `String`.
 pub fn format_scan_rows(
     partition: &Partition,
     tree: &Tree,

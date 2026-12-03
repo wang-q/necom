@@ -13,7 +13,7 @@ use std::io::{BufRead, BufReader};
 // FeatureVector
 //----------------------------
 /// A named feature vector for clustering input.
-#[derive(Default, Clone)]
+#[derive(Debug, Default, Clone)]
 pub struct FeatureVector {
     name: String,
     list: Vec<f32>,
@@ -52,8 +52,7 @@ impl FeatureVector {
     /// Format: `name\tval1\tval2\t...` (pure TSV: one tab between each pair of
     /// adjacent fields). Empty lines and lines starting with `#` are accepted
     /// and return an empty vector (callers such as `load_feature_vectors` skip
-    /// them). Any other line with fewer than two columns or non-numeric values
-    /// returns an error.
+    /// them).
     ///
     /// ```rust
     /// # use necom::feature::FeatureVector;
@@ -62,6 +61,12 @@ impl FeatureVector {
     /// # assert_eq!(entry.name(), "Es_coli_005008_GCF_013426115_1");
     /// # assert_eq!(*entry.list().get(1).unwrap(), 5f32);
     /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a non-comment line has fewer than two columns or a
+    /// value that does not parse as `f32`. Blank and `#` lines yield an empty
+    /// vector rather than an error.
     pub fn parse(line: &str) -> anyhow::Result<FeatureVector> {
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
@@ -111,6 +116,13 @@ impl std::fmt::Display for FeatureVector {
 }
 
 /// Load feature vectors from a reader, optionally binarizing values to 0.0/1.0.
+///
+/// Blank and `#` lines produce an empty vector and are skipped.
+///
+/// # Errors
+///
+/// Returns an error if the reader fails or if a data line does not parse (see
+/// [`FeatureVector::parse`]).
 pub fn load_feature_vectors_from_reader<R: BufRead>(
     reader: R,
     is_bin: bool,
@@ -136,6 +148,11 @@ pub fn load_feature_vectors_from_reader<R: BufRead>(
 }
 
 /// Load feature vectors from a file, optionally binarizing values to 0.0/1.0.
+///
+/// # Errors
+///
+/// Returns an error if the file cannot be opened or read, or for any reason
+/// listed on [`load_feature_vectors_from_reader`].
 pub fn load_feature_vectors<P: AsRef<std::path::Path>>(
     infile: P,
     is_bin: bool,
@@ -148,6 +165,10 @@ pub fn load_feature_vectors<P: AsRef<std::path::Path>>(
 ///
 /// Returns an error on the first vector whose length differs from the first
 /// vector in `entries1`. An empty input is treated as length 0 and passes.
+///
+/// # Errors
+///
+/// Returns an error if any vector disagrees in length with the first one seen.
 pub fn validate_uniform_length(
     entries1: &[FeatureVector],
     entries2: &[FeatureVector],

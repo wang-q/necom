@@ -35,6 +35,12 @@ impl ScanParams {
 /// `make_dispatch` builds the cut request for each threshold value. Nothing is
 /// written until the first dispatch succeeds, so validation failures do not
 /// leave a header-only output file.
+///
+/// # Errors
+///
+/// Returns an error if the scan range is invalid (non-positive step, `NaN`
+/// bounds, or more than [`MAX_SCAN_STEPS`] steps), if `make_dispatch` rejects a
+/// threshold, if a cut fails, or if a writer fails.
 pub fn run_scan<F>(
     tree: &Tree,
     writer: &mut dyn Write,
