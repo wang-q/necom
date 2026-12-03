@@ -42,8 +42,8 @@
     inconsistency coefficient is zero, so the cut silently returned one
     cluster.
 *   The library now validates every threshold and depth at its own boundary
-    (`cut::ensure_threshold`, `cut::ensure_depth`) instead of relying on the
-    CLI, and `necom cut scan-simple` validates both ends of the range through
+    (internal `ensure_threshold` / `ensure_depth` helpers) instead of relying on
+    the CLI, and `necom cut scan-simple` validates both ends of the range through
     the library before opening any writer. The duplicated CLI checks are gone.
 *   `necom cut simple` and `necom cut scan-simple` now report a rejected
     single-linkage threshold as `max-edge threshold …`, matching the flag that
@@ -140,7 +140,9 @@
     document order.
 *   `Tree::set_node_name`, `set_node_property`, `set_node_length`, and
     `remove_node` return `Result<()>`: a missing or deleted node id is an
-    error, not a silent no-op.
+    error, not a silent no-op. `remove_node` also lost its `recursive` flag and
+    now always removes the whole subtree; `detach_node` is the way to take a
+    subtree out of the tree without deleting it.
 *   `MatrixView::get` returns `Option<T>` — `None` means "this cell has no
     value" (out of range, or a diagonal the storage does not keep). The new
     `MatrixView::get_or` answers the other question, "what should the

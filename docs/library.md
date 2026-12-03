@@ -216,19 +216,22 @@ docs for the exact input types.
 ## Notes and pitfalls
 
 * **`NodeId` is not stable across `compact()`.** Nodes are removed lazily; `Tree::compact()`
-  renumbers every surviving node, invalidating any `NodeId` you already hold. `algo::prune_nodes()`
-  and friends compact internally, so re-query by name afterwards.
+  renumbers every surviving node, invalidating any `NodeId` you already hold.
+  `phylo::tree::algo::prune_nodes()` and friends compact internally, so re-query by name
+  afterwards.
 * **Leaf order is document order.** `get_leaves()`, `get_leaf_names()`, `get_names()`, and
   `get_named_leaves()` all return nodes left to right as written in the Newick string, so
   `((A,B),C)` gives `A, B, C`.
 * **Matrix reads can say "no value".** `get()` returns `Option`: `None` means the index is out of
-  bounds or nothing was stored. Algorithms read `get_or()`, which applies the implementation's
-  declared default (`ScoringMatrix`'s `same` / `missing`, or `0.0` for `NamedMatrix`). Writes go
-  through `set()`, which returns `Result` instead of dropping an out-of-bounds write.
+  bounds or nothing was stored. Both implementations of `MatrixView` provide `get_or()`, which
+  applies their declared default (`ScoringMatrix`'s `same` / `missing`, or `0.0` for `NamedMatrix`);
+  algorithms read that instead of inventing a fallback. `CondensedMatrix` needs no `get_or`:
+  every valid triangle index holds a value. Writes go through `set()`, which returns `Result`
+  instead of dropping an out-of-bounds write.
 * **Matrix distances are `f32`, tree branch lengths are `f64`.** `CondensedMatrix` stores `f32`;
   `Node::length` and all tree distance queries use `f64`.
-* **`Node::set_length()` normalises bad input.** Zero, negative, `NaN`, and infinite lengths are
-  stored as `None`; `Node::finite_length()` reports them as `0.0`.
+* **`Tree::set_node_length()` normalises bad input.** Zero, negative, `NaN`, and infinite lengths
+  are stored as `None`; `Node::finite_length()` reports them as `0.0`.
 * **Rendering has two layers.** Convenience methods live on `Tree` (`to_newick`,
   `to_newick_with_format`, `to_newick_subtree`, `to_dot`, `to_svg`, `to_forest`); the same
   functions are exposed as free functions under `phylo::tree`. `to_forest` returns a
