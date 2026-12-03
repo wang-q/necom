@@ -44,6 +44,7 @@
 | 22 | 什么时候才配开一个新 crate | 结构与依赖 | 借自 helixplay |
 | 23 | 性能只拿 release 对 release 比 | 测试与验证 | 借自 dkrev |
 | 24 | 先让判据变准，不要用强制绕过 | 测试与验证 | 借自 dkrev |
+| 25 | 换行归一：库里早就对了，脏的是工作区 | Windows 与沙箱 | 本项目 |
 
 ## A. 测试与验证
 
@@ -339,6 +340,37 @@ TMP="$(cygpath -w target/tmp)" TEMP="$(cygpath -w target/tmp)" cargo test --work
 
 **回归**：本仓库的 `clippy -- -D warnings` 输出里一直有这条，不构成失败。
 另记一条 helixplay 的结论：**删过一次 incremental 之后就不能再拿之前的耗时当基准**。
+
+**印证**：本仓库真卡死过一次——`rustc` 的 CPU 停在 0.3 秒、四十分钟没动，
+`target/debug/incremental` 涨到 3.6 GB。按上面四步重跑，35 个测试目标全过。
+教训是**别把"卡住"当"慢"**：同一段命令此前 23 秒跑完，变成十几分钟就该去看进程 CPU，
+而不是继续等。
+
+### item 25 — 换行归一：库里早就对了，脏的是工作区 `[本项目]`
+
+**现象**：每次 `git add` 都刷一屏 `CRLF will be replaced by LF the next time Git touches it`。
+`git ls-files --eol` 显示当次 76 个 `i/lf w/crlf`、1 个 `i/lf w/mixed`，其余 232 个是
+干净的 `i/lf w/lf`。
+
+**根因**：这是两件事，容易混成一件。
+**库内**其实早就对了——`* text=auto` + `* eol=lf` 的 clean filter 一直在工作，那 76 个
+`i/lf` 就是证据，所以 `git add --renormalize .` 无事可做。脏的是**工作区副本**：
+本地工具回写文件时按 Windows 习惯写了 CRLF，而 `core.autocrlf=true`（来自 PortableGit 的
+系统级 `etc/gitconfig`，不是本仓库设的）在 checkout 侧又倾向 CRLF，与仓库的 `eol=lf` 打架。
+没被工具碰过的 232 个文件因此是 LF，碰过的全是 CRLF。
+
+**修法**：
+- `git config --local core.autocrlf false`。只覆盖本仓库——全局那条是 IDE 自带 Git 的默认值，
+  改了会影响这台机器上所有项目。
+- 别指望 `git checkout-index -a -f` 重写工作区：跑完 `--eol` 一个字节都不变，
+  stat 优化把"内容等价"的文件整体跳过了。
+- 逐文件转：读二进制，含 `\x00` 的跳过（`notes/reference/` 下的 PDF），其余 `\r\n` → `\n`。
+  当次重写 77 个，最终 309 个 `i/lf w/lf` + 1 个无换行文件 + 1 个二进制。
+
+**回归**：`git ls-files --eol | awk '{print $1,$2}' | sort | uniq -c` 应只剩 `i/lf w/lf`；
+出现 `w/crlf` 就是又被本地工具写回去了。
+转完 `git status` 会报一长串 M，这是 **stat 缓存假信号**，不是内容差异——`git diff` 为空
+而 `git status` 说改了，判据是 `git add -A && git diff --cached` 为空，为空即证明只动了换行。
 
 ## E. 文档与仓库
 
