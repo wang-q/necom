@@ -1,6 +1,7 @@
 mod common;
 use crate::common::*;
 use std::fs;
+use tempfile::Builder;
 
 #[test]
 fn test_scan_height() {
@@ -10,14 +11,16 @@ fn test_scan_height() {
     // (A,B): 0.1
     // Root ((A,B),C): 0.2
     let nwk = "((A:0.1,B:0.1):0.1,C:0.2);";
-    let nwk_file = "tests/cut/scan_test.nwk";
-    // Ensure dir exists
-    if !std::path::Path::new("tests/cut").exists() {
-        fs::create_dir_all("tests/cut").unwrap();
-    }
-    fs::write(nwk_file, nwk).expect("Failed to write nwk");
+    let temp = Builder::new()
+        .prefix("necom_test_scan_simple")
+        .tempdir()
+        .unwrap();
+    let nwk_path = temp.path().join("scan_test.nwk");
+    fs::write(&nwk_path, nwk).expect("Failed to write nwk");
+    let nwk_file = nwk_path.to_str().unwrap();
 
-    let stats_file = "tests/cut/scan_stats.tsv";
+    let stats_path = temp.path().join("scan_stats.tsv");
+    let stats_file = stats_path.to_str().unwrap();
 
     let (stdout, _) = NecomCmd::new()
         .args(&[
@@ -72,10 +75,6 @@ fn test_scan_height() {
     assert_eq!(row2[2], "0");
     assert_eq!(row2[3], "1"); // {A,B,C}
     assert_eq!(row2[4], "3");
-
-    // Cleanup
-    let _ = fs::remove_file(nwk_file);
-    let _ = fs::remove_file(stats_file);
 }
 
 #[test]
@@ -123,11 +122,13 @@ fn test_scan_simple_non_positive_step() {
 #[test]
 fn test_scan_k_integer_range() {
     let nwk = "((A:0.1,B:0.1):0.1,C:0.2);";
-    let nwk_file = "tests/cut/scan_k_test.nwk";
-    if !std::path::Path::new("tests/cut").exists() {
-        fs::create_dir_all("tests/cut").unwrap();
-    }
-    fs::write(nwk_file, nwk).expect("Failed to write nwk");
+    let temp = Builder::new()
+        .prefix("necom_test_scan_k")
+        .tempdir()
+        .unwrap();
+    let nwk_path = temp.path().join("scan_k_test.nwk");
+    fs::write(&nwk_path, nwk).expect("Failed to write nwk");
+    let nwk_file = nwk_path.to_str().unwrap();
 
     let (stdout, _) = NecomCmd::new()
         .args(&["cut", "scan-simple", nwk_file, "--k", "--range", "1,3,1"])
@@ -139,8 +140,6 @@ fn test_scan_k_integer_range() {
     assert!(out_lines.iter().any(|line| line.starts_with("k=1\t")));
     assert!(out_lines.iter().any(|line| line.starts_with("k=2\t")));
     assert!(out_lines.iter().any(|line| line.starts_with("k=3\t")));
-
-    let _ = fs::remove_file(nwk_file);
 }
 
 #[test]
@@ -250,11 +249,13 @@ fn test_scan_simple_non_finite_range_rejected() {
 #[test]
 fn test_scan_max_edge_deterministic_across_runs() {
     let nwk = "((A:0.3,B:0.3):0.1,(C:0.3,D:0.3):0.1);";
-    let nwk_file = "tests/cut/scan_max_edge_det.nwk";
-    if !std::path::Path::new("tests/cut").exists() {
-        fs::create_dir_all("tests/cut").unwrap();
-    }
-    fs::write(nwk_file, nwk).expect("Failed to write nwk");
+    let temp = Builder::new()
+        .prefix("necom_test_scan_max_edge")
+        .tempdir()
+        .unwrap();
+    let nwk_path = temp.path().join("scan_max_edge_det.nwk");
+    fs::write(&nwk_path, nwk).expect("Failed to write nwk");
+    let nwk_file = nwk_path.to_str().unwrap();
 
     let args: [&str; 6] = [
         "cut",
@@ -281,6 +282,4 @@ fn test_scan_max_edge_deterministic_across_runs() {
             run,
         );
     }
-
-    let _ = fs::remove_file(nwk_file);
 }

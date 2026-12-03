@@ -122,7 +122,9 @@ pub(crate) fn parse_pair_scores<R: std::io::BufRead>(
 ///   `get` / `get_or` is `< size()`. Implementations must not panic on such an
 ///   index.
 /// - `get(row, col)` reports only whether a cell has a value: `Some` for a
-///   stored value, `None` for "no value" and for any out-of-bounds index.
+///   cell the matrix defines, `None` for "no value" and for any out-of-bounds
+///   index. A cell can be defined without being stored: `CondensedMatrix`
+///   reports its zero diagonal as `Some(0.0)`.
 /// - `get_or(row, col)` never panics; when the cell has no value it returns the
 ///   default the implementation declares (see below).
 /// - `get` and `get_or` must agree: a cell where `get` returns `None` may only
@@ -141,8 +143,8 @@ where
     /// Number of rows/columns in the matrix.
     fn size(&self) -> usize;
 
-    /// Get the value at `(row, col)`, or `None` when the cell has no value
-    /// (out of bounds, or nothing stored).
+    /// Get the value at `(row, col)`, or `None` when the cell has no value:
+    /// out of bounds, or a cell the implementation leaves undefined.
     ///
     /// The matrix is symmetric, so `get(row, col)` equals `get(col, row)`.
     fn get(&self, row: usize, col: usize) -> Option<T>;

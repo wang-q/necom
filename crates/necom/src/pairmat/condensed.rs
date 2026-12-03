@@ -134,7 +134,7 @@ impl super::MatrixView<f32> for CondensedMatrix {
     }
 
     fn get_or(&self, row: usize, col: usize) -> f32 {
-        self.get(row, col).unwrap_or(0.0)
+        CondensedMatrix::get(self, row, col).unwrap_or(0.0)
     }
 }
 

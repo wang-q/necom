@@ -43,7 +43,7 @@
 | C-CRATE-DOC / C-LINK | 通过 | crate 根有模块表与示例；文档内链接可构建 |
 | C-CALLER-CONTROL | 通过 | 路径、读写均泛型；不强制调用方构造具体类型 |
 | C-NEWTYPE | 通过 | `NodeId` 改成 newtype，与 `ClusterId`/`Split` 一致（D2） |
-| C-CUSTOM-TYPE | 通过 | `Weighting`/`SortOrder` 抽出；三处单开关保留 `bool` 并在 doc 首句写明 `true` 的含义（D7） |
+| C-CUSTOM-TYPE | 通过 | `Weighting`/`SortOrder` 抽出；D7 点名的三处单开关保留 `bool` 并在 doc 首句写明 `true` 的含义。其余公开 `bool` 参数（`find_medoid`、`remove_node`、`reroot_at_lca`、`reroot_at_longest_branch`、`annotate_support`、`compute_tree_metrics`、`TransformSpec::with_normalize`）不在本批范围，维持原样 |
 | C-NO-OUT | 通过 | 返回 `Option`/`Result`/迭代器或结构体；无输出参数 |
 | C-ITER | 通过 | 返回 `Vec` 或映射，调用方自己决定是否再收集；映射统一 `BTreeMap`，迭代顺序确定（D6） |
 | C-WORD-ORDER | 通过 | `sort_by_name(tree, SortOrder::Descending)`；`height(tree, Weighting::Weighted)` 同理 |
@@ -69,7 +69,7 @@
 | 9 | `NodeId` 是 `usize` 别名 | `crates/necom/src/phylo/node.rs` 的 `pub type NodeId = usize` | B |
 | 10 | 访问器带 `get_` 前缀 | `Tree` 的 16 个 `get_*`、`Node::get_property`、`NamedMatrix::get_names`/`get_diags`/`get_index`，以及 `tree::{query,stat}` 的 14 个 `get_*` 自由函数 | B |
 | 11 | bool 参数 | `Tree::get_height`、`Tree::node_distance_in`、`query::get_height`、`stat::diameter`、`algo::sort_by_name`、`algo::ladderize` | B |
-| 12 | 返回值用 `HashMap`，迭代顺序不确定 | `Partition::assignment`/`clusters`、`Coordinates::data`、`compute_*`（`compute_avg_clade_distances` 在 `balance.rs` 与 `stat.rs` 各有一份，两处都要改） | B |
+| 12 | 返回值用 `HashMap`，迭代顺序不确定 | `Partition::assignment`/`clusters`、`Coordinates::data`、`compute_*`（`compute_avg_clade_distances` 只有 `balance.rs` 一份实现，`stat.rs` 的同名函数是委托，改一处即可） | B |
 | 13 | `Vec<&String>` 与 `get_index` | `NamedMatrix::get_names`、`get_index` | B |
 | 14 | `# Examples` 缺失 | 模块级公开入口 | B |
 | 15 | 无 semver 门禁 | `.github/workflows/build.yml` | C |
@@ -96,8 +96,8 @@
 
 1. **`NodeId` 改成 newtype（D2）。** 在 `phylo::node` 里加 `pub struct NodeId(usize)`：`index()` 取原值，`impl From<NodeId> for usize`，不实现 `From<usize>`；构造器 `pub(crate)`；`Tree` 的公开方法、`Node` 的 `id()`/`parent()`/`children()` 全部跟进。`Split` 用的是叶下标（`usize`），不涉及 `NodeId`，不要顺手改。CLI 深路径里只有 `ops::reroot_at_lca` 的 `&BTreeSet<NodeId>` 会直接改签名；`ops::remove_properties_matching`、`stat::duplicate_names`、`stat::has_branch_lengths` 只收 `&Tree`，签名不变，但 CLI 里与节点 id 比较的代码要过一遍。
 2. **访问器去掉 `get_` 前缀（D3）。** `Tree`：`get_root`→`root`、`get_node`→`node`、`get_subtree`→`subtree`、`get_path_from_root`→`path_from_root`、`get_common_ancestor`→`common_ancestor`、`get_lca`→`lca`、`get_distance`→`distance`、`get_node_by_name`→`node_by_name`、`get_named_leaves`→`named_leaves`、`get_height`→`height`、`get_leaves`→`leaves`、`get_leaf_names`→`leaf_names`、`get_names`→`names`、`get_name_id`→`name_id`、`get_property_values`→`property_values`、`get_node_with_longest_edge`→`node_with_longest_edge`；`Node::get_property`→`property`；`NamedMatrix`：`get_names`→`names`、`get_diags`→`diags`、`get_index`→`index_of`。**例外：** `MatrixView::get` / `get_or` 是 trait 方法，不改；`NamedMatrix::get_by_name` 保留，与 `get` / `get_or` 对齐（详见 §4.4）。**自由函数同步改**：`phylo::tree::{query, stat}` 里的 14 个 `get_*` 一并去掉前缀（`query::get_lca`→`query::lca`、`stat::get_leaf_names`→`stat::leaf_names`、`stat::get_leaf_depth_stats`→`stat::leaf_depth_stats` 等），否则 D8 承诺的公共模块里会同时存在 `tree.lca()` 与 `query::get_lca()` 两套命名。方法仍然是薄封装，doc 注明两者等价。同步改 `docs/library.md` 与 `docs/*.md` 里的 Rust 示例（help 文本是 CLI 用法，不受影响）。
-3. **bool 参数改枚举（D7）。** 在 `phylo::tree` 里加 `pub enum Weighting { Weighted, Unweighted }` 与 `pub enum SortOrder { Ascending, Descending }`；`Tree::height`、`Tree::node_distance_in`、`query::height`、`stat::diameter` 收 `Weighting`（`node_distance_in` 是 `eval::TreeDistance` 正在用的距离入口，`TreeDistance` 内部的 `weighted: bool` 字段随之换成枚举）；`algo::sort_by_name`、`algo::ladderize` 收 `SortOrder`。三处**保留 bool**：`Tree::reroot_at(process_support_values)`、`Tree::replace_annotations(skip_internal, skip_leaf)`、`feature::load_feature_vectors(is_bin)`——都是单个开关，语义由参数名承担，抽枚举只多一个公开类型；改为在 doc 首句写明 `true` 的含义。`Tree::diameter_weighted` / `diameter_unweighted` 已存在，保持。
-4. **确定性容器（D6）。** `Partition::assignment` 与 `clusters` 返回 `BTreeMap`；`Coordinates::data` 返回 `&BTreeMap`；`balance`/`stat` 的 `compute_avg_clade_distances`、`compute_node_heights`、`compute_root_distances` 返回 `BTreeMap`（`compute_avg_clade_distances` 在 `balance.rs` 与 `stat.rs` 各有一份，两处都改；重复实现是否合并留到 C6 审计）；`clusters` 的 `Vec<NodeId>` 按 id 升序。输入侧 `from_assignment(HashMap)`、`Coordinates::new(HashMap)` 不变。
+3. **bool 参数改枚举（D7）。** 在 `phylo::tree` 里加 `pub enum Weighting { Weighted, Unweighted }` 与 `pub enum SortOrder { Ascending, Descending }`；`Tree::height`、`Tree::node_distance_in`、`query::height`、`stat::diameter` 收 `Weighting`（`node_distance_in` 是 `eval::TreeDistance` 正在用的距离入口，`TreeDistance` 内部的 `weighted: bool` 字段随之换成枚举）；`algo::sort_by_name`、`algo::ladderize` 收 `SortOrder`。D7 点名的三处**保留 bool**：`Tree::reroot_at(process_support_values)`、`Tree::replace_annotations(skip_internal, skip_leaf)`、`feature::load_feature_vectors(is_bin)`——都是单个开关，语义由参数名承担，抽枚举只多一个公开类型；改为在 doc 首句写明 `true` 的含义。库里其余公开 `bool` 参数不在本批评估范围内，不改。`Tree::diameter_weighted` / `diameter_unweighted` 已存在，保持。
+4. **确定性容器（D6）。** `Partition::assignment` 与 `clusters` 返回 `BTreeMap`；`Coordinates::data` 返回 `&BTreeMap`；`balance`/`stat` 的 `compute_avg_clade_distances`、`compute_node_heights`、`compute_root_distances` 返回 `BTreeMap`（`compute_avg_clade_distances` 只有 `balance.rs` 一份实现，`stat.rs` 的同名函数是委托）；`clusters` 的 `Vec<NodeId>` 按 id 升序。输入侧 `from_assignment(HashMap)`、`Coordinates::new(HashMap)` 不变。
 5. **`NamedMatrix::names` 返回 `Vec<&str>`。** 调用方多处要 `&str`，`&String` 只是历史。
 6. **补 `# Examples`。** 每个模块至少一条可运行的 doctest；`Tree::from_newick`、`Tree::from_file`、`eval::partition::load_partition`、`clust::linkage` 各一条（矩阵构造的示例落在 `pairmat` 的模块级示例里，CLI 的 `mat` 子命令不在库文档范围内）。纯文档改动，可单独一轮发布（见 §3.4），**不计入 B 的验收范围**。
 
@@ -208,7 +208,7 @@
 
 - `Weighting { Weighted, Unweighted }`：`Tree::height`、`Tree::node_distance_in`、`query::height`、`stat::diameter`。`node_distance_in` 是距离查询的主力入口（`eval::TreeDistance` 就在用），漏了它等于没做这项，`TreeDistance` 内部的 `weighted: bool` 字段一并换成枚举。
 - `SortOrder { Ascending, Descending }`：`algo::sort_by_name`、`algo::ladderize`。
-- **保留 bool 的三处**（并在 doc 首句写明 `true` 的含义）：`Tree::reroot_at(process_support_values)`、`Tree::replace_annotations(skip_internal, skip_leaf)`、`feature::load_feature_vectors(is_bin)`。理由是这些是单个开关，语义由参数名承担，抽枚举只多一个公开类型、不提高可读性。
+- **D7 点名保留 bool 的三处**（并在 doc 首句写明 `true` 的含义）：`Tree::reroot_at(process_support_values)`、`Tree::replace_annotations(skip_internal, skip_leaf)`、`feature::load_feature_vectors(is_bin)`。理由是这些是单个开关，语义由参数名承担，抽枚举只多一个公开类型、不提高可读性。这只是本批评估过的清单；库里还有 `find_medoid(find_max)`、`remove_node(recursive)`、`reroot_at_lca(lax, process_support)`、`reroot_at_longest_branch(process_support)`、`annotate_support(as_percent, override_root)`、`compute_tree_metrics(include_trivial)`、`TransformSpec::with_normalize(normalize)` 等公开 `bool` 参数，保持原样。
 - `Tree::diameter_weighted` / `diameter_unweighted` 已是方法，保持不动；`Tree::diameter()` 本身不带 bool，无需改。
 - 验证：CLI 调用点编译通过；按函数名匹配，`rg -n 'height\([^)]*(true|false)\)|diameter\([^)]*(true|false)\)|node_distance_in\([^)]*(true|false)\)|sort_by_name\([^)]*(true|false)\)|ladderize\([^)]*(true|false)\)' crates/` 清零。原稿的 `rg 'true\)|false\)'` 会命中大量无关代码，不能当判据。
 
@@ -290,7 +290,7 @@ cargo package -p necom --list --allow-dirty
 | --- | --- |
 | D2 `NodeId` newtype | `pub struct NodeId(usize)`，带 `index()`、`From<NodeId> for usize`、`Display`（打印原始下标，保住 `node 5 not found` 这类错误文案）；无 `From<usize>` |
 | D3 去 `get_` 前缀 | 16 个 `Tree` 方法、`Node::get_property`、`NamedMatrix` 三个、`query`/`stat` 14 个自由函数全部改名；`rg 'fn get_'` 只剩白名单三项 |
-| D7 bool → 枚举 | 新增 `Weighting`、`SortOrder`；`Tree::height`、`node_distance_in`、`query::height`、`stat::diameter`、`algo::sort_by_name`、`algo::ladderize`、`TreeDistance` 内部字段跟进。三处单开关保留 `bool` 并写明 `true` 的含义 |
+| D7 bool → 枚举 | 新增 `Weighting`、`SortOrder`；`Tree::height`、`node_distance_in`、`query::height`、`stat::diameter`、`algo::sort_by_name`、`algo::ladderize`、`TreeDistance` 内部字段跟进。三处单开关保留 `bool` 并写明 `true` 的含义（其余公开 `bool` 参数未动） |
 | D6 确定性容器 | `Partition::{assignment, clusters}`、`Coordinates::data`、三个 `compute_*` 改 `BTreeMap`；输入侧仍收 `HashMap` |
 | B5 | `NamedMatrix::names -> Vec<&str>`、`diags -> Option<&[f32]>` |
 
@@ -363,6 +363,15 @@ Windows 上 `TEMP` / `TMP` 必须传 Windows 路径（`cygpath -w`），否则 `
 剩下的是发布动作本身，由维护者做：定版本号 → `CHANGELOG.md` 的 `Unreleased` 段落位 → `cargo release` → 外部试用（§5 的「首发前」判据）。`CondensedMatrix` 的 `impl MatrixView<f32>` 已补，见上文批次 B 的「后续补齐」一段，不再有待定项。
 
 `Unreleased` 一段原为 278 行的逐项 API diff，已压到 90 行：破坏性条目只写「移了哪一类名字 + 一两个例子」，实现细节、文件路径、依赖包清单删除；0.1.0–0.4.3 的历史记录不动。维持这个粒度作为后续每一版的标准。
+
+### 维护者复核后的补正（2026-12-03）
+
+对维护者这一轮改动逐条核对，结论与处理：
+
+- **成立**：`Weighting` / `SortOrder` 补 `#[non_exhaustive]`（至此 18 个公开枚举 + 8 个 option/result 结构体，共 26 个类型都带该属性，且没有遗漏的公开枚举）；`Partition::clusters` 的「两级有序」doc（实现按 `BTreeMap<NodeId, _>` 迭代，成员天然升序）；`CondensedMatrix::get_or` 写成 `CondensedMatrix::get(self, ..)`（固有方法优先本已如此，写明后不依赖这条消解规则）；`MatrixView::get` 的「已定义但未存储」措辞；`algo` 的 `order` 参数名；CLI 测试改用 `tempfile` 临时目录（原先写 `tests/cut/` 会污染工作树，并行跑时同名文件互相覆盖）。
+- **顺带删掉**：`crates/necom-cli/tests/cut/avg_test.nwk`、`scan_stats.tsv` 是旧写法留在仓库里的产物，改完后已无引用。
+- **改了我自己的三处过度声明**：CHANGELOG 里 "the cut and render option structs" 漏了 `Metrics` / `TransformSpec` / `VectorScoreSpec` / `StripTopology`，改成按「全部公开枚举 + 8 个 option/result 结构体」表述；两份 README 的 Versioning 说 CHANGELOG「names the affected types, functions, and enum variants」，压缩后只是分类举例，改为 "says which names moved"；`docs/README.md` 的 `CHANGELOG.md` 是死链（`docs/` 下没有该文件），改成 GitHub 绝对地址。
+- **不动**：`Tree::remove_node`（方法，无 bool）与 `ops::remove_node(tree, id, recursive)`（自由函数，保留 bool）语义不同，属既有设计，不在本批范围。
 
 ## 附录 外部依据
 

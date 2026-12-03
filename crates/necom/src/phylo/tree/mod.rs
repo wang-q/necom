@@ -57,6 +57,9 @@ use std::collections::BTreeMap;
 /// and [`stat::diameter`] used to take, so a call site reads
 /// `Weighting::Unweighted` instead of an unexplained `false`.
 ///
+/// `#[non_exhaustive]`, so a downstream `match` needs a `_` arm and a future
+/// variant can be added without a breaking release.
+///
 /// # Example
 ///
 /// ```
@@ -70,6 +73,7 @@ use std::collections::BTreeMap;
 /// # Ok::<(), necom::phylo::TreeError>(())
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum Weighting {
     /// Sum branch lengths along the path.
     #[default]
@@ -99,7 +103,10 @@ impl Weighting {
 }
 
 /// Sort direction for [`algo::sort_by_name`] and [`algo::ladderize`].
+///
+/// `#[non_exhaustive]`, so a downstream `match` needs a `_` arm.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum SortOrder {
     /// Smallest first (`A` before `B`, fewest descendants first).
     #[default]

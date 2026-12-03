@@ -137,8 +137,8 @@ pub fn distance(tree: &Tree, a: NodeId, b: NodeId) -> anyhow::Result<(f64, usize
 
 /// Distance between two nodes in an explicit unit.
 ///
-/// `weighted = true` returns the sum of branch lengths along the path;
-/// `false` returns the number of edges.
+/// [`Weighting::Weighted`] returns the sum of branch lengths along the path;
+/// [`Weighting::Unweighted`] returns the number of edges.
 ///
 /// # Errors
 ///

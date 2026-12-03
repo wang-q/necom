@@ -41,9 +41,12 @@ public name; the list stays at that level rather than naming each renamed item.
     algorithm use here".
 *   `DistanceMatrix` requires `Send + Sync`, which is what lets
     `EvalTarget::Matrix` hold a `&dyn DistanceMatrix` across threads.
-*   Enums and cut option structs are `#[non_exhaustive]` (`Algorithm`,
-    `ScoreMode`, `ScoreConversion`, `EpsCriterion`, `TreeError`, `CutSpec`),
-    so a downstream `match` needs a `_` arm. No variant was renamed or removed.
+*   Every public enum is `#[non_exhaustive]`, so a downstream `match` needs a
+    `_` arm: `Algorithm`, `Weighting`, `SortOrder`, `EpsCriterion`, `TreeError`,
+    `CutSpec` and the rest. The option and result structs are too (`Metrics`,
+    `TransformSpec`, `VectorScoreSpec`, `StripTopology`, `SvgOptions`, and the
+    three cut options), so building one from a literal needs `..`. No variant
+    was renamed or removed.
 
 ### Changed
 

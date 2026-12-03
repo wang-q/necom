@@ -10,7 +10,8 @@ use std::collections::{HashMap, HashSet};
 /// # Arguments
 ///
 /// * `tree` - The tree to modify.
-/// * `descending` - If true, sort in descending order (Z-A).
+/// * `order` - [`SortOrder::Ascending`] for A-Z, [`SortOrder::Descending`] for
+///   Z-A.
 ///
 /// # Example
 /// ```
@@ -108,7 +109,8 @@ fn compute_subtree_sizes(tree: &Tree, root: NodeId) -> HashMap<NodeId, usize> {
 /// # Arguments
 ///
 /// * `tree` - The tree to modify.
-/// * `descending` - If true, nodes with more descendants come first.
+/// * `order` - [`SortOrder::Ascending`] puts fewer descendants first,
+///   [`SortOrder::Descending`] puts more descendants first.
 ///
 /// # Example
 /// ```

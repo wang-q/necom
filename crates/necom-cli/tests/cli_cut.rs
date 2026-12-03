@@ -328,12 +328,13 @@ fn test_avg_clade() {
     // Avg dist = (0.2 + 1.0 + 1.0) / 3 = 0.7333...
 
     let nwk = "((A:0.1,B:0.1):0.4,C:0.5);";
-    let nwk_file = "tests/cut/avg_test.nwk";
-    // Ensure dir exists
-    if !std::path::Path::new("tests/cut").exists() {
-        fs::create_dir_all("tests/cut").unwrap();
-    }
-    fs::write(nwk_file, nwk).expect("Failed to write nwk");
+    let temp = Builder::new()
+        .prefix("necom_test_avg_clade")
+        .tempdir()
+        .unwrap();
+    let nwk_path = temp.path().join("avg_test.nwk");
+    fs::write(&nwk_path, nwk).expect("Failed to write nwk");
+    let nwk_file = nwk_path.to_str().unwrap();
 
     // 1. Max clade 0.8 -> Split ((A,B),C) because 1.0 > 0.8
     // Expect: {A,B}, {C} (2 clusters)
@@ -510,9 +511,13 @@ fn test_cut_support_filter() {
     // Edge (A,B)->Root has length 0.1.
     // If support < 95, this edge length becomes INF.
     let nwk = "((A:0.1,B:0.1)90:0.1,C:0.2);";
-    let nwk_file = "tests/cut/support_test.nwk";
-    fs::create_dir_all("tests/cut").unwrap();
-    fs::write(nwk_file, nwk).expect("Failed to write nwk");
+    let temp = Builder::new()
+        .prefix("necom_test_cut_support")
+        .tempdir()
+        .unwrap();
+    let nwk_path = temp.path().join("support_test.nwk");
+    fs::write(&nwk_path, nwk).expect("Failed to write nwk");
+    let nwk_file = nwk_path.to_str().unwrap();
 
     // Case 1: No support filter (or low threshold)
     // Max pairwise distance: dist(A,C) = 0.1 + 0.1 + 0.2 = 0.4.
@@ -569,15 +574,17 @@ fn test_cut_support_filter() {
     );
     assert_eq!(out_lines[0], "A\tB");
     assert_eq!(out_lines[1], "C");
-
-    // Cleanup
-    let _ = fs::remove_file(nwk_file);
 }
 
 #[test]
 fn test_cut_empty_tree_input() {
-    let nwk_file = "tests/cut/empty.nwk";
-    fs::write(nwk_file, "").expect("Failed to write empty nwk");
+    let temp = Builder::new()
+        .prefix("necom_test_cut_empty")
+        .tempdir()
+        .unwrap();
+    let nwk_path = temp.path().join("empty.nwk");
+    fs::write(&nwk_path, "").expect("Failed to write empty nwk");
+    let nwk_file = nwk_path.to_str().unwrap();
 
     let (_, stderr) = NecomCmd::new()
         .args(&["cut", "simple", nwk_file, "--k", "2"])
@@ -589,14 +596,17 @@ fn test_cut_empty_tree_input() {
         "Expected 'no tree' or 'parse error', got: {}",
         stderr
     );
-
-    let _ = fs::remove_file(nwk_file);
 }
 
 #[test]
 fn test_cut_multitree_input_rejected() {
-    let nwk_file = "tests/cut/multi.nwk";
-    fs::write(nwk_file, "(A,B);\n(C,D);\n").expect("Failed to write multi-tree nwk");
+    let temp = Builder::new()
+        .prefix("necom_test_cut_multitree")
+        .tempdir()
+        .unwrap();
+    let nwk_path = temp.path().join("multi.nwk");
+    fs::write(&nwk_path, "(A,B);\n(C,D);\n").expect("Failed to write multi-tree nwk");
+    let nwk_file = nwk_path.to_str().unwrap();
 
     let (_, stderr) = NecomCmd::new()
         .args(&["cut", "simple", nwk_file, "--k", "2"])
@@ -607,8 +617,6 @@ fn test_cut_multitree_input_rejected() {
         "Expected 'multiple trees' error, got: {}",
         stderr
     );
-
-    let _ = fs::remove_file(nwk_file);
 }
 
 #[test]
@@ -667,9 +675,13 @@ fn test_cut_support_avg_clade() {
     //   avg dist at root becomes (0.2 + ~1e20 + ~1e20) / 3 ≈ 6.7e19 > 0.8 -> split.
     //   {A,B} (avg 0.2 <= 0.8) and {C}.
     let nwk = "((A:0.1,B:0.1)90:0.1,C:0.2);";
-    let nwk_file = "tests/cut/support_avg_test.nwk";
-    fs::create_dir_all("tests/cut").unwrap();
-    fs::write(nwk_file, nwk).expect("Failed to write nwk");
+    let temp = Builder::new()
+        .prefix("necom_test_cut_support_avg")
+        .tempdir()
+        .unwrap();
+    let nwk_path = temp.path().join("support_avg_test.nwk");
+    fs::write(&nwk_path, nwk).expect("Failed to write nwk");
+    let nwk_file = nwk_path.to_str().unwrap();
 
     // Without --support: 1 cluster
     let (stdout, _) = NecomCmd::new()
@@ -696,8 +708,6 @@ fn test_cut_support_avg_clade() {
     assert_eq!(lines.len(), 2, "Expected 2 clusters with --support");
     assert_eq!(lines[0], "A\tB");
     assert_eq!(lines[1], "C");
-
-    let _ = fs::remove_file(nwk_file);
 }
 
 #[test]

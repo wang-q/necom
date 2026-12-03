@@ -86,8 +86,7 @@ necom = "0.4"
 This is a pre-1.0 library: the public API is still settling. Breaking changes are collected into
 short release windows rather than sprinkled across patch releases, so an upgrade either compiles
 unchanged or breaks in a way that is listed in one place. Check the *Breaking Changes* section of
-[`CHANGELOG.md`](CHANGELOG.md) before upgrading — it names the affected types, functions, and enum
-variants, and says what replaced them.
+[`CHANGELOG.md`](CHANGELOG.md) before upgrading — it says which names moved and what replaced them.
 
 ## Quick start
 
@@ -151,13 +150,13 @@ necom pl condense --taxon crates/necom-cli/tests/pipeline/strains.taxon.tsv \
 ## Using it as a library
 
 ```rust
-use necom::clust::{linkage_inplace, to_tree, Linkage};
+use necom::clust::{linkage, to_tree, Linkage};
 use necom::pairmat::CondensedMatrix;
 
 fn main() -> anyhow::Result<()> {
     // Condensed upper triangle: d(A,B) = 1, d(A,C) = 4, d(B,C) = 4.
     let matrix = CondensedMatrix::from_vec(3, vec![1.0, 4.0, 4.0])?;
-    let steps = linkage_inplace(matrix, Linkage::Average);
+    let steps = linkage(&matrix, Linkage::Average)?;
 
     let names: Vec<String> = ["A", "B", "C"].iter().map(|s| s.to_string()).collect();
     let tree = to_tree(&steps, &names)?;

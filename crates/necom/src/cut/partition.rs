@@ -136,7 +136,9 @@ impl Partition {
     ///
     /// Returns a map where keys are cluster IDs and values are lists of Leaf
     /// NodeIds. Keys are normally 1-based; a [`ClusterId::UNASSIGNED`] key
-    /// appears only when some leaves were left unassigned.
+    /// appears only when some leaves were left unassigned. Both levels are
+    /// ordered: keys ascend by cluster ID, and each member list ascends by
+    /// node ID.
     pub fn clusters(&self) -> BTreeMap<ClusterId, Vec<NodeId>> {
         let mut clusters = BTreeMap::new();
         for (&node_id, &cluster_id) in &self.assignment {
