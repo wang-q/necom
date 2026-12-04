@@ -1105,3 +1105,31 @@ fn test_eval_partition_coords_rejects_inf() -> anyhow::Result<()> {
 
     Ok(())
 }
+
+/// Two evaluation targets must be rejected rather than silently resolved.
+///
+/// The exclusion check in `execute` had no test behind it, so a refactor could
+/// drop it and leave the single and batch modes disagreeing again about which
+/// target wins. The paths are never opened: the check runs before any input.
+#[test]
+fn test_eval_partition_rejects_two_targets() -> anyhow::Result<()> {
+    let mut cmd = Command::cargo_bin("necom")?;
+    let output = cmd
+        .arg("eval")
+        .arg("partition")
+        .arg("tests/eval/perfect_1.tsv")
+        .arg("--other")
+        .arg("tests/eval/perfect_2.tsv")
+        .arg("--tree")
+        .arg("does-not-exist.nwk")
+        .output()?;
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8(output.stderr)?;
+    assert!(
+        stderr.contains("may be provided; got 2"),
+        "unexpected stderr: {stderr}"
+    );
+
+    Ok(())
+}

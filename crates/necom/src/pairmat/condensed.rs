@@ -173,6 +173,12 @@ pub(crate) const fn condensed_len(size: usize) -> Option<usize> {
 /// Convert row, col (where row < col) to linear index in condensed array (upper triangle).
 ///
 /// Based on formula: k = N*row - row*(row+1)/2 + col - row - 1
+///
+/// The arithmetic is unchecked on purpose: the buffer it indexes was sized by
+/// `condensed_len` for the same `size` (`CondensedMatrix::new` / `from_vec`),
+/// and `linkage_with_algo` runs that check before copying a `MatrixView` whose
+/// dimensions it does not control. With `row < col < size` the result stays
+/// below `condensed_len(size)`, so no term can wrap.
 #[inline]
 pub(crate) fn condensed_index(size: usize, row: usize, col: usize) -> usize {
     debug_assert!(row < col);

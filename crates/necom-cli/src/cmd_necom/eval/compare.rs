@@ -67,7 +67,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .get_one::<String>("infile")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
     let compare_file = args.get_one::<String>("compare_file");
-    super::ensure_single_stdin(&[
+    crate::libs::io::ensure_single_stdin(&[
         Some(infile.as_str()),
         compare_file.map(|s| s.as_str()),
     ])?;

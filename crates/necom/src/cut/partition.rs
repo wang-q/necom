@@ -104,7 +104,7 @@ impl Partition {
     /// Cluster number `0` becomes [`ClusterId::UNASSIGNED`]; any number above
     /// `u32::MAX` is an error rather than a silent wraparound.
     pub(crate) fn from_raw_assignment(
-        assignment: HashMap<NodeId, usize>,
+        assignment: impl IntoIterator<Item = (NodeId, usize)>,
     ) -> Result<Self> {
         let mut out = BTreeMap::new();
         for (leaf, cid) in assignment {

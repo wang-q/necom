@@ -30,7 +30,6 @@
 use crate::error::{Error, Result};
 use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
-use std::collections::HashMap;
 
 mod clade;
 mod dynamic;
@@ -281,14 +280,16 @@ pub(crate) fn assign_clusters(
     tree: &Tree,
     cluster_roots: Vec<NodeId>,
 ) -> Result<Partition> {
-    let mut assignment: HashMap<NodeId, usize> = HashMap::new();
+    // Pairs rather than a map: they go straight into the partition's `BTreeMap`,
+    // so hashing them on the way through only costs time.
+    let mut assignment: Vec<(NodeId, usize)> = Vec::new();
     let mut cluster_id = 0;
 
     for root in cluster_roots {
         cluster_id += 1;
         let leaves = crate::phylo::tree::stat::leaves(tree, root);
         for leaf in leaves {
-            assignment.insert(leaf, cluster_id);
+            assignment.push((leaf, cluster_id));
         }
     }
 

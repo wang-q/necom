@@ -7,6 +7,7 @@ Input:
 
 Notes:
 
+* At most one input may be `stdin`; a second read of standard input starts at EOF.
 * The behavior of the 2nd column (`<replacement>`) depends on `--mode`:
     * `label` (default): replaces the node name. An empty string removes the name.
     * `taxid`: appends as NCBI TaxID (`:T=<replacement>`) in NHX.

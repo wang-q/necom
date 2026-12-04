@@ -185,7 +185,11 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> Result<Partition> {
     }
 
     // 4. Bottom-Up Traversal (Core Detection)
-    let mut branch_infos: HashMap<NodeId, BranchInfo> = HashMap::new();
+    // Indexed by `NodeId::index()`: the arena is dense, so a vector replaces the
+    // hash for a value that exists for almost every node. `None` means the node
+    // has no info yet (a leaf missing from the matrix, or an empty subtree).
+    let mut branch_infos: Vec<Option<BranchInfo>> =
+        (0..tree.slot_count()).map(|_| None).collect();
     let mut final_clusters: Vec<Vec<usize>> = Vec::new();
     let mut small_clusters: Vec<Vec<usize>> = Vec::new(); // Clusters that failed size check but passed shape
 
@@ -205,14 +209,11 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> Result<Partition> {
 
         if node.is_leaf() {
             if let Some(&mat_idx) = node_to_mat_idx.get(&node_id) {
-                branch_infos.insert(
-                    node_id,
-                    BranchInfo {
-                        members: vec![mat_idx],
-                        is_basic: true,
-                        scatter: 0.0,
-                    },
-                );
+                branch_infos[node_id.index()] = Some(BranchInfo {
+                    members: vec![mat_idx],
+                    is_basic: true,
+                    scatter: 0.0,
+                });
             }
             continue;
         }
@@ -221,7 +222,7 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> Result<Partition> {
         let mut child_infos = Vec::new();
         let mut all_members = Vec::new();
         for &child_id in &node.children {
-            if let Some(info) = branch_infos.remove(&child_id) {
+            if let Some(info) = branch_infos[child_id.index()].take() {
                 all_members.extend_from_slice(&info.members);
                 child_infos.push(info);
             }
@@ -280,14 +281,11 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> Result<Partition> {
 
         if do_merge {
             // Form Basic Cluster
-            branch_infos.insert(
-                node_id,
-                BranchInfo {
-                    members: all_members,
-                    is_basic: true,
-                    scatter: current_scatter,
-                },
-            );
+            branch_infos[node_id.index()] = Some(BranchInfo {
+                members: all_members,
+                is_basic: true,
+                scatter: current_scatter,
+            });
         } else {
             // Form Composite Cluster
             // Finalize Strong Basic children
@@ -308,21 +306,18 @@ pub fn cut_hybrid(tree: &Tree, options: HybridOptions) -> Result<Partition> {
                 // Composite children are already handled (their sub-clusters finalized).
             }
 
-            branch_infos.insert(
-                node_id,
-                BranchInfo {
-                    members: all_members,
-                    is_basic: false,
-                    scatter: 0.0,
-                },
-            );
+            branch_infos[node_id.index()] = Some(BranchInfo {
+                members: all_members,
+                is_basic: false,
+                scatter: 0.0,
+            });
         }
     }
 
     // Handle Root (or remaining top node).
     // Reuse `root_id` resolved earlier; the root has no parent merge, so gap is
     // undefined and only the scatter criterion applies here.
-    if let Some(info) = branch_infos.remove(&root_id) {
+    if let Some(info) = branch_infos[root_id.index()].take() {
         if info.is_basic {
             let fail_shape = info.scatter > abs_max_scatter;
             let fail_size = info.members.len() < min_size;

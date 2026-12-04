@@ -167,7 +167,7 @@ pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
         }
         *cid = new_id;
     }
-    Partition::from_raw_assignment(entries.into_iter().collect())
+    Partition::from_raw_assignment(entries)
 }
 
 /// Cut tree at specific height (distance from leaves)

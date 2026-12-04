@@ -31,6 +31,10 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let infile = args
         .get_one::<String>("infile")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
+    crate::libs::io::ensure_single_stdin(&[
+        Some(infile.as_str()),
+        args.get_one::<String>("name_list").map(String::as_str),
+    ])?;
     let tree = crate::libs::io::read_first_tree(infile)?;
 
     let mode = args

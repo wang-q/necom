@@ -310,6 +310,12 @@ graph LR
     - `remove_node()`: 删除该节点**及其整棵子树**（只打软删除标记）。
     - `detach_node()`: 把该节点连同子树从父节点摘下，不删除；子树仍在 arena 里，
       `len()` 仍计入，但从根遍历不到。
+    - `set_root()`: 把节点设为根。要求该节点没有父节点，否则返回 `TreeInvariant`，根原地不动；
+      要留下某棵子树就先 `detach_node` 再设根，要整体换根用 `reroot_at`。收紧后
+      「对仍有父的节点设根」不再可能，`validate_tree_integrity` 与它的判断因此一致；
+      但设根本身不保证树完整：`detach_node` 留在 arena 里的其余节点仍是活的、仍被 `len()`
+      计入、从新根遍历不到，只有 `remove_node` 会释放它们；`compact()` 只丢软删除的槽，
+      不会清这一批。
     - `collapse_node()`: 压缩节点 (合并边长)。
     - `compact()`: 物理删除软删除节点并重构树；调用后所有外部持有的 `NodeId` 均失效。
     - `algo::optimal_leaf_order()`: 最优叶子排序 (OLO, Bar-Joseph et al. 2001)，基于距离矩阵动态规划

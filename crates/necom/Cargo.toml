@@ -31,3 +31,7 @@ criterion = "0.5.1"
 [[bench]]
 name = "hier_benchmark"
 harness = false
+
+[[bench]]
+name = "distance_benchmark"
+harness = false

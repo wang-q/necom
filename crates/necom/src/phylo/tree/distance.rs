@@ -21,21 +21,88 @@ fn format_phylip_distance(dist: f64) -> String {
     }
 }
 
+/// Distance from the root to every live node, in both units.
+///
+/// One preorder pass replaces the walk to the root that
+/// [`Tree::node_distance_in`] does per node: O(n) instead of O(n x depth), and
+/// no per-node allocation. Both units come out of the same pass because
+/// [`Weighting::for_tree`] decides for the whole tree, and the caller only knows
+/// which it needs after looking at the tree.
+///
+/// # Errors
+///
+/// [`Error::NoRoot`] when the tree has no root; [`Error::NodeNotFound`] for a
+/// dangling child id, and [`Error::TreeInvariant`] for a node reached twice or
+/// for a live node no traversal from the root reaches. The per-node walk used to
+/// report the latter as `node <id> is detached from the root`, and a traversal
+/// that simply skips such nodes would report a shorter table instead.
+fn root_prefixes(tree: &Tree) -> Result<(Vec<f64>, Vec<usize>)> {
+    let root = tree.root().ok_or(Error::NoRoot)?;
+    // Before the index write below: a root id that no longer resolves must
+    // report an error, not index out of bounds.
+    if tree.node(root).is_none() {
+        return Err(Error::NodeNotFound { id: root });
+    }
+
+    let mut weighted = vec![0.0; tree.slot_count()];
+    let mut edges = vec![0usize; tree.slot_count()];
+    let mut reached = vec![false; tree.slot_count()];
+
+    reached[root.index()] = true;
+    let mut stack = vec![root];
+    while let Some(id) = stack.pop() {
+        let node = tree.node(id).ok_or(Error::NodeNotFound { id })?;
+        let (w, e) = (weighted[id.index()], edges[id.index()]);
+
+        for &child in &node.children {
+            let child_node =
+                tree.node(child).ok_or(Error::NodeNotFound { id: child })?;
+            if reached[child.index()] {
+                return Err(Error::TreeInvariant(format!(
+                    "node {child} is reached twice from the root"
+                )));
+            }
+            reached[child.index()] = true;
+            weighted[child.index()] = w + child_node.finite_length();
+            edges[child.index()] = e + 1;
+            stack.push(child);
+        }
+    }
+
+    for (index, node) in tree.nodes.iter().enumerate() {
+        if !node.deleted && !reached[index] {
+            return Err(Error::TreeInvariant(format!(
+                "node {} is detached from the root",
+                NodeId::new(index)
+            )));
+        }
+    }
+
+    Ok((weighted, edges))
+}
+
 /// Write distance from each node (in `id_of`) to the root.
 ///
 /// # Errors
 ///
-/// Returns an error if the tree has no root, if a node id no longer resolves,
-/// or if `writer` fails.
+/// Returns an error if the tree has no root, if a node id no longer resolves or
+/// is detached from the root, or if `writer` fails.
 pub fn dist_root<W: Write>(
     tree: &Tree,
     id_of: &BTreeMap<String, NodeId>,
     writer: &mut W,
 ) -> Result<()> {
-    let root = tree.root().ok_or(Error::NoRoot)?;
-    let weighting = Weighting::for_tree(tree);
+    let (weighted, edges) = root_prefixes(tree)?;
+    let is_weighted = Weighting::for_tree(tree).is_weighted();
     for (k, v) in id_of.iter() {
-        let dist = tree.node_distance_in(root, *v, weighting)?;
+        if tree.node(*v).is_none() {
+            return Err(Error::NodeNotFound { id: *v });
+        }
+        let dist = if is_weighted {
+            weighted[v.index()]
+        } else {
+            edges[v.index()] as f64
+        };
         writer.write_fmt(format_args!("{}\t{}\n", k, format_float(dist)))?;
     }
     Ok(())
@@ -266,6 +333,55 @@ mod tests {
             .iter()
             .map(|n| (n.to_string(), tree.node_by_name(n).unwrap()))
             .collect()
+    }
+
+    /// The one-pass traversal must agree with the per-node walk it replaced.
+    ///
+    /// Both units are covered because `Weighting::for_tree` picks one for the
+    /// whole tree: a tree with any positive non-root edge is weighted, a
+    /// cladogram counts edges.
+    #[test]
+    fn dist_root_agrees_with_node_distance() {
+        for nwk in ["((A:1,B:2)AB:3,C:4)Root;", "((A,B)AB,C)Root;"] {
+            let tree = Tree::from_newick(nwk).unwrap();
+            let root = tree.root().unwrap();
+            let weighting = Weighting::for_tree(&tree);
+
+            let live: BTreeSet<NodeId> = tree.nodes.iter().map(|n| n.id()).collect();
+            let ids = label_id_map(&tree, &live).unwrap();
+
+            let mut out = Vec::new();
+            dist_root(&tree, &ids, &mut out).unwrap();
+            let out = String::from_utf8(out).unwrap();
+            assert_eq!(out.lines().count(), ids.len(), "{nwk}: one line per node");
+
+            for line in out.lines() {
+                let (label, value) = line.split_once('\t').expect("label and value");
+                let id = ids[label];
+                let expected = tree.node_distance_in(root, id, weighting).unwrap();
+                assert_eq!(value, format_float(expected), "{nwk}: {label}");
+            }
+        }
+    }
+
+    /// A node outside the tree must be reported, not skipped.
+    ///
+    /// The traversal only sees what the root reaches, so without the coverage
+    /// check a detached node would simply drop out of the table — the per-node
+    /// walk reported it as `detached from the root`.
+    #[test]
+    fn dist_root_reports_a_detached_node() {
+        let mut tree = Tree::from_newick("((A,B),C);").unwrap();
+        let a = tree.node_by_name("A").unwrap();
+        tree.detach_node(a).unwrap();
+
+        let ids = id_of(&tree, &["C"]);
+        let mut out = Vec::new();
+        let err = dist_root(&tree, &ids, &mut out).unwrap_err();
+        assert!(
+            err.to_string().contains("detached from the root"),
+            "unexpected error: {err}"
+        );
     }
 
     #[test]

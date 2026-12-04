@@ -188,7 +188,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         anyhow::bail!("--no-singletons requires --other/--truth");
     }
 
-    super::ensure_single_stdin(&[
+    crate::libs::io::ensure_single_stdin(&[
         Some(p1_path.as_str()),
         args.get_one::<String>("other").map(|s| s.as_str()),
         args.get_one::<String>("matrix").map(|s| s.as_str()),

@@ -242,6 +242,7 @@ pub fn resolve_method(name: &str, val: f64, deep: usize) -> Result<Method> {
 }
 
 /// Command-layer builder for `cut::CutSpec`.
+#[derive(Default)]
 pub struct DispatchBuilder {
     method: Option<Method>,
     dynamic_tree: Option<usize>,
@@ -258,41 +259,24 @@ impl DispatchBuilder {
     pub fn standard(method: Method) -> Self {
         Self {
             method: Some(method),
-            dynamic_tree: None,
-            dynamic_hybrid: None,
-            max_tree_height: None,
-            deep_split: false,
-            no_pam_dendro: false,
-            max_pam_dist: None,
-            matrix: None,
+            ..Self::default()
         }
     }
 
     /// Builder for dynamic tree cut.
     pub fn dynamic(min_size: usize) -> Self {
         Self {
-            method: None,
             dynamic_tree: Some(min_size),
-            dynamic_hybrid: None,
-            max_tree_height: None,
-            deep_split: false,
-            no_pam_dendro: false,
-            max_pam_dist: None,
-            matrix: None,
+            ..Self::default()
         }
     }
 
     /// Builder for hybrid cut.
     pub fn hybrid(min_size: usize, matrix: NamedMatrix) -> Self {
         Self {
-            method: None,
-            dynamic_tree: None,
             dynamic_hybrid: Some(min_size),
-            max_tree_height: None,
-            deep_split: false,
-            no_pam_dendro: false,
-            max_pam_dist: None,
             matrix: Some(matrix),
+            ..Self::default()
         }
     }
 

@@ -1,6 +1,5 @@
 use super::{assign_clusters, ensure_threshold, MethodKind, Partition};
 use crate::error::{Error, Result};
-use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
 use std::collections::HashMap;
 
@@ -145,20 +144,21 @@ pub fn cut_median_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
         median: f64,
     }
 
-    let mut stats: HashMap<NodeId, NodeStat> = HashMap::new();
+    // The arena is dense, so `NodeId::index()` is the subscript. One vector
+    // beats a hash per lookup; `None` means "not computed yet", which the
+    // post-order can only hit on a malformed tree.
+    let mut stats: Vec<Option<NodeStat>> =
+        (0..tree.slot_count()).map(|_| None).collect();
 
     for &u in &post_order {
         let node = tree.node(u).ok_or(Error::NodeNotFound { id: u })?;
         if node.children.is_empty() {
             // Leaf
-            stats.insert(
-                u,
-                NodeStat {
-                    leaf_dists: vec![0.0],
-                    pair_dists: Vec::new(),
-                    median: 0.0,
-                },
-            );
+            stats[u.index()] = Some(NodeStat {
+                leaf_dists: vec![0.0],
+                pair_dists: Vec::new(),
+                median: 0.0,
+            });
         } else {
             // Merge children
             let mut my_leaf_dists = Vec::new();
@@ -168,7 +168,7 @@ pub fn cut_median_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
             let mut child_leaf_dists_list = Vec::new();
 
             for &v in &node.children {
-                let child_stat = stats.get(&v).ok_or_else(|| {
+                let child_stat = stats[v.index()].as_ref().ok_or_else(|| {
                     Error::TreeInvariant(format!(
                         "missing subtree statistics for node {v}"
                     ))
@@ -205,14 +205,11 @@ pub fn cut_median_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
 
             // 3. Compute median
             if my_pair_dists.is_empty() {
-                stats.insert(
-                    u,
-                    NodeStat {
-                        leaf_dists: my_leaf_dists,
-                        pair_dists: my_pair_dists,
-                        median: 0.0,
-                    },
-                );
+                stats[u.index()] = Some(NodeStat {
+                    leaf_dists: my_leaf_dists,
+                    pair_dists: my_pair_dists,
+                    median: 0.0,
+                });
             } else {
                 // Sort to find median
                 my_pair_dists.sort_unstable_by(|a, b| a.total_cmp(b));
@@ -224,14 +221,11 @@ pub fn cut_median_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
                     (my_pair_dists[mid - 1] + my_pair_dists[mid]) / 2.0
                 };
 
-                stats.insert(
-                    u,
-                    NodeStat {
-                        leaf_dists: my_leaf_dists,
-                        pair_dists: my_pair_dists,
-                        median,
-                    },
-                );
+                stats[u.index()] = Some(NodeStat {
+                    leaf_dists: my_leaf_dists,
+                    pair_dists: my_pair_dists,
+                    median,
+                });
             }
         }
     }
@@ -241,7 +235,7 @@ pub fn cut_median_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
     queue.push_back(root);
 
     while let Some(u) = queue.pop_front() {
-        let stat = stats.get(&u).ok_or_else(|| {
+        let stat = stats[u.index()].as_ref().ok_or_else(|| {
             Error::TreeInvariant(format!("missing subtree statistics for node {u}"))
         })?;
         if stat.median <= threshold {
@@ -269,8 +263,8 @@ pub fn cut_sum_branch(tree: &Tree, threshold: f64) -> Result<Partition> {
     let root = tree.root().ok_or(Error::NoRoot)?;
     let mut clusters = Vec::new();
 
-    // Map NodeId -> Subtree Sum Branch Length
-    let mut sums: HashMap<NodeId, f64> = HashMap::new();
+    // Subtree branch-length sum per node, indexed by `NodeId::index()`.
+    let mut sums: Vec<Option<f64>> = vec![None; tree.slot_count()];
 
     // Post-order traversal for bottom-up calculation
     let post_order = crate::phylo::tree::traversal::postorder(tree, root);
@@ -279,11 +273,11 @@ pub fn cut_sum_branch(tree: &Tree, threshold: f64) -> Result<Partition> {
         let node = tree.node(u).ok_or(Error::NodeNotFound { id: u })?;
         if node.children.is_empty() {
             // Leaf has 0 internal branch length
-            sums.insert(u, 0.0);
+            sums[u.index()] = Some(0.0);
         } else {
             let mut sum = 0.0;
             for &v in &node.children {
-                let child_sum = sums.get(&v).ok_or_else(|| {
+                let child_sum = sums[v.index()].ok_or_else(|| {
                     Error::TreeInvariant(format!("missing subtree sums for node {v}"))
                 })?;
                 let len = tree
@@ -292,7 +286,7 @@ pub fn cut_sum_branch(tree: &Tree, threshold: f64) -> Result<Partition> {
                     .finite_length();
                 sum += child_sum + len;
             }
-            sums.insert(u, sum);
+            sums[u.index()] = Some(sum);
         }
     }
 
@@ -301,10 +295,10 @@ pub fn cut_sum_branch(tree: &Tree, threshold: f64) -> Result<Partition> {
     queue.push_back(root);
 
     while let Some(u) = queue.pop_front() {
-        let sum = sums.get(&u).ok_or_else(|| {
+        let sum = sums[u.index()].ok_or_else(|| {
             Error::TreeInvariant(format!("missing subtree sums for node {u}"))
         })?;
-        if *sum <= threshold {
+        if sum <= threshold {
             clusters.push(u);
         } else {
             if let Some(node) = tree.node(u) {

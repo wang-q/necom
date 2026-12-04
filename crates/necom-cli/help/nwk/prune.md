@@ -6,6 +6,7 @@ Input:
 
 Notes:
 
+* At most one input may be `stdin`; a second read of standard input starts at EOF.
 * Target nodes can be specified by `--node`, `--name-list`, or `--regex`.
 * With `-D` / `--descendants`, all descendants of selected internal nodes are also included in the pruning set.
 * With `--invert`, specified nodes (along with their ancestors and descendants) are kept, and everything else is removed.

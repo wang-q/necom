@@ -89,6 +89,10 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     }
 
     let infile = args.get_one::<String>("infile").unwrap();
+    crate::libs::io::ensure_single_stdin(&[
+        Some(infile.as_str()),
+        Some(taxon_file.as_str()),
+    ])?;
     // Strict: an empty input is an error. It used to be accepted here by a
     // shortcut that could never run, because `from_reader` already rejects an
     // empty stream with `no trees found: the input is empty`.

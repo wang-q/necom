@@ -219,7 +219,7 @@ mod tests {
         let mut tree = Tree::new();
         let root = tree.add_node();
         let leaf = tree.add_node();
-        let _ = tree.set_root(root);
+        tree.set_root(root).unwrap();
         tree.add_child(root, leaf).unwrap();
 
         if let Some(node) = tree.node_mut(leaf) {
@@ -252,7 +252,7 @@ mod tests {
         let mut tree = Tree::new();
         let root = tree.add_node();
         let leaf = tree.add_node();
-        let _ = tree.set_root(root);
+        tree.set_root(root).unwrap();
         tree.add_child(root, leaf).unwrap();
 
         tree.node_mut(leaf).unwrap().name = Some("Homo_sapiens".to_string());
@@ -284,7 +284,7 @@ mod tests {
         let mut tree = Tree::new();
         let root = tree.add_node();
         let leaf = tree.add_node();
-        let _ = tree.set_root(root);
+        tree.set_root(root).unwrap();
         tree.add_child(root, leaf).unwrap();
 
         tree.node_mut(leaf).unwrap().name = Some(r"A{B}C\D".to_string());
@@ -349,7 +349,7 @@ mod tests {
         let mut tree = Tree::new();
         let root = tree.add_node();
         let leaf = tree.add_node();
-        let _ = tree.set_root(root);
+        tree.set_root(root).unwrap();
         tree.add_child(root, leaf).unwrap();
 
         if let Some(node) = tree.node_mut(leaf) {
@@ -412,7 +412,7 @@ mod tests {
         let mut tree = Tree::new();
         let root = tree.add_node();
         let leaf = tree.add_node();
-        let _ = tree.set_root(root);
+        tree.set_root(root).unwrap();
         tree.add_child(root, leaf).unwrap();
 
         tree.node_mut(root).unwrap().name = Some("Root".to_string());
@@ -435,7 +435,7 @@ mod tests {
         let mut tree = Tree::new();
         let root = tree.add_node();
         let leaf = tree.add_node();
-        let _ = tree.set_root(root);
+        tree.set_root(root).unwrap();
         tree.add_child(root, leaf).unwrap();
 
         if let Some(node) = tree.node_mut(root) {

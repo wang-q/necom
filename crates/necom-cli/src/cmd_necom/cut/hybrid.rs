@@ -25,11 +25,19 @@ pub fn make_subcommand() -> Command {
 
 /// Execute the `cut hybrid` subcommand.
 pub fn execute(args: &ArgMatches) -> Result<()> {
+    let infile = args
+        .get_one::<String>("infile")
+        .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
+    let matrix_file = args.get_one::<String>("matrix").unwrap();
+    crate::libs::io::ensure_single_stdin(&[
+        Some(infile.as_str()),
+        Some(matrix_file.as_str()),
+    ])?;
+
     let tree = load_tree(args)?;
 
     let min_size = *args.get_one::<usize>("min_size").unwrap();
 
-    let matrix_file = args.get_one::<String>("matrix").unwrap();
     let matrix = necom::pairmat::NamedMatrix::from_relaxed_phylip_reader(
         crate::libs::io::reader(matrix_file)?,
     )

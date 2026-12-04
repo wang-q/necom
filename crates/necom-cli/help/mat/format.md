@@ -7,6 +7,7 @@ Input:
 * Each line: sequence name followed by distances.
 * All values must be finite; a `NaN` or `inf` cell is rejected with an error naming the pair.
 * A pair file has no diagonal rows: the output still follows the selected PHYLIP layout, and the diagonal is filled from `--same` (default `0`); the `lower` layout omits it.
+* A filled value is copied into the output unchanged. `clust hier --method ward` (also `centroid` / `median`) squares the matrix, so it rejects a cell above its limit — a sentinel such as `1e30` fails there rather than producing a wrong tree.
 
 Output:
 

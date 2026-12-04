@@ -56,6 +56,10 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let method = args
         .get_one::<String>("mat_method")
         .context("missing required argument: mat_method")?;
+    crate::libs::io::ensure_single_stdin(&[
+        Some(matrix1_file.as_str()),
+        Some(matrix2_file.as_str()),
+    ])?;
 
     // Tokenize the comma-separated list, tolerating surrounding whitespace
     // and empty tokens (e.g. "pearson,,cosine").

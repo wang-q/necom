@@ -129,11 +129,15 @@ pub fn condense_by_taxonomy(
                 .filter_map(|name| name_to_id.get(name).copied())
                 .filter(|id| tree.node(*id).map(|node| node.is_leaf()).unwrap_or(false))
                 .collect();
-            if ids.len() < 2 || !tree.is_clade(&ids) {
+            // `clade_root` also returns the root a single node forms, which is
+            // not a group worth condensing, so the size check stays separate.
+            if ids.len() < 2 {
                 continue;
             }
+            let Some(sub_root) = tree.clade_root(&ids) else {
+                continue;
+            };
 
-            let sub_root = tree.lca(&ids)?;
             let label = format!("{}||{}", term, members.len());
             tree.condense_subtree(sub_root, &label, ids.len())?;
 

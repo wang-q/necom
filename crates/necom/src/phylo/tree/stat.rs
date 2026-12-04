@@ -44,12 +44,17 @@ pub fn names(tree: &Tree) -> Vec<&str> {
 }
 
 /// Return a map from node name to node ID.
+///
+/// A duplicated name maps to the first node that carries it, matching
+/// [`Tree::node_by_name`].
 pub fn name_id(tree: &Tree) -> BTreeMap<String, NodeId> {
-    tree.nodes
-        .iter()
-        .filter(|n| !n.deleted)
-        .filter_map(|n| n.name.as_ref().map(|name| (name.clone(), n.id)))
-        .collect()
+    let mut map = BTreeMap::new();
+    for node in tree.nodes.iter().filter(|n| !n.deleted) {
+        if let Some(name) = &node.name {
+            map.entry(name.clone()).or_insert(node.id);
+        }
+    }
+    map
 }
 
 /// Return the set of node names that appear more than once in the tree.
@@ -555,7 +560,7 @@ mod tests {
         let a = tree.add_node();
         let b = tree.add_node();
         let c = tree.add_node();
-        let _ = tree.set_root(root);
+        tree.set_root(root).unwrap();
         tree.add_child(root, a).unwrap();
         tree.add_child(root, b).unwrap();
         tree.add_child(root, c).unwrap();
@@ -588,7 +593,7 @@ mod tests {
         let root = tree.add_node();
         let a = tree.add_node();
         let b = tree.add_node();
-        let _ = tree.set_root(root);
+        tree.set_root(root).unwrap();
         tree.add_child(root, a).unwrap();
         tree.add_child(root, b).unwrap();
         tree.node_mut(root).unwrap().length = Some(100.0);

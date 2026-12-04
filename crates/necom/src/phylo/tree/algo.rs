@@ -33,11 +33,13 @@ pub fn sort_by_name(tree: &mut Tree, order: SortOrder) {
     };
     let ids = tree.postorder(root);
 
-    // Pre-collect names to avoid borrowing issues during sort
-    let mut name_map: HashMap<NodeId, String> = HashMap::new();
+    // Pre-collect names to avoid borrowing issues during sort. The arena is
+    // dense, so `NodeId::index()` is the subscript: one vector instead of a
+    // hash per comparison, and no map built for every internal node.
+    let mut names: Vec<String> = vec![String::new(); tree.slot_count()];
     for &id in &ids {
         if let Some(node) = tree.node(id) {
-            name_map.insert(id, node.name.clone().unwrap_or_default());
+            names[id.index()] = node.name.clone().unwrap_or_default();
         }
     }
 
@@ -52,15 +54,10 @@ pub fn sort_by_name(tree: &mut Tree, order: SortOrder) {
             continue;
         }
 
-        let mut child_keys: HashMap<NodeId, String> = HashMap::new();
-        for &child_id in &children {
-            child_keys.insert(child_id, sort_key(&name_map, child_id));
-        }
-
         if let Some(node) = tree.node_mut(id) {
             node.children.sort_by(|&a, &b| {
-                let name_a = child_keys.get(&a).map(|s| s.as_str()).unwrap_or("");
-                let name_b = child_keys.get(&b).map(|s| s.as_str()).unwrap_or("");
+                let name_a = names[a.index()].as_str();
+                let name_b = names[b.index()].as_str();
 
                 if descending {
                     name_b.cmp(name_a)
@@ -73,16 +70,13 @@ pub fn sort_by_name(tree: &mut Tree, order: SortOrder) {
         if let Some(node) = tree.node(id) {
             if node.name.as_deref().unwrap_or("").is_empty() {
                 if let Some(&first_child) = node.children.first() {
-                    let child_key = sort_key(&name_map, first_child);
-                    name_map.insert(id, child_key);
+                    // An unnamed internal node sorts by the label of its new
+                    // first child, which is what the parent's sort compares.
+                    names[id.index()] = names[first_child.index()].clone();
                 }
             }
         }
     }
-}
-
-fn sort_key(name_map: &HashMap<NodeId, String>, id: NodeId) -> String {
-    name_map.get(&id).cloned().unwrap_or_default()
 }
 
 /// Compute the number of descendants (including the node itself) for every node.
@@ -770,9 +764,12 @@ pub fn prune_nodes(tree: &mut Tree, to_remove: Vec<NodeId>) -> Result<()> {
                 if node.children.len() == 1 {
                     if tree.root() == Some(id) {
                         // Root with a single child: promote the child to root.
+                        // `set_root` requires a parentless node, so release the
+                        // child from the old root first — that also clears
+                        // `tree.root`, which the next call sets again.
                         let child_id = node.children[0];
-                        tree.set_root(child_id)?;
                         tree.remove_node_keeping_children(id);
+                        tree.set_root(child_id)?;
                     } else {
                         tree.collapse_node(id)?;
                     }
@@ -797,7 +794,7 @@ mod tests {
     fn test_sort_by_name() {
         let mut tree = Tree::new();
         let root = tree.add_node();
-        let _ = tree.set_root(root);
+        tree.set_root(root).unwrap();
 
         let c1 = tree.add_node();
         tree.node_mut(c1).unwrap().name = Some("C".to_string());
@@ -824,7 +821,7 @@ mod tests {
     fn test_ladderize() {
         let mut tree = Tree::new();
         let root = tree.add_node();
-        let _ = tree.set_root(root);
+        tree.set_root(root).unwrap();
 
         // Child 1: Leaf (Size 1)
         let c1 = tree.add_node();
@@ -856,7 +853,7 @@ mod tests {
     fn test_sort_by_list() {
         let mut tree = Tree::new();
         let root = tree.add_node();
-        let _ = tree.set_root(root);
+        tree.set_root(root).unwrap();
 
         // ( (A, B), C )
         // Let's create a structure:
@@ -949,7 +946,7 @@ mod tests {
     fn test_deladderize() {
         let mut tree = Tree::new();
         let root = tree.add_node();
-        let _ = tree.set_root(root);
+        tree.set_root(root).unwrap();
 
         // Structure: ((A,B),(C,(D,E)),F)
         // Sizes:

@@ -40,7 +40,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let replicates_file = args
         .get_one::<String>("replicates")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: replicates"))?;
-    super::ensure_single_stdin(&[
+    crate::libs::io::ensure_single_stdin(&[
         Some(target_file.as_str()),
         Some(replicates_file.as_str()),
     ])?;

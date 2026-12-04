@@ -7,6 +7,7 @@ Input:
 
 Notes:
 
+* At most one input may be `stdin`; a second read of standard input starts at EOF.
 * Modes (`--mode` / `-m`):
     * `root` (default): distance from each node to the root. Output: `Node \t Distance`.
     * `parent`: distance from each node to its parent. Output: `Node \t Distance`.

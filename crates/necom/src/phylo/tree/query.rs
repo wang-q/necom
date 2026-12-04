@@ -167,29 +167,23 @@ pub fn node_distance(tree: &Tree, a: NodeId, b: NodeId) -> Result<f64> {
     node_distance_in(tree, a, b, Weighting::for_tree(tree))
 }
 
-/// Check if a set of nodes is monophyletic.
+/// Return the LCA of `nodes` when they form a monophyletic group.
 ///
-/// A set is monophyletic if the set of leaves in the subtree of their LCA
-/// is exactly the same as the set of leaves reachable from the input nodes.
-/// A single node is considered monophyletic with respect to itself; an empty
-/// set is not monophyletic. For CLI use cases that require at least two nodes,
-/// use [`is_clade`] instead.
-pub fn is_monophyletic(tree: &Tree, nodes: &[NodeId]) -> bool {
+/// `None` when the set is empty or the leaves under the LCA are not exactly
+/// the leaves reachable from the input nodes. [`is_monophyletic`] and
+/// [`is_clade`] are both defined through this, so the two can never disagree,
+/// and `phylo::condense` takes the root from here instead of calling
+/// `is_clade(&ids)` and then `lca(&ids)` on the same set — the LCA it needs is
+/// already the answer.
+pub(crate) fn clade_root(tree: &Tree, nodes: &[NodeId]) -> Option<NodeId> {
     if nodes.is_empty() {
-        return false;
-    }
-    if nodes.len() == 1 {
-        // A single node is monophyletic with respect to itself
-        return true;
+        return None;
     }
 
     // 1. Find LCA
     let mut lca = nodes[0];
     for &n in &nodes[1..] {
-        match common_ancestor(tree, lca, n) {
-            Ok(anc) => lca = anc,
-            Err(_) => return false, // Not in same tree
-        }
+        lca = common_ancestor(tree, lca, n).ok()?;
     }
 
     // 2. Get all leaves under LCA
@@ -200,14 +194,24 @@ pub fn is_monophyletic(tree: &Tree, nodes: &[NodeId]) -> bool {
     // 3. Get all leaves from input nodes
     let mut input_leaves = BTreeSet::new();
     for &n in nodes {
-        let leaves = crate::phylo::tree::stat::leaves(tree, n);
-        for leaf in leaves {
+        for leaf in crate::phylo::tree::stat::leaves(tree, n) {
             input_leaves.insert(leaf);
         }
     }
 
     // 4. Compare
-    lca_leaves == input_leaves
+    (lca_leaves == input_leaves).then_some(lca)
+}
+
+/// Check if a set of nodes is monophyletic.
+///
+/// A set is monophyletic if the set of leaves in the subtree of their LCA
+/// is exactly the same as the set of leaves reachable from the input nodes.
+/// A single node is considered monophyletic with respect to itself; an empty
+/// set is not monophyletic. For CLI use cases that require at least two nodes,
+/// use [`is_clade`] instead.
+pub fn is_monophyletic(tree: &Tree, nodes: &[NodeId]) -> bool {
+    clade_root(tree, nodes).is_some()
 }
 
 /// Check if a set of nodes forms a clade.

@@ -149,7 +149,10 @@ for tree in &trees {
 `CondensedMatrix`. `linkage_inplace()` takes a `CondensedMatrix` by value and
 reuses its buffer instead of copying it, which matters for large matrices.
 Both return `Result`: they reject a non-finite distance, since a `NaN` or
-infinite cell has no nearest neighbour to merge against.
+infinite cell has no nearest neighbour to merge against. `Ward`, `Centroid`,
+and `Median` also reject a distance whose square would leave `f32`, because
+they square the whole matrix before merging; the limit depends on the method
+and the matrix size, and sits far above any real distance.
 
 The clustering constructors validate their parameters: `Dbscan::new`,
 `Mcl::new`, and `KMedoids::new` return `Result` and reject non-positive sizes.

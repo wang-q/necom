@@ -58,6 +58,8 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let opt_parallel = par::resolve_parallel(args)?;
 
     let infiles = crate::libs::args::collect_infiles(args);
+    let inputs: Vec<Option<&str>> = infiles.iter().map(|s| Some(*s)).collect();
+    crate::libs::io::ensure_single_stdin(&inputs)?;
     let outfile = crate::libs::args::get_outfile(args);
 
     // Load feature vectors before spawning the writer thread + rayon pool so

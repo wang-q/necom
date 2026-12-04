@@ -145,6 +145,12 @@ pub struct Tree {
 
     /// Optional root ID (a tree might be empty or in construction)
     pub(super) root: Option<NodeId>,
+
+    /// Slots with `deleted == false`, kept in step by [`Tree::add_node`],
+    /// [`Tree::mark_deleted`] and `compact`. Cached because [`Tree::len`] is
+    /// called in loops; `nodes` is `pub(super)`, so nothing outside this crate
+    /// can flip the flag behind its back.
+    pub(super) live_count: usize,
 }
 
 impl Tree {
@@ -158,20 +164,48 @@ impl Tree {
         let id = NodeId::new(self.nodes.len());
         let node = Node::new(id);
         self.nodes.push(node);
+        self.live_count += 1;
         id
+    }
+
+    /// Soft-delete a node: [`Self::len`] stops counting it, its edges are left
+    /// alone for the caller to clear.
+    ///
+    /// The only place that sets `deleted`, so the cached count cannot drift.
+    pub(crate) fn mark_deleted(&mut self, id: NodeId) {
+        if let Some(node) = self.nodes.get_mut(id.index()) {
+            if !node.deleted {
+                node.deleted = true;
+                self.live_count -= 1;
+            }
+        }
     }
 
     /// Get number of non-deleted nodes.
     ///
-    /// This is O(n) in the node count (it scans every slot), so avoid calling it
-    /// inside loops over nodes.
+    /// O(1): the count is maintained as nodes are added and deleted. Debug
+    /// builds recount the arena to catch a missed update.
     pub fn len(&self) -> usize {
-        self.nodes.iter().filter(|n| !n.deleted).count()
+        debug_assert_eq!(
+            self.live_count,
+            self.nodes.iter().filter(|n| !n.deleted).count(),
+            "live_count is out of step with the arena"
+        );
+        self.live_count
     }
 
-    /// Check if the tree has no non-deleted nodes. O(n); see [`Tree::len`].
+    /// Check if the tree has no non-deleted nodes. O(1); see [`Tree::len`].
     pub fn is_empty(&self) -> bool {
+        // Through `len` so the debug recount covers this path too.
         self.len() == 0
+    }
+
+    /// Number of arena slots, deleted ones included.
+    ///
+    /// Callers that index an array by [`NodeId::index`] need this rather than
+    /// [`Self::len`]: a soft-deleted slot at the end still has an index.
+    pub(crate) fn slot_count(&self) -> usize {
+        self.nodes.len()
     }
 
     /// Get root ID
@@ -243,11 +277,12 @@ impl Tree {
 
     /// Detach a node and its subtree from its parent without deleting it.
     ///
-    /// The detached node becomes parentless. The subtree stays in the arena, so
-    /// [`Self::len`] still counts it even though no traversal from the root
-    /// reaches it — together with [`Self::set_root`] on a node that still has a
-    /// parent, this is one of the ways to produce such a state, since
-    /// [`Self::remove_node`] deletes the whole subtree.
+    /// The detached node becomes parentless, which is what [`Self::set_root`]
+    /// requires: detach first, then set the detached node as root to keep just
+    /// that subtree. The rest stays in the arena, so [`Self::len`] still counts
+    /// it even though no traversal from the root reaches it, and
+    /// [`Self::remove_node`] would delete the whole subtree rather than release
+    /// it.
     ///
     /// # Errors
     ///
@@ -270,17 +305,30 @@ impl Tree {
 
     /// Set a node as the root of the tree.
     ///
-    /// The node is expected to be parentless. Setting an inner node as root
-    /// leaves its old parent in place, so the remaining nodes become
-    /// unreachable from the new root; use [`Self::remove_node`] or
-    /// [`crate::phylo::tree::ops::reroot_at`] to re-root instead.
+    /// The node must be parentless. Two ways to get there: [`Self::detach_node`]
+    /// to detach the subtree you want to keep, or
+    /// [`crate::phylo::tree::ops::reroot_at`] to re-root without losing the old
+    /// root's side of the tree.
+    ///
+    /// This does not make the tree well-formed on its own: `detach_node` leaves
+    /// the rest of the arena live, so the nodes outside the new root stay
+    /// allocated, still counted by [`Self::len`], and unreachable — only
+    /// [`Self::remove_node`] releases them. [`Self::compact`] drops
+    /// soft-deleted slots only, so it will not clean this up.
     ///
     /// # Errors
     ///
-    /// Bails when the node is missing or deleted.
+    /// [`Error::NodeNotFound`] when the node is missing or deleted, and
+    /// [`Error::TreeInvariant`] when it still has a parent — setting it as root
+    /// would leave everything above it unreachable.
     pub fn set_root(&mut self, id: NodeId) -> Result<()> {
-        if self.node(id).is_none() {
+        let Some(node) = self.node(id) else {
             return Err(Error::NodeNotFound { id });
+        };
+        if node.parent().is_some() {
+            return Err(Error::TreeInvariant(format!(
+                "cannot set node {id} as root: it still has a parent; detach it first, or use reroot_at"
+            )));
         }
         self.root = Some(id);
         Ok(())
@@ -482,6 +530,8 @@ impl Tree {
     }
 
     /// Return all node IDs in the subtree rooted at `root_id`.
+    ///
+    /// Preorder, so this is document order and the first element is `root_id`.
     pub fn subtree(&self, root_id: NodeId) -> Vec<NodeId> {
         traversal::preorder(self, root_id)
     }
@@ -584,6 +634,14 @@ impl Tree {
     /// Check if a set of nodes forms a clade (monophyletic group with at least two nodes).
     pub fn is_clade(&self, nodes: &[NodeId]) -> bool {
         query::is_clade(self, nodes)
+    }
+
+    /// LCA of `nodes` when they form a monophyletic group.
+    ///
+    /// `None` for an empty set or a non-monophyletic one. Inside the crate this
+    /// replaces `is_clade` followed by `lca`, which walked the tree twice.
+    pub(crate) fn clade_root(&self, nodes: &[NodeId]) -> Option<NodeId> {
+        query::clade_root(self, nodes)
     }
 
     /// IDs of all named leaves under `id`, in document order.

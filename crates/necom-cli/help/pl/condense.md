@@ -17,6 +17,7 @@ Output:
 
 Notes:
 
+* At most one input may be `stdin`; a second read of standard input starts at EOF.
 * Use `--rank` to select which column(s) of the taxonomy TSV to use for grouping (1-based index, default: `2`).
 * Multiple `--rank` values may be supplied to condense at multiple levels; they run in the order given, so `--rank 2 --rank 3` and `--rank 3 --rank 2` can produce different trees.
 * Only monophyletic subtrees with the same taxonomic term are condensed; non-monophyletic groups are skipped.

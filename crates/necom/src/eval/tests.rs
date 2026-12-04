@@ -67,7 +67,7 @@ fn test_tree_distance() {
     //       └── B (length 4.0)
     let mut tree = Tree::new();
     let root = tree.add_node();
-    let _ = tree.set_root(root);
+    tree.set_root(root).unwrap();
 
     let g = tree.add_node();
     tree.add_child(root, g).unwrap();

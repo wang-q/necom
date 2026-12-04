@@ -95,22 +95,25 @@ pub(crate) fn warn_duplicate_name(duplicates: &HashSet<String>, name: &str) {
 
 /// Collect IDs matched by `--node`, `--name-list`, and `--regex` using the
 /// provided argument keys.
+///
+/// `id_of` and `duplicates` are passed in because the callers that also resolve
+/// `--lca` need the same two indexes; building them twice per command was pure
+/// overhead and left room for the two copies to drift apart.
 fn collect_name_selection(
-    tree: &Tree,
+    id_of: &BTreeMap<String, NodeId>,
+    duplicates: &HashSet<String>,
     args: &ArgMatches,
     node_key: &str,
     name_list_key: &str,
     regex_key: &str,
 ) -> anyhow::Result<BTreeSet<NodeId>> {
-    let id_of: BTreeMap<_, _> = tree.name_id();
-    let duplicates = duplicate_names(tree);
     let mut ids = BTreeSet::new();
 
     if args.try_contains_id(node_key).unwrap_or(false) {
         if let Some(names) = args.get_many::<String>(node_key) {
             for name in names {
                 if let Some(id) = id_of.get(name) {
-                    warn_duplicate_name(&duplicates, name);
+                    warn_duplicate_name(duplicates, name);
                     ids.insert(*id);
                 } else {
                     log::warn!("node not found: {}", name);
@@ -123,7 +126,7 @@ fn collect_name_selection(
         if let Some(file) = args.get_one::<String>(name_list_key) {
             for name in crate::libs::io::read_names::<Vec<String>>(file)?.iter() {
                 if let Some(id) = id_of.get(name) {
-                    warn_duplicate_name(&duplicates, name);
+                    warn_duplicate_name(duplicates, name);
                     ids.insert(*id);
                 } else {
                     log::warn!("name-list node not found: {}", name);
@@ -138,7 +141,7 @@ fn collect_name_selection(
                 let re = RegexBuilder::new(regex).case_insensitive(true).build()?;
                 for (name, id) in id_of.iter() {
                     if re.is_match(name) {
-                        warn_duplicate_name(&duplicates, name);
+                        warn_duplicate_name(duplicates, name);
                         ids.insert(*id);
                     }
                 }
@@ -159,12 +162,15 @@ pub(crate) fn match_names(
     args: &ArgMatches,
     default_to_all: bool,
 ) -> anyhow::Result<BTreeSet<NodeId>> {
-    let mut ids = collect_name_selection(tree, args, "node", "name_list", "regex")?;
+    let id_of = tree.name_id();
+    let duplicates = duplicate_names(tree);
+    let mut ids =
+        collect_name_selection(&id_of, &duplicates, args, "node", "name_list", "regex")?;
 
     let has_selector = has_name_selector(args);
 
     if !has_selector && default_to_all {
-        ids = tree.name_id().values().cloned().collect();
+        ids = id_of.values().cloned().collect();
     }
 
     // Include all descendants of internal nodes
@@ -227,9 +233,16 @@ pub(crate) fn match_nodes_and_lca(
     node_key: &str,
     lca_key: &str,
 ) -> anyhow::Result<BTreeSet<NodeId>> {
-    let id_of: BTreeMap<_, _> = tree.name_id();
+    let id_of = tree.name_id();
     let duplicates = duplicate_names(tree);
-    let mut ids = collect_name_selection(tree, args, node_key, "name_list", "regex")?;
+    let mut ids = collect_name_selection(
+        &id_of,
+        &duplicates,
+        args,
+        node_key,
+        "name_list",
+        "regex",
+    )?;
 
     // --lca name lists
     if args.try_contains_id(lca_key).unwrap_or(false) {

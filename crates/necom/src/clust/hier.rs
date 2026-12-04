@@ -43,9 +43,10 @@ pub enum Linkage {
 impl Linkage {
     /// Whether the method operates on squared distances internally.
     ///
-    /// For Ward, Centroid, and Median, `linkage_inplace` squares the input
-    /// distances once up front so Lance-Williams updates stay linear without
-    /// per-step sqrt calls; merge distances are sqrt'd back before output.
+    /// For Ward, Centroid, and Median, both algorithms square the input
+    /// distances once up front, after the entry check has rejected values whose
+    /// square would overflow; Lance-Williams updates then stay linear without
+    /// per-step sqrt calls, and merge distances are sqrt'd back before output.
     pub(crate) fn is_euclidean_squared(&self) -> bool {
         matches!(self, Linkage::Ward | Linkage::Centroid | Linkage::Median)
     }
@@ -157,6 +158,13 @@ pub enum Algorithm {
 /// and `mat transform` relies on that to carry `NaN`, but clustering cannot
 /// rank a `NaN` or infinite distance: with no nearest neighbour to merge
 /// against, the chain used to pair a cluster with itself.
+///
+/// `Ward`, `Centroid`, and `Median` additionally reject a finite distance whose
+/// square would leave `f32` range. They square the whole matrix before merging,
+/// and `1e20 * 1e20` is already `inf`; the update after that turns `inf - inf`
+/// into `NaN`, which `.max(0.0)` would swallow as a zero height. The limit
+/// depends on the method and the matrix size and stays orders of magnitude
+/// above any real distance.
 pub fn linkage<M>(matrix: &M, method: Linkage) -> Result<Vec<Step>>
 where
     M: MatrixView<f32>,
@@ -208,7 +216,8 @@ where
 ///
 /// Rejects a non-finite cell (see [`linkage`]): `CondensedMatrix` stores any
 /// `f32`, and a `NaN` or infinite distance has no nearest neighbour, so the
-/// chain would have nothing to merge against.
+/// chain would have nothing to merge against. `Ward`, `Centroid`, and `Median`
+/// also reject a distance whose square would leave `f32` range.
 pub fn linkage_inplace(
     mut matrix: CondensedMatrix,
     method: Linkage,
@@ -225,12 +234,19 @@ fn cell(size: usize, row: usize, col: usize) -> usize {
 /// Reject a matrix the linkage algorithms cannot rank.
 ///
 /// `CondensedMatrix` stores any `f32` — `mat transform` relies on that to carry
-/// `NaN` through — so the finite check belongs here, at the consumer, not in
-/// the container. `NamedMatrix` enforces the same rule on read
+/// `NaN` through — so the check belongs here, at the consumer, not in the
+/// container. `NamedMatrix` enforces the same rule on read
 /// (`ensure_named_cells_finite`); this covers callers that build a
 /// `CondensedMatrix` directly.
-fn ensure_finite(matrix: &CondensedMatrix) -> Result<()> {
+///
+/// A finite cell is not enough for the three methods that square the matrix:
+/// `1e20 * 1e20` is already `inf` in `f32`, and the update after that turns
+/// `inf - inf` into `NaN`, which `.max(0.0)` swallows as a zero height. Those
+/// methods get a limit on the original distance instead. The bound is on the
+/// magnitude, since squaring drops the sign: `-1e20` overflows the same way.
+fn ensure_finite(matrix: &CondensedMatrix, method: Linkage) -> Result<()> {
     let n = matrix.size();
+    let limit = square_limit(method, n);
     for i in 0..n {
         for j in (i + 1)..n {
             let value = matrix.get_or(i, j);
@@ -239,9 +255,40 @@ fn ensure_finite(matrix: &CondensedMatrix) -> Result<()> {
                     "matrix cell ({i}, {j}) is not finite: {value}"
                 )));
             }
+            if value.abs() > limit {
+                return Err(Error::InvalidParameter(format!(
+                    "matrix cell ({i}, {j}) is {value:?}, whose square overflows f32 \
+                     for {method} at n={n} (limit: {limit:e} in magnitude)"
+                )));
+            }
         }
     }
     Ok(())
+}
+
+/// Largest input distance whose square, and the weighted update that follows,
+/// stays finite.
+///
+/// Methods that do not square the matrix have no limit beyond finiteness.
+fn square_limit(method: Linkage, n: usize) -> f32 {
+    // `2.0 * f32::MAX` overflows to `inf` in f32, which would disable the check.
+    let sqrt_max = f32::MAX.sqrt();
+    match method {
+        // The two weighted sums reach `n_uv * d2` before the product is
+        // subtracted, and `n_u * n_v * d2` reaches `(n/2)^2 * d2`. Bounding `d2`
+        // at `2 * MAX / n^2` keeps the sum at or below `MAX` (equal at n = 2)
+        // and the product at `MAX / 2`.
+        Linkage::Centroid => sqrt_max * std::f32::consts::SQRT_2 / n as f32,
+        // `(n_u + n_k) * v` and `(n_v + n_k) * v` reach `2n * v` together, so
+        // `d2 <= MAX / (2n)` makes that sum exactly `MAX` before the subtraction
+        // and the division brings it back down.
+        Linkage::Ward => (f32::MAX / (2.0 * n as f32)).sqrt(),
+        // No cluster-size product, so `n` does not enter: `0.5 * a + 0.5 * b`
+        // stays finite for `d2 <= MAX`. Halving that is margin, not a
+        // requirement.
+        Linkage::Median => sqrt_max / std::f32::consts::SQRT_2,
+        _ => f32::MAX,
+    }
 }
 
 fn linkage_core(
@@ -250,7 +297,7 @@ fn linkage_core(
     algo: Algorithm,
 ) -> Result<Vec<Step>> {
     // One check covers both algorithms and both public entry points.
-    ensure_finite(condensed)?;
+    ensure_finite(condensed, method)?;
     Ok(match algo {
         Algorithm::Primitive => linkage_primitive(condensed, method),
         // NN-chain is only valid for reducible methods. Centroid and Median do
@@ -586,8 +633,7 @@ fn linkage_primitive(condensed: &mut CondensedMatrix, method: Linkage) -> Vec<St
     for step_idx in 0..(n - 1) {
         // 1. Find min distance between active clusters
         let mut min_dist = f32::INFINITY;
-        let mut u = 0;
-        let mut v = 0;
+        let mut pair: Option<(usize, usize)> = None;
 
         for (i, &ai) in active.iter().enumerate() {
             if !ai {
@@ -598,13 +644,18 @@ fn linkage_primitive(condensed: &mut CondensedMatrix, method: Linkage) -> Vec<St
                     continue;
                 }
                 let d = condensed.data()[cell(n, i, j)];
-                if d < min_dist {
+                // The first candidate wins a tie, so equal distances resolve to
+                // the lowest pair instead of leaving the seed in `u` / `v`.
+                if pair.is_none() || d < min_dist {
                     min_dist = d;
-                    u = i;
-                    v = j;
+                    pair = Some((i, j));
                 }
             }
         }
+
+        // `step_idx` runs `n - 1` times, so at least two clusters are still
+        // active here, and the entry check guarantees their distance is finite.
+        let (u, v) = pair.expect("two active clusters always have a finite distance");
 
         // 2. Record the merge
         // New cluster ID
@@ -682,11 +733,12 @@ fn lance_williams(
         Linkage::Centroid => {
             // UPGMC (Unweighted Pair Group Method with Centroid Averaging).
             // All quantities (d_uk, d_vk, d_uv, return value) are squared
-            // distances; the input matrix is squared once up front by
-            // `linkage_inplace` so this update stays linear.
+            // distances; both algorithms square the input matrix once up front,
+            // after the entry check, so this update stays linear.
             // d_new = (n_u * d_uk + n_v * d_vk - n_u*n_v*d_uv / n_uv) / n_uv
 
             let d_new = (n_u * d_uk + n_v * d_vk - (n_u * n_v * d_uv) / n_uv) / n_uv;
+            debug_assert!(d_new.is_finite(), "centroid update overflowed: {d_new}");
             d_new.max(0.0)
         }
         Linkage::Median => {
@@ -694,6 +746,7 @@ fn lance_williams(
             // All quantities are squared distances (see Centroid above).
             // d_new = 0.5*d_uk + 0.5*d_vk - 0.25*d_uv
             let d_new = 0.5 * d_uk + 0.5 * d_vk - 0.25 * d_uv;
+            debug_assert!(d_new.is_finite(), "median update overflowed: {d_new}");
             d_new.max(0.0)
         }
         Linkage::Ward => {
@@ -702,6 +755,7 @@ fn lance_williams(
             // d_new = ((n_u+n_k)*d_uk + (n_v+n_k)*d_vk - n_k*d_uv) / n_uvk
 
             let d_new = ((n_u + n_k) * d_uk + (n_v + n_k) * d_vk - n_k * d_uv) / n_uvk;
+            debug_assert!(d_new.is_finite(), "ward update overflowed: {d_new}");
             d_new.max(0.0)
         }
     }
@@ -778,10 +832,13 @@ mod tests {
     }
 
     /// Finite input can still overflow to infinite distances once Ward,
-    /// Centroid, and Median square them, so the chain's "a cluster always has a
-    /// neighbour" invariant must hold for input that passes the finite check.
-    /// Every step must merge two distinct clusters and account for every item.
+    /// Centroid, and Median square them. The entry check rejects that now, so
+    /// this bypasses it on purpose: in a debug build the finiteness assertion in
+    /// `lance_williams` must fire, which is what proves the entry check is the
+    /// only thing keeping overflow out; in release the chain must still never
+    /// merge a cluster with itself. Every step must account for every item.
     #[test]
+    #[cfg_attr(debug_assertions, should_panic(expected = "ward update overflowed"))]
     fn test_nn_chain_never_merges_a_cluster_with_itself() {
         let mut m = CondensedMatrix::new(4);
         m.set(0, 1, 1.0).unwrap();
@@ -791,7 +848,7 @@ mod tests {
         m.set(1, 3, 1e20).unwrap();
         m.set(2, 3, 1e20).unwrap();
 
-        let steps = linkage_inplace(m, Linkage::Ward).expect("input is finite");
+        let steps = linkage_nn_chain(&mut m, Linkage::Ward);
         assert_eq!(steps.len(), 3);
         for step in &steps {
             assert_ne!(
@@ -804,6 +861,95 @@ mod tests {
         let mut sizes: Vec<usize> = steps.iter().map(|s| s.size).collect();
         sizes.sort_unstable();
         assert_eq!(sizes, [2, 3, 4]);
+    }
+
+    /// The same defensive invariant for the primitive loop: its `u` / `v` used
+    /// to default to `0`, so an `inf` minimum merged index 0 with itself.
+    #[test]
+    #[cfg_attr(
+        debug_assertions,
+        should_panic(expected = "centroid update overflowed")
+    )]
+    fn test_primitive_never_merges_a_cluster_with_itself() {
+        let mut m = CondensedMatrix::new(4);
+        m.set(0, 1, 1.0).unwrap();
+        m.set(0, 2, 1e20).unwrap();
+        m.set(0, 3, 1e20).unwrap();
+        m.set(1, 2, 1e20).unwrap();
+        m.set(1, 3, 1e20).unwrap();
+        m.set(2, 3, 1e20).unwrap();
+
+        let steps = linkage_primitive(&mut m, Linkage::Centroid);
+        assert_eq!(steps.len(), 3);
+        for step in &steps {
+            assert_ne!(
+                step.cluster1, step.cluster2,
+                "a cluster must not merge with itself: {step:?}"
+            );
+        }
+    }
+
+    /// The three methods that square the matrix reject a cell whose square
+    /// would overflow, naming the cell, the method, and the limit. A sentinel
+    /// value from `mat transform` reaches `linkage` this way; the sign does not
+    /// matter, because squaring drops it.
+    #[test]
+    fn test_squared_methods_reject_cells_outside_their_limit() {
+        for method in [Linkage::Ward, Linkage::Centroid, Linkage::Median] {
+            for cell in [1e20_f32, -1e20_f32] {
+                let mut m = CondensedMatrix::new(3);
+                m.set(0, 1, 1.0).unwrap();
+                m.set(0, 2, cell).unwrap();
+                m.set(1, 2, 2.0).unwrap();
+
+                let err = linkage(&m, method).expect_err("must reject before squaring");
+                let msg = err.to_string();
+                assert!(
+                    msg.contains("matrix cell (0, 2)")
+                        && msg.contains(method.name())
+                        && msg.contains("whose square overflows f32")
+                        && msg.contains("in magnitude"),
+                    "unexpected error for {method} at {cell}: {msg}"
+                );
+
+                let err = linkage_inplace(m, method)
+                    .expect_err("the in-place path must reject it too");
+                assert!(
+                    err.to_string().contains("matrix cell (0, 2)"),
+                    "unexpected error for {method} at {cell}: {err}"
+                );
+            }
+        }
+    }
+
+    /// A distance inside the limit still clusters, and every branch length stays
+    /// finite: the check must not shrink the accepted range to nothing.
+    #[test]
+    fn test_squared_methods_accept_a_value_inside_the_limit() {
+        for method in [Linkage::Ward, Linkage::Centroid, Linkage::Median] {
+            let mut m = CondensedMatrix::new(4);
+            m.set(0, 1, 1.0).unwrap();
+            m.set(0, 2, 1e9).unwrap();
+            m.set(0, 3, 1e9).unwrap();
+            m.set(1, 2, 1e9).unwrap();
+            m.set(1, 3, 1e9).unwrap();
+            m.set(2, 3, 1e9).unwrap();
+
+            let steps = linkage_inplace(m, method).expect("1e9 is inside the limit");
+            let names: Vec<String> = (0..4).map(|i| i.to_string()).collect();
+            let tree =
+                to_tree(&steps, &names).expect("finite heights must build a tree");
+
+            let root = tree.root().expect("a non-empty tree has a root");
+            for id in tree.preorder(root) {
+                if let Some(length) = tree.node(id).and_then(|n| n.length()) {
+                    assert!(
+                        length.is_finite(),
+                        "{method} produced a non-finite branch length"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

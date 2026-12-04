@@ -34,6 +34,10 @@ Each entry gives the new contract; the full surface is in `docs/library.md`.
     `linkage_inplace` returns `Result<Vec<Step>>` so a matrix it cannot rank is
     reported instead of clustered, and `DistanceMatrix` requires `Send + Sync`.
     `Cluster`, `TreeSummary`, `MclOutcome` and `ScanRow` are `#[non_exhaustive]`.
+*   `Tree::set_root` requires a parentless node and reports `TreeInvariant`
+    otherwise. Setting an inner node as root used to leave the rest of the tree
+    unreachable, a state `validate_tree_integrity` rejects. `detach_node` then
+    `set_root` keeps one subtree; `reroot_at` re-roots without losing the rest.
 
 ### Changed
 
@@ -47,10 +51,23 @@ Each entry gives the new contract; the full surface is in `docs/library.md`.
     non-finite `same` / `missing` instead of copying it into unset cells.
     `linkage` / `linkage_inplace` apply the same rule to a matrix they are
     handed — `CondensedMatrix` stores any `f32`, and a cell with no nearest
-    neighbour used to end up merging a cluster with itself. `mat transform` can
-    still write `NaN` / `Inf`; its output is terminal, since no reader accepts it.
+    neighbour used to end up merging a cluster with itself. `Ward`, `Centroid`
+    and `Median` square the matrix before merging, so they also reject a finite
+    distance whose square would overflow: a `1e30` sentinel used to produce a
+    zero-height merge or a branch length that silently disappeared.
+    `mat transform` can still write `NaN` / `Inf`; its output is terminal, since
+    no reader accepts it.
 *   A tree uses one distance unit — branch lengths when some non-root edge has
     one, edge count otherwise — so `nwk distance` and the `eval` metrics agree.
+*   A command that reads two inputs rejects two `stdin`s instead of letting the
+    second read start at EOF and report an empty file: `mat compare` / `subset`
+    / `from-vector`, `pl condense`, `nwk distance` / `label` / `order` / `prune`
+    / `replace` / `subtree`, and `cut hybrid`.
+*   `stat::name_id` maps a duplicated name to the first node that carries it, so
+    it agrees with `Tree::node_by_name`; `--node` / `-l` and `nwk replace` now
+    hit the same duplicate.
+*   `dist_root` walks the tree once instead of walking to the root per node, and
+    reports a live node the root cannot reach even when it was not requested.
 *   `pl condense` runs entirely in the library and writes every input tree back
     (a multi-tree input no longer drops the trees a group did not match), always
     as compact Newick.

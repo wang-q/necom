@@ -17,7 +17,7 @@ fn test_tree_traversals() {
     let n4 = tree.add_node();
     let n5 = tree.add_node();
 
-    let _ = tree.set_root(n0);
+    tree.set_root(n0).unwrap();
     tree.add_child(n0, n1).unwrap();
     tree.add_child(n0, n2).unwrap();
     tree.add_child(n1, n3).unwrap();
@@ -49,7 +49,7 @@ fn test_tree_basic_ops() {
     let n2 = tree.add_node();
     let n3 = tree.add_node();
 
-    let _ = tree.set_root(n0);
+    tree.set_root(n0).unwrap();
 
     tree.add_child(n0, n1).unwrap();
     tree.add_child(n0, n2).unwrap();
@@ -76,7 +76,7 @@ fn test_tree_remove_and_compact() {
 
     tree.add_child(n0, n1).unwrap();
     tree.add_child(n1, n2).unwrap();
-    let _ = tree.set_root(n0);
+    tree.set_root(n0).unwrap();
 
     // Remove n1 (recursive=false), n2 becomes orphan
     tree.remove_node_keeping_children(n1);
@@ -119,7 +119,7 @@ fn test_tree_paths_and_distances() {
     let n3 = tree.add_node();
     let n4 = tree.add_node();
 
-    let _ = tree.set_root(n0);
+    tree.set_root(n0).unwrap();
     tree.add_child(n0, n1).unwrap();
     tree.add_child(n0, n2).unwrap();
     tree.add_child(n1, n3).unwrap();
@@ -200,7 +200,7 @@ fn test_tree_queries() {
     let n3 = tree.add_node();
     tree.node_mut(n3).unwrap().name = Some("leaf3".to_string());
 
-    let _ = tree.set_root(n0);
+    tree.set_root(n0).unwrap();
     tree.add_child(n0, n1).unwrap();
     tree.add_child(n0, n2).unwrap();
     tree.add_child(n1, n3).unwrap();
@@ -258,7 +258,7 @@ fn test_tree_prune() {
     let n3 = tree.add_node();
     tree.node_mut(n3).unwrap().name = Some("n3".to_string());
 
-    let _ = tree.set_root(n0);
+    tree.set_root(n0).unwrap();
     tree.add_child(n0, n1).unwrap();
     tree.add_child(n0, n2).unwrap();
     tree.add_child(n1, n3).unwrap();
@@ -488,7 +488,7 @@ fn test_extract_subtree_skips_deleted_children() {
     // child of the root. Extraction should skip the deleted node rather than
     // panic.
     let deleted_id = tree.add_node();
-    tree.node_mut(deleted_id).unwrap().deleted = true;
+    tree.mark_deleted(deleted_id);
     tree.node_mut(root_id).unwrap().children.push(deleted_id);
 
     let subtree = tree.extract_subtree(root_id).unwrap();
@@ -505,7 +505,7 @@ fn nan_length_get_distance() {
     let leaf_a = tree.add_node();
     let leaf_b = tree.add_node();
 
-    let _ = tree.set_root(root);
+    tree.set_root(root).unwrap();
     tree.add_child(root, internal).unwrap();
     tree.add_child(internal, leaf_a).unwrap();
     tree.add_child(root, leaf_b).unwrap();
@@ -531,7 +531,7 @@ fn nan_length_get_height() {
     let leaf_a = tree.add_node();
     let leaf_b = tree.add_node();
 
-    let _ = tree.set_root(root);
+    tree.set_root(root).unwrap();
     tree.add_child(root, internal).unwrap();
     tree.add_child(internal, leaf_a).unwrap();
     tree.add_child(root, leaf_b).unwrap();
@@ -554,7 +554,7 @@ fn nan_length_compute_node_heights() {
     let leaf_a = tree.add_node();
     let leaf_b = tree.add_node();
 
-    let _ = tree.set_root(root);
+    tree.set_root(root).unwrap();
     tree.add_child(root, internal).unwrap();
     tree.add_child(internal, leaf_a).unwrap();
     tree.add_child(root, leaf_b).unwrap();
@@ -586,7 +586,7 @@ fn nan_length_compute_root_distances() {
     let leaf_a = tree.add_node();
     let leaf_b = tree.add_node();
 
-    let _ = tree.set_root(root);
+    tree.set_root(root).unwrap();
     tree.add_child(root, internal).unwrap();
     tree.add_child(internal, leaf_a).unwrap();
     tree.add_child(root, leaf_b).unwrap();
@@ -618,7 +618,7 @@ fn nan_length_diameter() {
     let leaf_a = tree.add_node();
     let leaf_b = tree.add_node();
 
-    let _ = tree.set_root(root);
+    tree.set_root(root).unwrap();
     tree.add_child(root, internal).unwrap();
     tree.add_child(internal, leaf_a).unwrap();
     tree.add_child(root, leaf_b).unwrap();
@@ -654,7 +654,7 @@ fn nan_length_get_node_with_longest_edge() {
     let leaf_nan = tree.add_node();
     let leaf_long = tree.add_node();
 
-    let _ = tree.set_root(root);
+    tree.set_root(root).unwrap();
     tree.add_child(root, leaf_nan).unwrap();
     tree.add_child(root, leaf_long).unwrap();
 
@@ -671,7 +671,7 @@ fn nan_length_collapse_node() {
     let internal = tree.add_node();
     let leaf = tree.add_node();
 
-    let _ = tree.set_root(root);
+    tree.set_root(root).unwrap();
     tree.add_child(root, internal).unwrap();
     tree.add_child(internal, leaf).unwrap();
 
@@ -695,7 +695,7 @@ fn nan_length_insert_parent() {
     let root = tree.add_node();
     let leaf = tree.add_node();
 
-    let _ = tree.set_root(root);
+    tree.set_root(root).unwrap();
     tree.add_child(root, leaf).unwrap();
     tree.node_mut(leaf).unwrap().length = Some(f64::NAN);
 
@@ -722,7 +722,7 @@ fn nan_length_to_dot() {
     let root = tree.add_node();
     let leaf = tree.add_node();
 
-    let _ = tree.set_root(root);
+    tree.set_root(root).unwrap();
     tree.add_child(root, leaf).unwrap();
     tree.node_mut(leaf).unwrap().length = Some(f64::NAN);
 
@@ -742,12 +742,12 @@ fn deleted_node_get_path_from_root_errors() {
     let internal = tree.add_node();
     let leaf = tree.add_node();
 
-    let _ = tree.set_root(root);
+    tree.set_root(root).unwrap();
     tree.add_child(root, internal).unwrap();
     tree.add_child(internal, leaf).unwrap();
 
     // Simulate malformed tree: internal is marked deleted but leaf still points to it.
-    tree.node_mut(internal).unwrap().deleted = true;
+    tree.mark_deleted(internal);
 
     assert!(tree.path_from_root(leaf).is_err());
 }
@@ -765,13 +765,13 @@ fn distance_with_deleted_node_on_path() {
     let n2 = tree.add_node();
     let n3 = tree.add_node();
 
-    let _ = tree.set_root(n0);
+    tree.set_root(n0).unwrap();
     tree.add_child(n0, n1).unwrap();
     tree.add_child(n0, n2).unwrap();
     tree.add_child(n1, n3).unwrap();
 
     // Mark n1 as deleted; n3's parent still points to it
-    tree.node_mut(n1).unwrap().deleted = true;
+    tree.mark_deleted(n1);
 
     // distance must return an error (not hang) because the path
     // from n3 to root goes through the deleted n1
@@ -867,7 +867,7 @@ fn test_remove_degree_two_nodes() {
     let internal = tree.add_node();
     let leaf = tree.add_node();
 
-    let _ = tree.set_root(root);
+    tree.set_root(root).unwrap();
     tree.add_child(root, internal).unwrap();
     tree.add_child(internal, leaf).unwrap();
 
@@ -925,7 +925,7 @@ fn add_child_rejects_cycle() {
     let child = tree.add_node();
     let grandchild = tree.add_node();
 
-    let _ = tree.set_root(root);
+    tree.set_root(root).unwrap();
     tree.add_child(root, child).unwrap();
     tree.add_child(child, grandchild).unwrap();
 
@@ -940,7 +940,7 @@ fn collapse_node_preserves_none_length_when_both_missing() {
     let internal = tree.add_node();
     let leaf = tree.add_node();
 
-    let _ = tree.set_root(root);
+    tree.set_root(root).unwrap();
     tree.add_child(root, internal).unwrap();
     tree.add_child(internal, leaf).unwrap();
 
@@ -1214,4 +1214,27 @@ fn condense_subtree_keeps_the_clade_in_place() {
         .map(|&c| tree.node(c).and_then(|n| n.name.as_deref()))
         .collect();
     assert_eq!(names, vec![Some("A"), Some("s2||2"), Some("D")]);
+}
+
+#[test]
+fn set_root_rejects_a_node_that_still_has_a_parent() {
+    // Before the check, this set `tree.root` to the child and left the rest of
+    // the tree unreachable — a state `validate_tree_integrity` rejects, so the
+    // two disagreed about whether the same tree was well-formed.
+    let mut tree = Tree::from_newick("((A,B),C);").unwrap();
+    let old_root = tree.root().unwrap();
+    let a = tree.node_by_name("A").unwrap();
+
+    match tree.set_root(a) {
+        Err(Error::TreeInvariant(message)) => {
+            assert!(message.contains("still has a parent"), "{message}");
+        }
+        other => panic!("expected TreeInvariant, got {other:?}"),
+    }
+    assert_eq!(tree.root(), Some(old_root), "the old root stays in place");
+
+    // Detaching first is the supported way to keep just that subtree.
+    tree.detach_node(a).unwrap();
+    tree.set_root(a).unwrap();
+    assert_eq!(tree.root(), Some(a));
 }

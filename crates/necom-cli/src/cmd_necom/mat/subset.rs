@@ -23,6 +23,10 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let list_file = args
         .get_one::<String>("name_list")
         .context("missing required argument: name_list")?;
+    crate::libs::io::ensure_single_stdin(&[
+        Some(infile.as_str()),
+        Some(list_file.as_str()),
+    ])?;
 
     // Load the name list and matrix before opening the writer so input-loading
     // failures do not truncate an existing outfile.

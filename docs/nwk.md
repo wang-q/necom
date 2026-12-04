@@ -54,6 +54,11 @@ a multifurcating root is shown as unrooted even when the tree is directed.
 
 Sort children of each node without changing topology.
 
+`--olo` (optimal leaf ordering) is the expensive mode: it keeps three dense n×n tables, about five
+times the input matrix, and its runtime grows faster than that memory. Measured in a release build:
+1,000 leaves take 1.6 s and 10 MB, 5,000 take about 3 minutes and 250 MB. It suits hundreds to low
+thousands of leaves; for larger trees the ladderize and alphanumeric orders stay cheap.
+
 ### prune
 
 Remove selected nodes from the tree.

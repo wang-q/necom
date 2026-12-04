@@ -59,6 +59,19 @@ pub fn read_single_tree(infile: &str) -> anyhow::Result<Tree> {
         .with_context(|| format!("failed to parse '{}'", infile))
 }
 
+/// Ensure that at most one of the given input paths is `stdin`.
+///
+/// Two stdin inputs would make the second read see EOF and produce a
+/// misleading "empty file" error, so this is rejected up front. The comparison
+/// is exact, matching [`reader`]; `STDIN` is a file name, not the sentinel.
+pub fn ensure_single_stdin(paths: &[Option<&str>]) -> anyhow::Result<()> {
+    let stdin_count = paths.iter().filter(|p| **p == Some("stdin")).count();
+    if stdin_count > 1 {
+        anyhow::bail!("only one input file may be \"stdin\" per invocation");
+    }
+    Ok(())
+}
+
 /// Open a buffered reader for a file, or stdin when `infile` is `"stdin"`.
 ///
 /// The error names the path. Forty-odd call sites used to add their own

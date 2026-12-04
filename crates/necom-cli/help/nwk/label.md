@@ -6,6 +6,7 @@ Input:
 
 Notes:
 
+* At most one input may be `stdin`; a second read of standard input starts at EOF.
 * By default, prints all non-empty labels in Newick order, one per line.
 * Use `--root` to print only the root label.
 * Use `--tab` / `-t` to print labels on a single line separated by tabs.

@@ -73,7 +73,6 @@ pub fn extract_subtree(tree: &Tree, node_id: NodeId) -> Result<Tree> {
     }
 
     let mut new_tree = Tree::new();
-    let mut id_map = std::collections::HashMap::new();
     let mut stack = vec![(node_id, None::<NodeId>)];
 
     while let Some((old_id, new_parent_opt)) = stack.pop() {
@@ -83,7 +82,6 @@ pub fn extract_subtree(tree: &Tree, node_id: NodeId) -> Result<Tree> {
         };
 
         let new_id = new_tree.add_node();
-        id_map.insert(old_id, new_id);
 
         if let Some(new_node) = new_tree.node_mut(new_id) {
             new_node.name = old_node.name.clone();

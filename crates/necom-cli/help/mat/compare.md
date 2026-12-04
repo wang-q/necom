@@ -16,6 +16,7 @@ Output:
 
 Notes:
 
+* At most one input may be `stdin`; a second read of standard input starts at EOF.
 * Available methods:
     * `all`: calculate all metrics below.
     * `pearson`: Pearson correlation coefficient (-1 to 1).

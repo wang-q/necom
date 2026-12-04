@@ -191,10 +191,10 @@ fn detach_and_delete(tree: &mut Tree, id: NodeId) {
     }
 
     if let Some(node) = tree.node_mut(id) {
-        node.deleted = true;
         node.children.clear();
         node.parent = None;
     }
+    tree.mark_deleted(id);
 
     if tree.root == Some(id) {
         tree.root = None;
@@ -393,8 +393,9 @@ pub fn compact(tree: &mut Tree) {
         tree.root = old_to_new.get(&old_root.index()).copied().map(NodeId::new);
     }
 
-    // 4. Swap
+    // 4. Swap. Every slot here is live, so the cached count is the new length.
     tree.nodes = new_nodes;
+    tree.live_count = tree.nodes.len();
 }
 
 /// Insert a node in the middle of the desired node and its parent.
@@ -926,9 +927,12 @@ pub fn replace_annotations(
     skip_internal: bool,
     skip_leaf: bool,
 ) -> Result<()> {
+    // One index for the whole table: `node_by_name` is a full scan, so looking
+    // up every key would cost O(nodes x keys) string comparisons.
+    let index = super::stat::name_id(tree);
     let duplicates = super::stat::duplicate_names(tree);
     for (original, replacements) in mapping {
-        let Some(id) = tree.node_by_name(original) else {
+        let Some(&id) = index.get(original) else {
             continue;
         };
         if duplicates.contains(original) {
@@ -1162,17 +1166,23 @@ mod tests {
 
     #[test]
     fn replace_annotations_handles_duplicate_names() {
-        // Two nodes named A; replace_annotations should match the first one
-        // and not panic. The visible result is that one A is renamed.
-        let mut tree = Tree::from_newick("((A,A),B);").unwrap();
+        // Two nodes named A; the replacement must hit the first one, matching
+        // `node_by_name` and the design document. Asserting on `names()` alone
+        // cannot tell the two A's apart, so check the preorder position: the
+        // first leaf stays first.
+        let mut tree = Tree::from_newick("((A:1,A:2),B);").unwrap();
         let mut mapping = BTreeMap::new();
         mapping.insert("A".to_string(), vec!["X".to_string()]);
         replace_annotations(&mut tree, AnnotationMode::Label, &mapping, false, false)
             .unwrap();
-        let names: Vec<_> = tree.names();
-        assert!(names.contains(&"X"));
-        assert!(names.contains(&"A"));
-        assert!(names.contains(&"B"));
+
+        assert_eq!(tree.names(), vec!["X", "A", "B"]);
+        let renamed = tree.node_by_name("X").unwrap();
+        assert_eq!(
+            tree.node(renamed).unwrap().length(),
+            Some(1.0),
+            "the first A keeps its own length"
+        );
     }
 
     #[test]

@@ -24,6 +24,10 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let infile = args
         .get_one::<String>("infile")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
+    crate::libs::io::ensure_single_stdin(&[
+        Some(infile.as_str()),
+        args.get_one::<String>("replace_tsv").map(String::as_str),
+    ])?;
     let mode = args
         .get_one::<String>("mode")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: mode"))?;

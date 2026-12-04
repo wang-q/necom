@@ -12,6 +12,7 @@ Output:
 
 Notes:
 
+* At most one input may be `stdin`; a second read of standard input starts at EOF.
 * The `--matrix` and `--min-size` options are required. `--min-size` must be a positive integer.
 * `--max-pam-dist` sets the maximum distance for PAM reassignment (optional).
 * `--no-pam-dendro` disables dendrogram respect during PAM reassignment (default: off).

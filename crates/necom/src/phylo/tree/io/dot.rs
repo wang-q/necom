@@ -76,7 +76,7 @@ mod tests {
         let n0 = tree.add_node();
         let n1 = tree.add_node();
 
-        let _ = tree.set_root(n0);
+        tree.set_root(n0).unwrap();
         tree.add_child(n0, n1).unwrap();
 
         tree.node_mut(n0).unwrap().set_name("Root");
@@ -96,7 +96,7 @@ mod tests {
         let n0 = tree.add_node();
         let n1 = tree.add_node();
 
-        let _ = tree.set_root(n0);
+        tree.set_root(n0).unwrap();
         tree.add_child(n0, n1).unwrap();
 
         tree.node_mut(n0).unwrap().set_name("Root");
@@ -131,7 +131,7 @@ mod tests {
         let n0 = tree.add_node();
         let n1 = tree.add_node();
 
-        let _ = tree.set_root(n0);
+        tree.set_root(n0).unwrap();
         tree.add_child(n0, n1).unwrap();
 
         tree.node_mut(n1).unwrap().set_name("A\"B\\C");
@@ -146,7 +146,7 @@ mod tests {
         let n0 = tree.add_node();
         let n1 = tree.add_node();
 
-        let _ = tree.set_root(n0);
+        tree.set_root(n0).unwrap();
         tree.add_child(n0, n1).unwrap();
 
         tree.node_mut(n0).unwrap().set_name("Root");
@@ -165,7 +165,7 @@ mod tests {
         let n0 = tree.add_node();
         let n1 = tree.add_node();
 
-        let _ = tree.set_root(n0);
+        tree.set_root(n0).unwrap();
         tree.add_child(n0, n1).unwrap();
 
         tree.node_mut(n0).unwrap().set_name("Root");
