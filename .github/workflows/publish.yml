@@ -3,7 +3,7 @@ name: Publish
 on:
   push:
     tags:
-      - 'v*'
+      - '*'
 
 # We need this to be able to create releases.
 permissions:
