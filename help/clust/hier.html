@@ -35,10 +35,10 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "../../searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../../toc-6f2534e5.js"></script>
+        <script src="../../toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -183,8 +183,9 @@
                         <p>Perform agglomerative hierarchical clustering on a distance matrix.</p>
 <p>Input:</p>
 <ul>
-<li>A PHYLIP format distance matrix (strict or relaxed).</li>
-<li>For pairwise list input (<code>name1\tname2\tdist</code>), use <code>necom mat to-phylip</code> first.</li>
+<li>A distance matrix: PHYLIP (strict or relaxed) by default, or a pairwise score list (<code>name1&lt;TAB&gt;name2&lt;TAB&gt;score</code>) with <code>--input-format pair</code>.</li>
+<li>For <code>pair</code>, <code>--same</code> / <code>--missing</code> fill the diagonal and absent pairs (defaults <code>0.0</code> / <code>1.0</code>); both are ignored for PHYLIP.</li>
+<li>Non-finite values (<code>NaN</code>, <code>inf</code>) are rejected with an error naming the cell, diagonal included.</li>
 </ul>
 <p>Output:</p>
 <ul>

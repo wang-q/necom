@@ -35,10 +35,10 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "../../searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../../toc-6f2534e5.js"></script>
+        <script src="../../toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -183,7 +183,9 @@
                         <p>Extract a submatrix from a PHYLIP matrix using a list of names.</p>
 <p>Input:</p>
 <ul>
-<li>Matrix: PHYLIP distance matrix (full or lower-triangular).</li>
+<li>Matrix: PHYLIP distance matrix (full or lower-triangular), or pairwise TSV with <code>--input-format pair</code> (<code>--same</code> / <code>--missing</code> fill the diagonal and absent pairs).</li>
+<li>All values must be finite; a <code>NaN</code> or <code>inf</code> cell is rejected with an error naming the pair.</li>
+<li>A pair file has no diagonal rows: the output is still a full PHYLIP matrix, and the diagonal is filled from <code>--same</code> (default <code>0</code>).</li>
 <li>List: names separated by whitespace (one or more per line).</li>
 <li>Empty lines and lines starting with <code>#</code> in the list file are ignored.</li>
 </ul>
@@ -194,6 +196,7 @@
 </ul>
 <p>Notes:</p>
 <ul>
+<li>At most one input may be <code>stdin</code>; a second read of standard input starts at EOF.</li>
 <li>Useful for extracting specific species or gene families from a large matrix.</li>
 <li>Can also be used to reorder a matrix by providing names in the desired order.</li>
 <li>Names in the list that are not found in the matrix are reported as warnings and skipped.</li>

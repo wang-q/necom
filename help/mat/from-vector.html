@@ -35,10 +35,10 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "../../searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../../toc-6f2534e5.js"></script>
+        <script src="../../toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -183,16 +183,16 @@
                         <p>Calculate pairwise similarity/distance between vectors in input file(s).</p>
 <p>Behavior:</p>
 <ul>
-<li><code>--mode euclid</code>: Euclidean distance.</li>
-<li><code>--mode euclid --sim</code>: Euclidean distance converted to similarity.</li>
-<li><code>--mode euclid --binary</code>: binary Euclidean distance (values treated as 0/1).</li>
-<li><code>--mode euclid --binary --sim --dis</code>: binary Euclidean distance to dissimilarity.</li>
-<li><code>--mode cosine</code>: cosine similarity (-1 to 1).</li>
-<li><code>--mode cosine --dis</code>: cosine distance (0 to 2).</li>
-<li><code>--mode cosine --binary</code>: binary cosine similarity.</li>
-<li><code>--mode cosine --binary --dis</code>: binary cosine distance.</li>
-<li><code>--mode jaccard --binary</code>: Jaccard index.</li>
-<li><code>--mode jaccard</code>: weighted Jaccard similarity.</li>
+<li><code>--method euclid</code>: Euclidean distance.</li>
+<li><code>--method euclid --sim</code>: Euclidean distance converted to similarity.</li>
+<li><code>--method euclid --binary</code>: binary Euclidean distance (values treated as 0/1).</li>
+<li><code>--method euclid --binary --sim --dis</code>: binary Euclidean distance to dissimilarity.</li>
+<li><code>--method cosine</code>: cosine similarity (-1 to 1).</li>
+<li><code>--method cosine --dis</code>: cosine distance (0 to 2).</li>
+<li><code>--method cosine --binary</code>: binary cosine similarity.</li>
+<li><code>--method cosine --binary --dis</code>: binary cosine distance.</li>
+<li><code>--method jaccard --binary</code>: Jaccard index.</li>
+<li><code>--method jaccard</code>: weighted Jaccard similarity.</li>
 </ul>
 <p>Input:</p>
 <ul>
@@ -206,6 +206,7 @@
 </ul>
 <p>Notes:</p>
 <ul>
+<li>At most one input may be <code>stdin</code>; a second read of standard input starts at EOF.</li>
 <li><code>--binary</code> treats positive values as 1, all others as 0, before computing the score.</li>
 <li><code>--sim</code> converts a distance to a similarity; <code>--dis</code> converts a similarity to a dissimilarity.</li>
 <li>When both <code>--sim</code> and <code>--dis</code> are given, the conversion is applied in the order distance -&gt; similarity -&gt; dissimilarity.</li>
@@ -216,11 +217,11 @@
 <ol>
 <li>
 <p>Self-compare vectors with binary Jaccard
-<code>necom mat from-vector vectors.tsv --mode jaccard --binary</code></p>
+<code>necom mat from-vector vectors.tsv --method jaccard --binary</code></p>
 </li>
 <li>
 <p>Cross-compare two vector sets with cosine distance
-<code>necom mat from-vector set1.tsv set2.tsv --mode cosine --dis -o out.tsv</code></p>
+<code>necom mat from-vector set1.tsv set2.tsv --method cosine --dis -o out.tsv</code></p>
 </li>
 </ol>
 

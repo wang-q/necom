@@ -35,10 +35,10 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "../../searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../../toc-6f2534e5.js"></script>
+        <script src="../../toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -188,7 +188,8 @@
 </ul>
 <p>Notes:</p>
 <ul>
-<li>The behavior of the 2nd column (<code>&lt;replacement&gt;</code>) depends on <code>--mode</code>:
+<li>At most one input may be <code>stdin</code>; a second read of standard input starts at EOF.</li>
+<li>The behavior of the 2nd column (<code>&lt;replacement&gt;</code>) depends on <code>--method</code>:
 <ul>
 <li><code>label</code> (default): replaces the node name. An empty string removes the name.</li>
 <li><code>taxid</code>: appends as NCBI TaxID (<code>:T=&lt;replacement&gt;</code>) in NHX.</li>
@@ -197,8 +198,8 @@
 </ul>
 </li>
 <li>Columns 3+ are always appended to the node’s comments/properties. Key-value pairs (e.g., <code>color=red</code>) are stored as properties; simple tags (e.g., <code>highlight</code>) are stored as keys with empty values.</li>
-<li><code>-I, --internal</code>: skip internal nodes (don’t replace/annotate them).</li>
-<li><code>-L, --leaf</code>: skip leaf nodes (don’t replace/annotate them).</li>
+<li><code>-I, --no-internal</code>: skip internal nodes (don’t replace/annotate them).</li>
+<li><code>-L, --no-leaf</code>: skip leaf nodes (don’t replace/annotate them).</li>
 </ul>
 <p>Examples:</p>
 <ol>
@@ -208,7 +209,7 @@
 </li>
 <li>
 <p>Add species and color annotations
-<code>necom nwk replace input.nwk annotations.tsv --mode species</code></p>
+<code>necom nwk replace input.nwk annotations.tsv --method species</code></p>
 </li>
 <li>
 <p>Remove node names (2nd column is empty)

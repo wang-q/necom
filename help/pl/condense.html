@@ -35,10 +35,10 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "../../searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../../toc-6f2534e5.js"></script>
+        <script src="../../toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -194,10 +194,17 @@
 <p>Output:</p>
 <ul>
 <li>Condensed Newick trees written to <code>-o</code>/<code>--outfile</code> or <code>stdout</code>, one compact single-line tree per input tree. A multi-tree input keeps every tree, whether or not a group matched it.</li>
-<li>With <code>--map</code>, also writes <code>condensed.tsv</code> to the current working directory. It contains two tab-separated columns: original node name and condensed label.</li>
+<li>With <code>--map</code> (or <code>--map-out</code>), also writes a map file. It contains two tab-separated columns: original node name and condensed label.
+<ul>
+<li>Default path is <code>condensed.tsv</code> in the current working directory; <code>--map-out &lt;path&gt;</code> sends it elsewhere. <code>--map-out</code> implies <code>--map</code>.</li>
+<li>Both filenames must differ: giving <code>--map-out</code> the same path as <code>--outfile</code> is an error, since the second write would destroy the first. Pass <code>stdout</code> on either side to append both outputs to the same stream instead (trees first, then the map).</li>
+<li>Rows are deduplicated on the <code>(node name, label)</code> pair and keep first-occurrence order, across all input trees.</li>
+</ul>
+</li>
 </ul>
 <p>Notes:</p>
 <ul>
+<li>At most one input may be <code>stdin</code>; a second read of standard input starts at EOF.</li>
 <li>Use <code>--rank</code> to select which column(s) of the taxonomy TSV to use for grouping (1-based index, default: <code>2</code>).</li>
 <li>Multiple <code>--rank</code> values may be supplied to condense at multiple levels; they run in the order given, so <code>--rank 2 --rank 3</code> and <code>--rank 3 --rank 2</code> can produce different trees.</li>
 <li>Only monophyletic subtrees with the same taxonomic term are condensed; non-monophyletic groups are skipped.</li>
@@ -221,6 +228,10 @@
 <li>
 <p>Output a mapping file alongside the condensed tree
 <code>necom pl condense --taxon taxon.tsv --map tree.nwk -o condensed.nwk</code></p>
+</li>
+<li>
+<p>Send the map to a specific path (<code>--map-out</code> implies <code>--map</code>)
+<code>necom pl condense --taxon taxon.tsv --map-out species_map.tsv tree.nwk -o condensed.nwk</code></p>
 </li>
 </ol>
 

@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-6f2534e5.js"></script>
+        <script src="toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -473,7 +473,9 @@ assignment).
 <li><strong>Options</strong>:
 <ul>
 <li><code>--min-size &lt;N&gt;</code>: Minimum cluster size (required).</li>
-<li><code>--matrix &lt;FILE&gt;</code>: Distance matrix file (PHYLIP format).</li>
+<li><code>--matrix &lt;FILE&gt;</code>: Distance matrix file: PHYLIP format by default, or a pairwise distance
+list (<code>name1\tname2\tdist</code>) with <code>--input-format pair</code> (<code>--same</code> / <code>--missing</code> fill the
+diagonal and absent pairs).</li>
 <li><code>--max-pam-dist &lt;D&gt;</code>: Maximum distance threshold for PAM assignment (default equals the cut
 height <code>cutHeight</code>). If an unassigned point’s distance to the nearest medoid exceeds this
 value, it remains unassigned.</li>
@@ -546,8 +548,11 @@ representative.</li>
 <li><code>--deep &lt;N&gt;</code>: Depth used by the <code>inconsistent</code> method. Default: <code>2</code>. Must be at least <code>2</code>;
 the node itself counts as the first level, so <code>1</code> would leave every inconsistency
 coefficient at zero and is rejected rather than treated as “never split”.</li>
-<li><code>--support &lt;S&gt;</code>: Treat edges with support <code>&lt; S</code> as effectively infinite length, forcing a cut.
-Default behavior treats unlabeled internal nodes as support <code>100.0</code>.</li>
+<li><code>--support &lt;S&gt;</code>: Mask edges with support below <code>S</code> by setting their length to a finite sentinel
+(<code>1e20</code>, not infinity), so an absolute threshold cuts there. Not a uniform filter: <code>dynamic</code> and
+<code>hybrid</code> derive their default cut height from the tree height, which the sentinel also raises, so
+the result can be unchanged; under <code>root-dist</code> the masked side collapses into one cluster.
+Internal node names that are not numbers count as support <code>100.0</code>.</li>
 </ul>
 <h2 id="workflow-and-toolchain-collaboration"><a class="header" href="#workflow-and-toolchain-collaboration">Workflow and Toolchain Collaboration</a></h2>
 <p>To keep commands focused and orthogonal, we recommend the following “generate-evaluate” separated
@@ -642,8 +647,8 @@ values; scanning does not warn per value. Only <code>necom cut simple</code> pri
 <h3 id="output-format-in-scan-mode"><a class="header" href="#output-format-in-scan-mode">Output Format in Scan Mode</a></h3>
 <p>Scan subcommands always emit long format:</p>
 <ol>
-<li><strong>Standard output (<code>stdout</code>)</strong>: Always outputs a detailed partition table (Long format / Tidy
-Data).
+<li><strong>Partition output (<code>--outfile</code> / <code>-o</code>, default <code>stdout</code>)</strong>: Always outputs a detailed partition
+table (Long format / Tidy Data).
 <ul>
 <li>Column definitions: <code>Group</code>, <code>ClusterID</code>, <code>SampleID</code>.</li>
 <li>The <code>Group</code> column is formatted as <code>Method=Value</code> (e.g., <code>height=0.5</code>, <code>max_clade=0.02</code>),
@@ -651,7 +656,7 @@ making it easy to distinguish different cutting parameters. Method names use the
 internal underscore form, so <code>--max-edge</code> and <code>--root-dist</code> appear as <code>max_edge=</code> and
 <code>root_dist=</code>; this differs from the flag spelling on purpose (the flag names come from
 clap, the labels from the method key).</li>
-<li>This format can be directly used as input for <code>necom eval partition --input-format long</code> for
+<li>This format can be directly used as input for <code>necom eval partition --partition-format long</code> for
 batch evaluation after removing rows whose <code>ClusterID</code> is <code>0</code> (unassigned samples), e.g.
 <code>awk '$2 != 0' partitions.tsv &gt; assigned.tsv</code>.</li>
 </ul>
@@ -662,6 +667,7 @@ file.</li>
 </ol>
 <p>The scan range is validated before any output is opened, so an invalid range (bad bound, non-positive
 step, or more thresholds than the scan cap) fails without creating or truncating either output file.
+Giving <code>-o</code> and <code>--stats-out</code> the same path is likewise rejected before either file is opened.
 The explicit <code>end</code> value is always included, even when the step does not divide the interval evenly.</p>
 <p>Example:</p>
 <pre><code class="language-bash"># 1. Output only the detailed partition table (for downstream analysis or evaluation)
@@ -674,7 +680,7 @@ necom cut scan-simple tree.nwk --max-clade --range 0,0.5,0.01 --stats-out stats.
 <p><code>necom cut</code> and <code>necom eval partition</code> work together through the Long format, supporting two
 evaluation modes:</p>
 <ul>
-<li><strong>Batch internal evaluation</strong>: pipe scan output to <code>necom eval partition --input-format long</code>
+<li><strong>Batch internal evaluation</strong>: pipe scan output to <code>necom eval partition --partition-format long</code>
 with <code>--matrix</code>, <code>--tree</code>, or <code>--coords</code> to score every threshold without Ground Truth.</li>
 <li><strong>Targeted external evaluation</strong>: first use <code>scan-simple</code> to locate promising threshold ranges,
 then generate partitions for selected thresholds and compare them to Ground Truth with
@@ -725,7 +731,7 @@ consistency (e.g., ARI, if Ground Truth is available) of the partition.</li>
 <pre><code class="language-bash"># Generate detailed list of all candidate partitions
 necom cut scan-simple tree.nwk --height --range ... &gt; partitions.tsv
 # Batch evaluation
-necom eval partition partitions.tsv --input-format long --matrix dist.phy
+necom eval partition partitions.tsv --partition-format long --matrix dist.phy
 </code></pre>
 </li>
 </ul>

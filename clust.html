@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-6f2534e5.js"></script>
+        <script src="toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -198,7 +198,9 @@ command (see <a href="cut.html"><code>docs/cut.md</code></a>).</p>
 <h3 id="input-by-command-type"><a class="header" href="#input-by-command-type">Input by command type</a></h3>
 <ul>
 <li><strong>Tree-building commands</strong> (<code>hier</code>, <code>nj</code>, <code>upgma</code>): accept a PHYLIP distance matrix (strict or
-relaxed). Smaller values mean higher similarity.</li>
+relaxed) by default, or a pairwise distance list (<code>name1\tname2\tdist</code>) with
+<code>--input-format pair</code> plus <code>--same</code> / <code>--missing</code> for the diagonal and absent pairs. Smaller
+values mean higher similarity.</li>
 <li><strong>Flat clustering commands</strong>:
 <ul>
 <li><code>mcl</code> and <code>cc</code>: accept pairwise <strong>similarities</strong> in TSV format (<code>name1\tname2\tscore</code>);
@@ -314,7 +316,7 @@ according to a criterion and output the corresponding partition.</li>
 conventions as <code>necom clust dbscan</code>.</li>
 </ul>
 </li>
-<li><strong>Required</strong>: <code>--scan &lt;start,end,step&gt;</code>.</li>
+<li><strong>Required</strong>: <code>--range &lt;start,end,step&gt;</code> (the same flag as <code>necom cut scan-*</code>).</li>
 <li><strong>Options</strong>:
 <ul>
 <li><code>--min-points &lt;N&gt;</code> or <code>--min-pct &lt;P&gt;</code>: same semantics as <code>necom clust dbscan</code>.</li>
@@ -335,7 +337,7 @@ when computing metrics; a metric that cannot be computed (e.g. a single cluster 
 printed as <code>NA</code>.</li>
 <li><strong>Performance</strong>: Scanning costs <code>steps × O(N²)</code>; reduce the range or step count for large
 matrices.</li>
-<li><strong>Note</strong>: The explicit <code>end</code> value of <code>--scan</code> is always included, even if the step size does not
+<li><strong>Note</strong>: The explicit <code>end</code> value of <code>--range</code> is always included, even if the step size does not
 divide the interval evenly, and a range is rejected before any clustering runs when it would exceed
 the scan cap.</li>
 </ul>
@@ -350,7 +352,8 @@ constant evolutionary rate (molecular clock).</li>
 <li><strong>Use cases</strong>: Phylogenetic analysis assuming a <strong>molecular clock</strong> (ultrametric).</li>
 <li><strong>Advantages</strong>: Produces a hierarchical structure with branch heights carrying clear distance
 meaning.</li>
-<li><strong>Input</strong>: PHYLIP distance matrix (strict or relaxed).</li>
+<li><strong>Input</strong>: PHYLIP distance matrix (strict or relaxed), or a pairwise distance list with
+<code>--input-format pair</code>.</li>
 <li><strong>Output</strong>: Newick tree.</li>
 <li><strong>Note</strong>: For input that violates the ultrametric assumption, branch lengths are clamped to 0 so
 the output remains a valid Newick tree.</li>
@@ -366,7 +369,8 @@ the midpoint of the final edge.</li>
 <li><strong>Use cases</strong>: General additive distances (no molecular-clock assumption); evolutionary tree
 construction.</li>
 <li><strong>Advantages</strong>: Fast; robust to different evolutionary rates.</li>
-<li><strong>Input</strong>: PHYLIP distance matrix (strict or relaxed).</li>
+<li><strong>Input</strong>: PHYLIP distance matrix (strict or relaxed), or a pairwise distance list with
+<code>--input-format pair</code>.</li>
 <li><strong>Output</strong>: Newick tree rooted at the midpoint of the final edge.</li>
 <li><strong>Note</strong>: For non-additive distances, negative branch lengths are clamped to 0 so the output
 remains a valid Newick tree.</li>
@@ -387,7 +391,8 @@ to the primitive $O(N^3)$ implementation because they do not satisfy the reducib
 groupings at different granularities.</li>
 <li><strong>Advantages</strong>: Supports multiple linkage methods; the default NN-chain implementation achieves
 $O(N^2)$ time for reducible methods.</li>
-<li><strong>Input</strong>: PHYLIP distance matrix (strict or relaxed).</li>
+<li><strong>Input</strong>: PHYLIP distance matrix (strict or relaxed), or a pairwise distance list with
+<code>--input-format pair</code>.</li>
 <li><strong>Output</strong>: Newick tree.</li>
 <li><strong>Details</strong>: <a href="#hierarchical-clustering-details">Hierarchical Clustering Details</a></li>
 </ul>
@@ -678,7 +683,7 @@ necom clust hier matrix.phy --method ward &gt; tree.nwk
 # 2. Scan thresholds, save to a file, and evaluate internal metrics (Silhouette)
 # necom cut scan-simple outputs a long table; write it to a file for eval partition
 necom cut scan-simple tree.nwk --height --range 0,1.0,0.05 &gt; partitions.tsv
-necom eval partition partitions.tsv --input-format long --matrix matrix.phy &gt; evaluation.tsv
+necom eval partition partitions.tsv --partition-format long --matrix matrix.phy &gt; evaluation.tsv
 
 # 3. Analyze evaluation.tsv to choose the best threshold (e.g., maximum Silhouette)
 # Assume the best threshold is 0.45

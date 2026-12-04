@@ -35,10 +35,10 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "../../searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../../toc-6f2534e5.js"></script>
+        <script src="../../toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -197,7 +197,10 @@
 <li><code>--k</code> must be a positive integer. If it exceeds the number of leaves, a warning is printed and every leaf becomes its own cluster.</li>
 <li><code>--deep</code> controls the depth used by the <code>inconsistent</code> method (default: <code>2</code>). It matches SciPy’s <code>d</code>, so the node itself counts as the first level; values below <code>2</code> are rejected (<code>1</code> would leave every inconsistency coefficient at zero).</li>
 <li><code>--rep</code> selects the cluster representative: <code>root</code> (default), <code>first</code>, or <code>medoid</code>.</li>
-<li><code>--support &lt;S&gt;</code> treats edges with support <code>&lt; S</code> as effectively infinite length, forcing a cut at low-support positions. Nodes without explicit support default to <code>100.0</code>.</li>
+<li><code>--support &lt;S&gt;</code> masks edges whose support is below <code>S</code> by setting their length to a finite
+sentinel (<code>1e20</code>, not infinity), so an absolute threshold cuts there. Under <code>--root-dist</code> the
+masked side collapses into one cluster instead of the edge merely staying uncut. Nodes without a
+numeric support count as <code>100.0</code>.</li>
 <li>Distance/height thresholds must be non-negative finite numbers.</li>
 </ul>
 <p>Examples:</p>

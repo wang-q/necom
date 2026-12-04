@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-6f2534e5.js"></script>
+        <script src="toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -217,12 +217,13 @@ covering information extraction, structural manipulation, and visualization.</p>
 <hr>
 <h2 id="information-commands"><a class="header" href="#information-commands">Information Commands</a></h2>
 <h3 id="distance"><a class="header" href="#distance">distance</a></h3>
-<p>Compute distances between nodes or generate a distance matrix. Use <code>--mode</code> to select root, parent,
-pairwise, lca, or phylip output. All modes use one unit per tree: if the tree has any positive
+<p>Compute distances between nodes or generate a distance matrix. <code>--method</code> selects which distance to
+report (<code>root</code>, <code>parent</code>, <code>pairwise</code>, <code>lca</code>); <code>--phylip</code> switches the output to a PHYLIP matrix and
+is not a distance of its own. All methods use one unit per tree: if the tree has any positive
 non-root branch length, distances are sums of branch lengths; otherwise they are edge counts. A
-length attached to the root is ignored, so <code>(A,B)Root:100;</code> is treated as a cladogram. In <code>phylip</code>
-mode, unnamed nodes are labelled <code>#&lt;id&gt;</code> (with <code>_1</code>, <code>_2</code>, … on collision) and named nodes must not
-contain whitespace.</p>
+length attached to the root is ignored, so <code>(A,B)Root:100;</code> is treated as a cladogram. With
+<code>--phylip</code>, unnamed nodes are labelled <code>#&lt;id&gt;</code> (with <code>_1</code>, <code>_2</code>, … on collision) and named nodes
+must not contain whitespace.</p>
 <h3 id="label"><a class="header" href="#label">label</a></h3>
 <p>Extract labels (names) from the tree.</p>
 <h3 id="stat"><a class="header" href="#stat">stat</a></h3>
@@ -232,13 +233,17 @@ a multifurcating root is shown as unrooted even when the tree is directed.</p>
 <h2 id="manipulation-commands"><a class="header" href="#manipulation-commands">Manipulation Commands</a></h2>
 <h3 id="order"><a class="header" href="#order">order</a></h3>
 <p>Sort children of each node without changing topology.</p>
+<p><code>--olo</code> (optimal leaf ordering) is the expensive mode: it keeps three dense n×n tables, about five
+times the input matrix, and its runtime grows faster than that memory. Measured in a release build:
+1,000 leaves take 1.6 s and 10 MB, 5,000 take about 3 minutes and 250 MB. It suits hundreds to low
+thousands of leaves; for larger trees the ladderize and alphanumeric orders stay cheap.</p>
 <h3 id="prune"><a class="header" href="#prune">prune</a></h3>
 <p>Remove selected nodes from the tree.</p>
 <h3 id="rename"><a class="header" href="#rename">rename</a></h3>
 <p>Rename specified nodes.</p>
 <h3 id="replace"><a class="header" href="#replace">replace</a></h3>
-<p>Batch replace node names or append annotations from a TSV file. Use <code>--mode</code> to choose label, taxid,
-species, or asis replacement.</p>
+<p>Batch replace node names or append annotations from a TSV file. Use <code>--method</code> to choose label,
+taxid, species, or asis replacement.</p>
 <h3 id="reroot"><a class="header" href="#reroot">reroot</a></h3>
 <p>Reroot the tree. The default is midpoint rooting; use <code>-n</code> to specify the ingroup, rerooting on the
 edge leading to the LCA of the specified nodes.</p>
@@ -269,9 +274,14 @@ preserved only when the label is quoted with single or double quotes.</li>
 round-trip correctly.</li>
 <li>Single quotes inside single-quoted labels are escaped by doubling (<code>''</code>), and double quotes
 inside double-quoted labels are escaped by doubling (<code>""</code>).</li>
+<li><code>-I</code> / <code>--no-internal</code> and <code>-L</code> / <code>--no-leaf</code> are <strong>exclusion</strong> switches: <code>-I</code> removes internal
+nodes (named ones included), <code>-L</code> removes leaves. The negation is in the long name, so the flag
+cannot be read as “select internals”. In <code>topo</code> the same flags strip the corresponding labels; in
+<code>replace</code> they skip them.</li>
 <li>Name-based selection filters (<code>-n</code>, <code>-l</code>, <code>-x</code>, <code>--lca</code>) generally log a warning and continue
 when a requested name is not found, rather than abort. This applies to commands such as <code>distance</code>,
-<code>label</code>, <code>rename</code>, <code>subtree</code>, <code>comment</code>, and <code>prune</code>.</li>
+<code>label</code>, <code>rename</code>, <code>subtree</code>, <code>comment</code>, and <code>prune</code>. Of these, <code>-l</code> always means <code>--name-list</code>;
+<code>--lca</code> (and <code>reroot --lax</code>) are long-only, so a selector cannot be confused with a file path.</li>
 <li><code>order --name-list</code> is an exception: entries in the name list that are not found among the leaf
 names cause the command to fail with an error listing the missing names.</li>
 <li><code>reroot</code> is also an exception: if none of the names specified with <code>--node</code> are found, it reports

@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-6f2534e5.js"></script>
+        <script src="toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -231,6 +231,9 @@ multiple partitions from parameter scans.</p>
 sample sets, and internal evaluation requires every partition sample to be present in the supplied
 matrix, tree, or coordinate file. These checks prevent silent sample dropping and metrics computed
 over the wrong sample set.</p>
+<p><code>--tree</code> takes exactly one tree: a multi-tree file fails with <code>expected exactly one tree, found N</code>,
+because a single internal evaluation needs one distance source. Use <code>eval replicate</code> or
+<code>eval compare</code> for multi-tree input.</p>
 <p>See <a href="eval-partition.html"><code>docs/eval-partition.md</code></a> for detailed metric definitions and the selection
 guide.</p>
 <hr>
@@ -328,7 +331,7 @@ difference is the <strong>primary subject</strong> and the <strong>scope of metr
 <tr><td style="text-align: left">Cophenetic fit to original matrix</td><td style="text-align: left">No</td><td style="text-align: left">Yes (<code>--dist</code>)</td></tr>
 <tr><td style="text-align: left">Trait purity / entropy</td><td style="text-align: left">No</td><td style="text-align: left">Yes (<code>--traits</code>)</td></tr>
 <tr><td style="text-align: left">Reference tree comparison</td><td style="text-align: left">No</td><td style="text-align: left">Yes (<code>--ref</code>)</td></tr>
-<tr><td style="text-align: left">Batch mode (<code>--input-format long</code>)</td><td style="text-align: left">Yes</td><td style="text-align: left">No</td></tr>
+<tr><td style="text-align: left">Batch mode (<code>--partition-format long</code>)</td><td style="text-align: left">Yes</td><td style="text-align: left">No</td></tr>
 </tbody>
 </table>
 </div>
@@ -377,6 +380,9 @@ optional distance source for internal metrics.</li>
 </ul>
 <p>The option always refers to the <em>auxiliary</em> input. When in doubt, identify which input is the
 positional argument — that is the subject of the evaluation.</p>
+<p>The auxiliary inputs do not all accept the same number of trees: <code>eval partition --tree</code> reads a
+single tree (<code>expected exactly one tree, found N</code> otherwise), while <code>eval compare</code> and
+<code>eval replicate</code> loop over every tree in the file.</p>
 <hr>
 <h2 id="history"><a class="header" href="#history">History</a></h2>
 <ul>

@@ -36,10 +36,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-6f2534e5.js"></script>
+        <script src="toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -344,6 +344,7 @@ invalidation rules that apply after <code>Tree::compact()</code>.</p>
 <li><a href="#tree-visualization"><code>docs/nwk-viz.md</code></a> — tree visualization (LaTeX Forest / SVG)</li>
 <li><a href="#necom-pl"><code>docs/pl.md</code></a> — integrated pipelines</li>
 <li><a href="#necom-file-formats"><code>docs/formats.md</code></a> — shared file format conventions</li>
+<li><a href="#command-line-conventions"><code>docs/cli.md</code></a> — flags whose meaning depends on the command</li>
 <li><a href="#using-necom-as-a-library"><code>docs/library.md</code></a> — using <code>necom</code> as a Rust library</li>
 </ul>
 <p>Per-subcommand help text ships inside the <code>necom-cli</code> crate under
@@ -375,7 +376,9 @@ command (see <a href="#necom-cut"><code>docs/cut.md</code></a>).</p>
 <h3 id="input-by-command-type"><a class="header" href="#input-by-command-type">Input by command type</a></h3>
 <ul>
 <li><strong>Tree-building commands</strong> (<code>hier</code>, <code>nj</code>, <code>upgma</code>): accept a PHYLIP distance matrix (strict or
-relaxed). Smaller values mean higher similarity.</li>
+relaxed) by default, or a pairwise distance list (<code>name1\tname2\tdist</code>) with
+<code>--input-format pair</code> plus <code>--same</code> / <code>--missing</code> for the diagonal and absent pairs. Smaller
+values mean higher similarity.</li>
 <li><strong>Flat clustering commands</strong>:
 <ul>
 <li><code>mcl</code> and <code>cc</code>: accept pairwise <strong>similarities</strong> in TSV format (<code>name1\tname2\tscore</code>);
@@ -491,7 +494,7 @@ according to a criterion and output the corresponding partition.</li>
 conventions as <code>necom clust dbscan</code>.</li>
 </ul>
 </li>
-<li><strong>Required</strong>: <code>--scan &lt;start,end,step&gt;</code>.</li>
+<li><strong>Required</strong>: <code>--range &lt;start,end,step&gt;</code> (the same flag as <code>necom cut scan-*</code>).</li>
 <li><strong>Options</strong>:
 <ul>
 <li><code>--min-points &lt;N&gt;</code> or <code>--min-pct &lt;P&gt;</code>: same semantics as <code>necom clust dbscan</code>.</li>
@@ -512,7 +515,7 @@ when computing metrics; a metric that cannot be computed (e.g. a single cluster 
 printed as <code>NA</code>.</li>
 <li><strong>Performance</strong>: Scanning costs <code>steps × O(N²)</code>; reduce the range or step count for large
 matrices.</li>
-<li><strong>Note</strong>: The explicit <code>end</code> value of <code>--scan</code> is always included, even if the step size does not
+<li><strong>Note</strong>: The explicit <code>end</code> value of <code>--range</code> is always included, even if the step size does not
 divide the interval evenly, and a range is rejected before any clustering runs when it would exceed
 the scan cap.</li>
 </ul>
@@ -527,7 +530,8 @@ constant evolutionary rate (molecular clock).</li>
 <li><strong>Use cases</strong>: Phylogenetic analysis assuming a <strong>molecular clock</strong> (ultrametric).</li>
 <li><strong>Advantages</strong>: Produces a hierarchical structure with branch heights carrying clear distance
 meaning.</li>
-<li><strong>Input</strong>: PHYLIP distance matrix (strict or relaxed).</li>
+<li><strong>Input</strong>: PHYLIP distance matrix (strict or relaxed), or a pairwise distance list with
+<code>--input-format pair</code>.</li>
 <li><strong>Output</strong>: Newick tree.</li>
 <li><strong>Note</strong>: For input that violates the ultrametric assumption, branch lengths are clamped to 0 so
 the output remains a valid Newick tree.</li>
@@ -543,7 +547,8 @@ the midpoint of the final edge.</li>
 <li><strong>Use cases</strong>: General additive distances (no molecular-clock assumption); evolutionary tree
 construction.</li>
 <li><strong>Advantages</strong>: Fast; robust to different evolutionary rates.</li>
-<li><strong>Input</strong>: PHYLIP distance matrix (strict or relaxed).</li>
+<li><strong>Input</strong>: PHYLIP distance matrix (strict or relaxed), or a pairwise distance list with
+<code>--input-format pair</code>.</li>
 <li><strong>Output</strong>: Newick tree rooted at the midpoint of the final edge.</li>
 <li><strong>Note</strong>: For non-additive distances, negative branch lengths are clamped to 0 so the output
 remains a valid Newick tree.</li>
@@ -564,7 +569,8 @@ to the primitive $O(N^3)$ implementation because they do not satisfy the reducib
 groupings at different granularities.</li>
 <li><strong>Advantages</strong>: Supports multiple linkage methods; the default NN-chain implementation achieves
 $O(N^2)$ time for reducible methods.</li>
-<li><strong>Input</strong>: PHYLIP distance matrix (strict or relaxed).</li>
+<li><strong>Input</strong>: PHYLIP distance matrix (strict or relaxed), or a pairwise distance list with
+<code>--input-format pair</code>.</li>
 <li><strong>Output</strong>: Newick tree.</li>
 <li><strong>Details</strong>: <a href="#hierarchical-clustering-details">Hierarchical Clustering Details</a></li>
 </ul>
@@ -855,7 +861,7 @@ necom clust hier matrix.phy --method ward &gt; tree.nwk
 # 2. Scan thresholds, save to a file, and evaluate internal metrics (Silhouette)
 # necom cut scan-simple outputs a long table; write it to a file for eval partition
 necom cut scan-simple tree.nwk --height --range 0,1.0,0.05 &gt; partitions.tsv
-necom eval partition partitions.tsv --input-format long --matrix matrix.phy &gt; evaluation.tsv
+necom eval partition partitions.tsv --partition-format long --matrix matrix.phy &gt; evaluation.tsv
 
 # 3. Analyze evaluation.tsv to choose the best threshold (e.g., maximum Silhouette)
 # Assume the best threshold is 0.45
@@ -1157,7 +1163,9 @@ assignment).
 <li><strong>Options</strong>:
 <ul>
 <li><code>--min-size &lt;N&gt;</code>: Minimum cluster size (required).</li>
-<li><code>--matrix &lt;FILE&gt;</code>: Distance matrix file (PHYLIP format).</li>
+<li><code>--matrix &lt;FILE&gt;</code>: Distance matrix file: PHYLIP format by default, or a pairwise distance
+list (<code>name1\tname2\tdist</code>) with <code>--input-format pair</code> (<code>--same</code> / <code>--missing</code> fill the
+diagonal and absent pairs).</li>
 <li><code>--max-pam-dist &lt;D&gt;</code>: Maximum distance threshold for PAM assignment (default equals the cut
 height <code>cutHeight</code>). If an unassigned point’s distance to the nearest medoid exceeds this
 value, it remains unassigned.</li>
@@ -1230,8 +1238,11 @@ representative.</li>
 <li><code>--deep &lt;N&gt;</code>: Depth used by the <code>inconsistent</code> method. Default: <code>2</code>. Must be at least <code>2</code>;
 the node itself counts as the first level, so <code>1</code> would leave every inconsistency
 coefficient at zero and is rejected rather than treated as “never split”.</li>
-<li><code>--support &lt;S&gt;</code>: Treat edges with support <code>&lt; S</code> as effectively infinite length, forcing a cut.
-Default behavior treats unlabeled internal nodes as support <code>100.0</code>.</li>
+<li><code>--support &lt;S&gt;</code>: Mask edges with support below <code>S</code> by setting their length to a finite sentinel
+(<code>1e20</code>, not infinity), so an absolute threshold cuts there. Not a uniform filter: <code>dynamic</code> and
+<code>hybrid</code> derive their default cut height from the tree height, which the sentinel also raises, so
+the result can be unchanged; under <code>root-dist</code> the masked side collapses into one cluster.
+Internal node names that are not numbers count as support <code>100.0</code>.</li>
 </ul>
 <h2 id="workflow-and-toolchain-collaboration"><a class="header" href="#workflow-and-toolchain-collaboration">Workflow and Toolchain Collaboration</a></h2>
 <p>To keep commands focused and orthogonal, we recommend the following “generate-evaluate” separated
@@ -1326,8 +1337,8 @@ values; scanning does not warn per value. Only <code>necom cut simple</code> pri
 <h3 id="output-format-in-scan-mode"><a class="header" href="#output-format-in-scan-mode">Output Format in Scan Mode</a></h3>
 <p>Scan subcommands always emit long format:</p>
 <ol>
-<li><strong>Standard output (<code>stdout</code>)</strong>: Always outputs a detailed partition table (Long format / Tidy
-Data).
+<li><strong>Partition output (<code>--outfile</code> / <code>-o</code>, default <code>stdout</code>)</strong>: Always outputs a detailed partition
+table (Long format / Tidy Data).
 <ul>
 <li>Column definitions: <code>Group</code>, <code>ClusterID</code>, <code>SampleID</code>.</li>
 <li>The <code>Group</code> column is formatted as <code>Method=Value</code> (e.g., <code>height=0.5</code>, <code>max_clade=0.02</code>),
@@ -1335,7 +1346,7 @@ making it easy to distinguish different cutting parameters. Method names use the
 internal underscore form, so <code>--max-edge</code> and <code>--root-dist</code> appear as <code>max_edge=</code> and
 <code>root_dist=</code>; this differs from the flag spelling on purpose (the flag names come from
 clap, the labels from the method key).</li>
-<li>This format can be directly used as input for <code>necom eval partition --input-format long</code> for
+<li>This format can be directly used as input for <code>necom eval partition --partition-format long</code> for
 batch evaluation after removing rows whose <code>ClusterID</code> is <code>0</code> (unassigned samples), e.g.
 <code>awk '$2 != 0' partitions.tsv &gt; assigned.tsv</code>.</li>
 </ul>
@@ -1346,6 +1357,7 @@ file.</li>
 </ol>
 <p>The scan range is validated before any output is opened, so an invalid range (bad bound, non-positive
 step, or more thresholds than the scan cap) fails without creating or truncating either output file.
+Giving <code>-o</code> and <code>--stats-out</code> the same path is likewise rejected before either file is opened.
 The explicit <code>end</code> value is always included, even when the step does not divide the interval evenly.</p>
 <p>Example:</p>
 <pre><code class="language-bash"># 1. Output only the detailed partition table (for downstream analysis or evaluation)
@@ -1358,7 +1370,7 @@ necom cut scan-simple tree.nwk --max-clade --range 0,0.5,0.01 --stats-out stats.
 <p><code>necom cut</code> and <code>necom eval partition</code> work together through the Long format, supporting two
 evaluation modes:</p>
 <ul>
-<li><strong>Batch internal evaluation</strong>: pipe scan output to <code>necom eval partition --input-format long</code>
+<li><strong>Batch internal evaluation</strong>: pipe scan output to <code>necom eval partition --partition-format long</code>
 with <code>--matrix</code>, <code>--tree</code>, or <code>--coords</code> to score every threshold without Ground Truth.</li>
 <li><strong>Targeted external evaluation</strong>: first use <code>scan-simple</code> to locate promising threshold ranges,
 then generate partitions for selected thresholds and compare them to Ground Truth with
@@ -1409,7 +1421,7 @@ consistency (e.g., ARI, if Ground Truth is available) of the partition.</li>
 <pre><code class="language-bash"># Generate detailed list of all candidate partitions
 necom cut scan-simple tree.nwk --height --range ... &gt; partitions.tsv
 # Batch evaluation
-necom eval partition partitions.tsv --input-format long --matrix dist.phy
+necom eval partition partitions.tsv --partition-format long --matrix dist.phy
 </code></pre>
 </li>
 </ul>
@@ -1574,22 +1586,30 @@ when the inferred size grows as more samples are discovered.</p>
 be filled with <code>--missing</code> and self-pairs with <code>--same</code>.</p>
 <h4 id="necom-mat-to-pair"><a class="header" href="#necom-mat-to-pair"><code>necom mat to-pair</code></a></h4>
 <p>Flatten a PHYLIP matrix into a three-column pairwise TSV (<code>A B distance</code>), emitting the lower
-triangle including the diagonal. Non-finite values are written as <code>NA</code>, which the pair reader does
-not accept: a round trip through <code>mat from-pair</code> turns them into the <code>--missing</code> default.</p>
+triangle including the diagonal. The input must be finite: a <code>NaN</code> or <code>inf</code> cell is rejected with an
+error naming the pair. <code>NA</code> is still emitted by the library writer when a matrix built through the
+API carries a non-finite value, but no CLI input path can produce one.</p>
 <h4 id="necom-mat-format"><a class="header" href="#necom-mat-format"><code>necom mat format</code></a></h4>
-<p>Convert a PHYLIP matrix into another PHYLIP variant while preserving all distance values.</p>
+<p>Convert a PHYLIP matrix into another PHYLIP variant while preserving all distance values. With
+<code>--input-format pair</code>, the input is a pairwise TSV instead (<code>--same</code> / <code>--missing</code> fill the diagonal
+and absent pairs); the output is still PHYLIP, with diagonal values taken from <code>--same</code> (default
+<code>0</code>).</p>
 <ul>
-<li><code>--format full</code> (default): full square matrix with original names.</li>
-<li><code>--format lower</code>: lower-triangular matrix without diagonal values.</li>
-<li><code>--format strict</code>: 10-character names and fixed-width values for compatibility with the original
+<li><code>--matrix-format full</code> (default): full square matrix with original names.</li>
+<li><code>--matrix-format lower</code>: lower-triangular matrix without diagonal values.</li>
+<li><code>--matrix-format strict</code>: 10-character names and fixed-width values for compatibility with the original
 PHYLIP toolkit.</li>
 </ul>
 <h3 id="operations-and-analysis"><a class="header" href="#operations-and-analysis">Operations and Analysis</a></h3>
 <h4 id="necom-mat-subset"><a class="header" href="#necom-mat-subset"><code>necom mat subset</code></a></h4>
-<p>Extract a PHYLIP submatrix in the order of a given ID list.</p>
+<p>Extract a PHYLIP submatrix in the order of a given ID list. Accepts a pairwise TSV with
+<code>--input-format pair</code> (<code>--same</code> / <code>--missing</code> fill the diagonal and absent pairs).</p>
 <h4 id="necom-mat-compare"><a class="header" href="#necom-mat-compare"><code>necom mat compare</code></a></h4>
 <p>Compare two matrices on their common IDs using correlation, error, or distance metrics. Multiple
-<code>--method</code> values can be comma-separated.</p>
+<code>--method</code> values can be comma-separated. Both inputs share one <code>--input-format</code> (with
+<code>--input-format pair</code>, <code>--same</code> / <code>--missing</code> apply to both). With pair input, pairs absent from the
+file are filled with <code>--missing</code> (default <code>1.0</code>) and take part in the comparison — they are not
+skipped.</p>
 <h4 id="necom-mat-transform"><a class="header" href="#necom-mat-transform"><code>necom mat transform</code></a></h4>
 <p>Apply mathematical transformations to matrix elements. It is the main tool for converting a
 <strong>Similarity Matrix</strong> into a <strong>Distance Matrix</strong>, and also supports normalization and other
@@ -1600,7 +1620,7 @@ tools such as BLAST, MMseqs2, and Diamond usually output <strong>Similarity</str
 larger values indicate higher similarity.</p>
 <p><strong>Key options</strong>:</p>
 <ul>
-<li><code>--op</code>: <code>linear</code>, <code>inv-linear</code>, <code>log</code>, <code>exp</code>, <code>square</code>, <code>sqrt</code>.</li>
+<li><code>--method</code>: <code>linear</code>, <code>inv-linear</code>, <code>log</code>, <code>exp</code>, <code>square</code>, <code>sqrt</code>.</li>
 <li><code>--max-val &lt;V&gt;</code>: maximum value for <code>inv-linear</code> (default: <code>1.0</code>).</li>
 <li><code>--scale &lt;V&gt;</code>: scale factor for <code>linear</code> (default: <code>1.0</code>).</li>
 <li><code>--offset &lt;V&gt;</code>: offset value for <code>linear</code> (default: <code>0.0</code>).</li>
@@ -1613,7 +1633,7 @@ larger values indicate higher similarity.</p>
 TSV (<code>name1&lt;tab&gt;name2&lt;tab&gt;score</code>) suitable for piping into <code>necom mat to-phylip</code> or directly into
 clustering commands.</p>
 <ul>
-<li><code>--mode</code>: <code>euclid</code>, <code>cosine</code>, <code>jaccard</code>.</li>
+<li><code>--method</code>: <code>euclid</code>, <code>cosine</code>, <code>jaccard</code>.</li>
 <li><code>--binary</code>: treat values as 0/1 before computing.</li>
 <li><code>--sim</code> / <code>--dis</code>: convert between distance and (dis) similarity.</li>
 <li>Accepts one file (self-comparison) or two files (cross-comparison).</li>
@@ -1645,16 +1665,20 @@ sequence identity probability to evolutionary distance.</p>
 <ul>
 <li>Diagonal information is preserved so that <code>--normalize</code> can use self-scores. If the input lacks
 diagonal values, <code>--normalize</code> will not work correctly.</li>
-<li><code>log</code> of <code>NaN</code> propagates <code>NaN</code> for both off-diagonal and diagonal values.</li>
+<li><code>log</code> of <code>NaN</code> propagates <code>NaN</code> for both off-diagonal and diagonal values. This applies to
+matrices built through the library API (<code>set</code>, <code>set_diags</code>); CLI input is always finite, so the
+NaN branch is unreachable from the command line.</li>
 <li><code>log</code> of 0 or negative off-diagonal values produces <code>Inf</code>; non-positive diagonal values become
 <code>0</code>.</li>
 <li><code>--normalize</code> warns when diagonal values are <code>NaN</code> or <code>Inf</code> and treats them as zero for that row
-and column.</li>
+and column. As above, only library-built matrices can carry such diagonals.</li>
+<li>Non-finite <strong>output</strong> is allowed and cannot be read back: every reader rejects it. <code>mat transform</code>
+warns with the number of affected cells.</li>
 </ul>
 <h4 id="future-work"><a class="header" href="#future-work">Future Work</a></h4>
 <p>The following conversions are not yet implemented:</p>
 <ul>
-<li><strong>Reciprocal</strong>: $D = 1/S - 1/Max$ (cannot be approximated with <code>--op linear</code>, which is an affine
+<li><strong>Reciprocal</strong>: $D = 1/S - 1/Max$ (cannot be approximated with <code>--method linear</code>, which is an affine
 transform).</li>
 <li><strong>Matrix-level Cosine Similarity conversion</strong>: $D = 1 - \cos(\theta)$.</li>
 <li><strong>Matrix-level Correlation conversion</strong>: $D = \sqrt{2(1 - r)}$ or $D = 1 - r$.</li>
@@ -1662,7 +1686,7 @@ transform).</li>
 <p>For Cosine/Correlation distances, the workflow depends on the input form:</p>
 <ul>
 <li><strong>Vector-level</strong> (one row per sequence with a feature vector): use
-<code>necom mat from-vector --mode cosine</code> to produce a pairwise TSV directly.</li>
+<code>necom mat from-vector --method cosine</code> to produce a pairwise TSV directly.</li>
 <li><strong>Matrix-level</strong> (already assembled PHYLIP similarity matrix): no built-in conversion is provided;
 compute in Python (SciPy) and export as a PHYLIP matrix.</li>
 </ul>
@@ -1707,7 +1731,7 @@ spearman	0.971234
 </code></pre>
 <h3 id="scenario-d-prepare-data-for-the-phylip-software-package"><a class="header" href="#scenario-d-prepare-data-for-the-phylip-software-package">Scenario D: Prepare Data for the Phylip Software Package</a></h3>
 <pre><code class="language-bash"># Convert a long-name matrix to strict Phylip format
-necom mat format modern.phy --format strict -o input.infile
+necom mat format modern.phy --matrix-format strict -o input.infile
 
 # Then run neighbor (the original Phylip program)
 neighbor &lt; input.infile
@@ -1750,12 +1774,13 @@ covering information extraction, structural manipulation, and visualization.</p>
 <hr>
 <h2 id="information-commands"><a class="header" href="#information-commands">Information Commands</a></h2>
 <h3 id="distance"><a class="header" href="#distance">distance</a></h3>
-<p>Compute distances between nodes or generate a distance matrix. Use <code>--mode</code> to select root, parent,
-pairwise, lca, or phylip output. All modes use one unit per tree: if the tree has any positive
+<p>Compute distances between nodes or generate a distance matrix. <code>--method</code> selects which distance to
+report (<code>root</code>, <code>parent</code>, <code>pairwise</code>, <code>lca</code>); <code>--phylip</code> switches the output to a PHYLIP matrix and
+is not a distance of its own. All methods use one unit per tree: if the tree has any positive
 non-root branch length, distances are sums of branch lengths; otherwise they are edge counts. A
-length attached to the root is ignored, so <code>(A,B)Root:100;</code> is treated as a cladogram. In <code>phylip</code>
-mode, unnamed nodes are labelled <code>#&lt;id&gt;</code> (with <code>_1</code>, <code>_2</code>, … on collision) and named nodes must not
-contain whitespace.</p>
+length attached to the root is ignored, so <code>(A,B)Root:100;</code> is treated as a cladogram. With
+<code>--phylip</code>, unnamed nodes are labelled <code>#&lt;id&gt;</code> (with <code>_1</code>, <code>_2</code>, … on collision) and named nodes
+must not contain whitespace.</p>
 <h3 id="label"><a class="header" href="#label">label</a></h3>
 <p>Extract labels (names) from the tree.</p>
 <h3 id="stat"><a class="header" href="#stat">stat</a></h3>
@@ -1765,13 +1790,17 @@ a multifurcating root is shown as unrooted even when the tree is directed.</p>
 <h2 id="manipulation-commands"><a class="header" href="#manipulation-commands">Manipulation Commands</a></h2>
 <h3 id="order"><a class="header" href="#order">order</a></h3>
 <p>Sort children of each node without changing topology.</p>
+<p><code>--olo</code> (optimal leaf ordering) is the expensive mode: it keeps three dense n×n tables, about five
+times the input matrix, and its runtime grows faster than that memory. Measured in a release build:
+1,000 leaves take 1.6 s and 10 MB, 5,000 take about 3 minutes and 250 MB. It suits hundreds to low
+thousands of leaves; for larger trees the ladderize and alphanumeric orders stay cheap.</p>
 <h3 id="prune"><a class="header" href="#prune">prune</a></h3>
 <p>Remove selected nodes from the tree.</p>
 <h3 id="rename"><a class="header" href="#rename">rename</a></h3>
 <p>Rename specified nodes.</p>
 <h3 id="replace"><a class="header" href="#replace">replace</a></h3>
-<p>Batch replace node names or append annotations from a TSV file. Use <code>--mode</code> to choose label, taxid,
-species, or asis replacement.</p>
+<p>Batch replace node names or append annotations from a TSV file. Use <code>--method</code> to choose label,
+taxid, species, or asis replacement.</p>
 <h3 id="reroot"><a class="header" href="#reroot">reroot</a></h3>
 <p>Reroot the tree. The default is midpoint rooting; use <code>-n</code> to specify the ingroup, rerooting on the
 edge leading to the LCA of the specified nodes.</p>
@@ -1802,9 +1831,14 @@ preserved only when the label is quoted with single or double quotes.</li>
 round-trip correctly.</li>
 <li>Single quotes inside single-quoted labels are escaped by doubling (<code>''</code>), and double quotes
 inside double-quoted labels are escaped by doubling (<code>""</code>).</li>
+<li><code>-I</code> / <code>--no-internal</code> and <code>-L</code> / <code>--no-leaf</code> are <strong>exclusion</strong> switches: <code>-I</code> removes internal
+nodes (named ones included), <code>-L</code> removes leaves. The negation is in the long name, so the flag
+cannot be read as “select internals”. In <code>topo</code> the same flags strip the corresponding labels; in
+<code>replace</code> they skip them.</li>
 <li>Name-based selection filters (<code>-n</code>, <code>-l</code>, <code>-x</code>, <code>--lca</code>) generally log a warning and continue
 when a requested name is not found, rather than abort. This applies to commands such as <code>distance</code>,
-<code>label</code>, <code>rename</code>, <code>subtree</code>, <code>comment</code>, and <code>prune</code>.</li>
+<code>label</code>, <code>rename</code>, <code>subtree</code>, <code>comment</code>, and <code>prune</code>. Of these, <code>-l</code> always means <code>--name-list</code>;
+<code>--lca</code> (and <code>reroot --lax</code>) are long-only, so a selector cannot be confused with a file path.</li>
 <li><code>order --name-list</code> is an exception: entries in the name list that are not found among the leaf
 names cause the command to fail with an error listing the missing names.</li>
 <li><code>reroot</code> is also an exception: if none of the names specified with <code>--node</code> are found, it reports
@@ -2048,6 +2082,9 @@ multiple partitions from parameter scans.</p>
 sample sets, and internal evaluation requires every partition sample to be present in the supplied
 matrix, tree, or coordinate file. These checks prevent silent sample dropping and metrics computed
 over the wrong sample set.</p>
+<p><code>--tree</code> takes exactly one tree: a multi-tree file fails with <code>expected exactly one tree, found N</code>,
+because a single internal evaluation needs one distance source. Use <code>eval replicate</code> or
+<code>eval compare</code> for multi-tree input.</p>
 <p>See <a href="#necom-eval-partition"><code>docs/eval-partition.md</code></a> for detailed metric definitions and the selection
 guide.</p>
 <hr>
@@ -2145,7 +2182,7 @@ difference is the <strong>primary subject</strong> and the <strong>scope of metr
 <tr><td style="text-align: left">Cophenetic fit to original matrix</td><td style="text-align: left">No</td><td style="text-align: left">Yes (<code>--dist</code>)</td></tr>
 <tr><td style="text-align: left">Trait purity / entropy</td><td style="text-align: left">No</td><td style="text-align: left">Yes (<code>--traits</code>)</td></tr>
 <tr><td style="text-align: left">Reference tree comparison</td><td style="text-align: left">No</td><td style="text-align: left">Yes (<code>--ref</code>)</td></tr>
-<tr><td style="text-align: left">Batch mode (<code>--input-format long</code>)</td><td style="text-align: left">Yes</td><td style="text-align: left">No</td></tr>
+<tr><td style="text-align: left">Batch mode (<code>--partition-format long</code>)</td><td style="text-align: left">Yes</td><td style="text-align: left">No</td></tr>
 </tbody>
 </table>
 </div>
@@ -2194,6 +2231,9 @@ optional distance source for internal metrics.</li>
 </ul>
 <p>The option always refers to the <em>auxiliary</em> input. When in doubt, identify which input is the
 positional argument — that is the subject of the evaluation.</p>
+<p>The auxiliary inputs do not all accept the same number of trees: <code>eval partition --tree</code> reads a
+single tree (<code>expected exactly one tree, found N</code> otherwise), while <code>eval compare</code> and
+<code>eval replicate</code> loop over every tree in the file.</p>
 <hr>
 <h2 id="history"><a class="header" href="#history">History</a></h2>
 <ul>
@@ -2243,6 +2283,23 @@ parameters (e.g., <code>eps</code> or <code>inflation</code>).</li>
 </ul>
 <p>This design allows evaluation tools to exist independently of clustering algorithms, supporting
 clustering results from any source.</p>
+<h2 id="input-formats"><a class="header" href="#input-formats">Input Formats</a></h2>
+<p><code>--partition-format</code> selects the layout of <code>p1</code> (default: <code>pair</code>). <code>--input-format</code> belongs to
+<code>mat</code>, where <code>pair</code> means a three-column score list; the partition reader has its own flag.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Value</th><th>Layout</th><th>Notes</th></tr>
+</thead>
+<tbody>
+<tr><td><code>pair</code> (default)</td><td><code>representative&lt;TAB&gt;member</code>, one line per member</td><td>Extra columns are ignored with a warning, so a cluster-format file read as pair keeps only its first two members per line.</td></tr>
+<tr><td><code>cluster</code></td><td>One cluster per line, members separated by whitespace</td><td>The first member is the representative. This is the layout <code>clust</code> and <code>cut</code> write with <code>--format cluster</code>, so pass <code>--partition-format cluster</code> when feeding that output back.</td></tr>
+<tr><td><code>long</code></td><td><code>Group&lt;TAB&gt;ClusterID&lt;TAB&gt;SampleID</code></td><td>Batch output of <code>necom cut scan-simple</code> / <code>necom cut scan-dynamic</code>; one result row per <code>Group</code>.</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>--other</code> is read with <code>--other-format</code>; when that option is omitted it follows <code>--partition-format</code> in
+single mode and defaults to <code>cluster</code> in batch mode.</p>
 <h2 id="input-validation"><a class="header" href="#input-validation">Input Validation</a></h2>
 <p><code>necom eval partition</code> validates inputs before computing metrics to avoid silent failures:</p>
 <ul>
@@ -2265,7 +2322,7 @@ required to match.</li>
 <code>davies_bouldin</code>.</li>
 <li><strong>Coordinate-based internal evaluation</strong>: <code>davies_bouldin</code>, <code>calinski_harabasz</code>, <code>pbm</code>,
 <code>ball_hall</code>, <code>xie_beni</code>, <code>wemmert_gancarski</code>.</li>
-<li><strong>Batch mode</strong> (<code>--input-format long</code>): one row per <code>Group</code>, with the <code>Group</code> column preserved as
+<li><strong>Batch mode</strong> (<code>--partition-format long</code>): one row per <code>Group</code>, with the <code>Group</code> column preserved as
 the first column.</li>
 <li>A metric that cannot be computed is emitted as <code>NA</code>, never as an invented number. This covers
 degenerate cases such as a partition with fewer than two clusters (<code>silhouette</code>, <code>dunn</code>,
@@ -2600,10 +2657,225 @@ single command.</p>
 <li><code>condense</code>: Condense monophyletic subtrees based on a taxonomy TSV file.</li>
 </ul>
 <p>For command-line options and usage examples, see <a href="#condense"><code>help/pl/condense.md</code></a>.</p>
+<h2 id="output-files"><a class="header" href="#output-files">Output files</a></h2>
+<p>The condensed trees go to <code>-o</code>/<code>--outfile</code> (default <code>stdout</code>). The optional map file — original node
+name and condensed label, tab-separated — is written with <code>--map</code> to <code>condensed.tsv</code> in the current
+working directory, or with <code>--map-out &lt;path&gt;</code> to a path of your choice (<code>--map-out</code> implies <code>--map</code>).
+Rows are deduplicated on the <code>(node name, label)</code> pair and keep first-occurrence order across all input
+trees.</p>
+<p>The two outputs must not share a path: <code>--map-out</code> equal to <code>--outfile</code> is rejected, because the
+second write would overwrite the first. Passing <code>stdout</code> for either one appends both to the stream
+instead (trees first, then the map).</p>
 <h2 id="full-example-with-test-data"><a class="header" href="#full-example-with-test-data">Full Example with Test Data</a></h2>
 <pre><code class="language-bash">necom pl condense --taxon crates/necom-cli/tests/pipeline/strains.taxon.tsv \
     crates/necom-cli/tests/pipeline/minhash.reroot.newick
 </code></pre>
+<p>Writing both outputs to files:</p>
+<pre><code class="language-bash">necom pl condense --taxon strains.taxon.tsv strains.newick \
+    -o condensed.nwk --map-out condensed.map.tsv
+</code></pre>
+<div style="break-before: page; page-break-before: always;"></div>
+<h1 id="command-line-conventions"><a class="header" href="#command-line-conventions">Command-Line Conventions</a></h1>
+<p><code>necom</code> has six command families, and a few option names appear in more than one of them. This page
+collects the flags whose meaning depends on the command, so the value domain and default are in one
+place. See the Command Reference section for the full option list of each subcommand.</p>
+<h2 id="long-names"><a class="header" href="#long-names">Long Names</a></h2>
+<p>A name means one thing across the tool, so a flag can be read without knowing which command it
+belongs to:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Concept</th><th>Flag</th><th>Not</th></tr>
+</thead>
+<tbody>
+<tr><td>Flat partition layout</td><td><code>--format</code></td><td><code>--matrix-format</code> is the square-matrix layout</td></tr>
+<tr><td>Square-matrix layout</td><td><code>--matrix-format</code></td><td><code>--format</code></td></tr>
+<tr><td>Partition file layout</td><td><code>--partition-format</code></td><td><code>--input-format</code>, which reads a score matrix</td></tr>
+<tr><td>Algorithm, metric or placement</td><td><code>--method</code></td><td><code>--mode</code> / <code>--op</code> (former spellings)</td></tr>
+</tbody>
+</table>
+</div>
+<p>A flag that removes something says so in its name. <code>--no-internal</code> / <code>--no-leaf</code> are the exclusion
+switches of <code>nwk {label,distance,replace,topo}</code>; <code>--internal</code> would read as the opposite of what it
+does. Old spellings are not kept as hidden aliases — <code>--internal</code>, <code>--leaf</code>, <code>--mode</code>, <code>--op</code> and
+<code>--scan</code> are rejected. The “Old to new” table in <code>CHANGELOG.md</code> is the migration list.</p>
+<h2 id="standard-streams"><a class="header" href="#standard-streams">Standard Streams</a></h2>
+<p>Any input path may be the literal word <code>stdin</code> or <code>-</code>, and any output path the literal word
+<code>stdout</code> or <code>-</code>. See <a href="#standard-streams-1">File Formats</a>.</p>
+<h2 id="--format----matrix-format"><a class="header" href="#--format----matrix-format"><code>--format</code> / <code>--matrix-format</code></a></h2>
+<p>Two row layouts, two names. <code>--format</code> is the flat partition layout (<code>cluster</code> / <code>pair</code>); the
+square-matrix layout is <code>--matrix-format</code>, used by one command.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Commands</th><th>Flag</th><th>Values</th><th>Default</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>clust {cc,dbscan,k-medoids,mcl,scan-dbscan}</code>, <code>cut {simple,dynamic,hybrid}</code></td><td><code>--format</code></td><td><code>cluster</code>, <code>pair</code></td><td><code>cluster</code></td><td>Row layout of the flat result</td></tr>
+<tr><td><code>mat format</code></td><td><code>--matrix-format</code></td><td><code>full</code>, <code>lower</code>, <code>strict</code></td><td><code>full</code></td><td>Which part of the square matrix to write</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>cut scan-simple</code> / <code>cut scan-dynamic</code> have no <code>--format</code>: every threshold in the sweep is written
+as one long table.</p>
+<p>The names are kept apart because a mixed-up value is rejected by clap far from the cause:
+<code>mat format --format pair</code> and <code>cut simple --matrix-format full</code> both fail on the value, not on the
+concept.</p>
+<h2 id="--input-format----partition-format"><a class="header" href="#--input-format----partition-format"><code>--input-format</code> / <code>--partition-format</code></a></h2>
+<p>The same word <code>pair</code> means two different layouts, so the two readers do not share a flag.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Commands</th><th>Flag</th><th>Values</th><th>Default</th><th><code>pair</code> layout</th></tr>
+</thead>
+<tbody>
+<tr><td><code>mat {compare,format,subset,transform}</code>, <code>clust {nj,upgma,hier}</code>, <code>cut hybrid</code></td><td><code>--input-format</code></td><td><code>phylip</code>, <code>pair</code></td><td><code>phylip</code></td><td><code>name1&lt;TAB&gt;name2&lt;TAB&gt;score</code> (three columns)</td></tr>
+<tr><td><code>eval partition</code></td><td><code>--partition-format</code></td><td><code>pair</code>, <code>cluster</code>, <code>long</code></td><td><code>pair</code></td><td><code>representative&lt;TAB&gt;member</code> (two columns)</td></tr>
+</tbody>
+</table>
+</div>
+<p>Every command that reads a distance matrix takes <code>--input-format</code>, so a pairwise list from
+<code>mat from-vector</code> feeds <code>clust nj</code>, <code>clust hier</code> or <code>cut hybrid --matrix</code> without a conversion step.
+<code>--same</code> / <code>--missing</code> fill the diagonal and absent pairs for <code>pair</code> input (defaults <code>0.0</code> / <code>1.0</code>);
+they are ignored for PHYLIP, and naming one explicitly there warns.</p>
+<p><code>--partition-format</code> (<code>eval partition</code>) warns when a <code>pair</code> line has more than two columns, because
+that is what a <code>cluster</code>-format line looks like once read as pairs; pass
+<code>--partition-format cluster</code> for <code>clust</code> / <code>cut --format cluster</code> output. <code>--partition-format long</code> switches
+<code>eval partition</code> to batch mode.</p>
+<p><code>--other-format</code> (only <code>eval partition</code>) overrides the format of the <code>--other</code> / <code>--truth</code> file;
+without it, that file uses the <code>--partition-format</code> value, except in batch mode (<code>long</code>), where the
+truth file defaults to <code>cluster</code>.</p>
+<h2 id="--method"><a class="header" href="#--method"><code>--method</code></a></h2>
+<p>One name for “which algorithm / comparison / placement to run”. Two commands had their own word for
+it (<code>--mode</code>, <code>--op</code>); both are now <code>--method</code>, and every command that has it shares <code>-m</code>.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Commands</th><th>Values</th><th>Default</th></tr>
+</thead>
+<tbody>
+<tr><td><code>clust hier</code></td><td><code>single</code>, <code>complete</code>, <code>average</code>, <code>weighted</code>, <code>centroid</code>, <code>median</code>, <code>ward</code></td><td><code>ward</code></td></tr>
+<tr><td><code>mat compare</code></td><td>correlation / distance metrics, comma-separated or <code>all</code></td><td><code>pearson</code></td></tr>
+<tr><td><code>nwk distance</code></td><td><code>root</code>, <code>parent</code>, <code>pairwise</code>, <code>lca</code></td><td><code>root</code></td></tr>
+<tr><td><code>nwk replace</code></td><td><code>label</code>, <code>taxid</code>, <code>species</code>, <code>asis</code></td><td><code>label</code></td></tr>
+<tr><td><code>mat from-vector</code></td><td><code>euclid</code>, <code>cosine</code>, <code>jaccard</code></td><td><code>euclid</code></td></tr>
+<tr><td><code>mat transform</code></td><td><code>linear</code>, <code>inv-linear</code>, <code>log</code>, <code>exp</code>, <code>square</code>, <code>sqrt</code></td><td><code>linear</code></td></tr>
+</tbody>
+</table>
+</div>
+<p><code>nwk distance --phylip</code> is an output switch, not a method: it writes a PHYLIP matrix and <code>--method</code>
+has no effect. <code>cut {simple,scan-simple}</code> deliberately has no <code>--method</code>; the method is the flag
+itself (<code>--height</code>, <code>--k</code>, <code>--max-clade</code>, …), see <code>notes/design/denied.md</code>.</p>
+<h2 id="--rep"><a class="header" href="#--rep"><code>--rep</code></a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Commands</th><th>Values</th><th>Default</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cut {simple,dynamic,hybrid}</code></td><td><code>root</code>, <code>first</code>, <code>medoid</code></td><td><code>root</code></td><td>Representative of a tree-cut cluster</td></tr>
+<tr><td><code>clust {dbscan,k-medoids,mcl,scan-dbscan}</code></td><td><code>medoid</code>, <code>first</code></td><td><code>medoid</code></td><td>Representative of a flat cluster</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>root</code> exists only for tree cuts, where the cluster root is a node of the tree; flat clusters have
+no such node. <code>first</code> means the first leaf/member in input order, <code>medoid</code> the member with the
+smallest average distance to the others.</p>
+<h2 id="--same----missing"><a class="header" href="#--same----missing"><code>--same</code> / <code>--missing</code></a></h2>
+<p>Both fill gaps in a <code>pair</code>-format score list and apply only to that reader.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Commands</th><th><code>--same</code></th><th><code>--missing</code></th><th>Why</th></tr>
+</thead>
+<tbody>
+<tr><td><code>clust mcl</code></td><td><code>1.0</code></td><td><code>0.0</code></td><td>MCL consumes similarities: identical pair is the strongest link, absent pair the weakest</td></tr>
+<tr><td><code>clust {dbscan,k-medoids,scan-dbscan}</code>, <code>mat {compare,format,subset,to-phylip,transform}</code>, <code>nwk order</code></td><td><code>0.0</code></td><td><code>1.0</code></td><td>Distances: identical pair is zero, absent pair is as far apart as possible</td></tr>
+</tbody>
+</table>
+</div>
+<p>The defaults are inverted because the quantity is inverted, not out of inconsistency. When the
+defaults do not fit your data, pass both values explicitly.</p>
+<h2 id="--min-size----min-points"><a class="header" href="#--min-size----min-points"><code>--min-size</code> / <code>--min-points</code></a></h2>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Commands</th><th>Flag</th><th>Default</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cut {dynamic,hybrid}</code></td><td><code>--min-size</code> (required)</td><td>—</td><td>Smallest accepted cluster after cutting</td></tr>
+<tr><td><code>cut scan-dynamic</code></td><td><code>--range</code> (required)</td><td>—</td><td>Sweeps the same threshold; <code>start</code> must be at least 1</td></tr>
+<tr><td><code>clust {dbscan,scan-dbscan}</code></td><td><code>--min-points</code></td><td><code>4</code></td><td>Points in a dense region, <strong>counting the point itself</strong></td></tr>
+</tbody>
+</table>
+</div>
+<p><code>clust {dbscan,scan-dbscan}</code> also accept <code>--min-pct</code>, the same threshold as a fraction of the
+sample count. The two names are kept apart because the quantities differ: a DBSCAN core point
+counts itself, while a cut cluster is measured after the tree is split.</p>
+<h2 id="short-flags"><a class="header" href="#short-flags">Short Flags</a></h2>
+<p>The unit is one <strong>first-level</strong> subcommand. Inside <code>nwk</code> a letter means one option; <code>mat</code> may use the
+same letter for something else, because <code>nwk</code> and <code>mat</code> are separate tools and never appear in one
+command line. What is ambiguous is two options of the same family answering to one letter, and
+<code>short_flags_are_unique_within_each_command_family</code> in <code>crates/necom-cli/src/necom.rs</code> fails on it.</p>
+<p>Shared selectors keep their letter in every family:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Flag</th><th>Meaning</th></tr>
+</thead>
+<tbody>
+<tr><td><code>-o</code></td><td><code>--outfile</code></td></tr>
+<tr><td><code>-n</code></td><td><code>--node</code></td></tr>
+<tr><td><code>-l</code></td><td><code>--name-list</code>; never <code>--lca</code> or <code>--lax</code></td></tr>
+<tr><td><code>-x</code></td><td><code>--regex</code></td></tr>
+<tr><td><code>-D</code></td><td><code>--descendants</code></td></tr>
+<tr><td><code>-M</code></td><td><code>--monophyly</code></td></tr>
+<tr><td><code>-I</code> / <code>-L</code></td><td><code>--no-internal</code> / <code>--no-leaf</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>Inside <code>nwk</code>, which is where letters compete, the rule is: the word-initial lowercase for the most
+typed option, the same letter uppercase for the next one, and a free letter for the rest. Nothing is
+left without a short flag. A <code>no-</code> prefix does not count as the word: <code>--no-internal</code> / <code>--no-leaf</code>
+take <code>I</code> / <code>L</code> from the noun after it, which is also the word that decides what the flag does.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Flag</th><th>Option</th><th>Command</th></tr>
+</thead>
+<tbody>
+<tr><td><code>-s</code></td><td><code>--string</code></td><td><code>nwk comment</code></td></tr>
+<tr><td><code>-S</code></td><td><code>--support-as-labels</code></td><td><code>nwk reroot</code></td></tr>
+<tr><td><code>-t</code></td><td><code>--tab</code></td><td><code>nwk label</code></td></tr>
+<tr><td><code>-T</code></td><td><code>--text</code></td><td><code>nwk indent</code></td></tr>
+<tr><td><code>-r</code></td><td><code>--rename</code></td><td><code>nwk rename</code></td></tr>
+<tr><td><code>-R</code></td><td><code>--remove</code></td><td><code>nwk comment</code></td></tr>
+<tr><td><code>-c</code></td><td><code>--context</code></td><td><code>nwk subtree</code></td></tr>
+<tr><td><code>-C</code></td><td><code>--condense</code></td><td><code>nwk subtree</code></td></tr>
+<tr><td><code>-k</code></td><td><code>--compact</code></td><td><code>nwk indent</code></td></tr>
+<tr><td><code>-K</code></td><td><code>--comment</code> (keep)</td><td><code>nwk topo</code></td></tr>
+<tr><td><code>-e</code></td><td><code>--extra-column</code></td><td><code>nwk label</code></td></tr>
+<tr><td><code>-N</code></td><td><code>--no-default-style</code></td><td><code>nwk to-tex</code></td></tr>
+<tr><td><code>-b</code></td><td><code>--bl</code></td><td><code>nwk *</code></td></tr>
+<tr><td><code>-i</code></td><td><code>--invert</code></td><td><code>nwk prune</code></td></tr>
+<tr><td><code>-d</code></td><td><code>--deroot</code></td><td><code>nwk reroot</code></td></tr>
+<tr><td><code>-m</code></td><td><code>--method</code></td><td><code>nwk distance</code>, <code>nwk replace</code></td></tr>
+<tr><td><code>-w</code> / <code>-v</code></td><td><code>--width</code> / <code>--vskip</code></td><td><code>nwk to-svg</code></td></tr>
+</tbody>
+</table>
+</div>
+<p><code>nwk stat --style</code> is the one long-only option left in the family: it has two values and a default, so
+<code>--style line</code> is shorter than most flags that do have a letter. <code>--extra-column</code> keeps its <code>--column</code>
+alias as well.</p>
+<p>The other families have fewer collisions. <code>-m</code> is <code>--method</code> throughout (<code>mat compare</code>,
+<code>mat from-vector</code>, <code>mat transform</code>, <code>clust hier</code>, <code>nwk distance</code>, <code>nwk replace</code>). <code>-p</code> is
+<code>--parallel</code> in <code>mat from-vector</code> and <code>--percent</code> in <code>eval replicate</code>. <code>-r</code> is <code>--override-root</code> in
+<code>eval replicate</code> (a different family from <code>nwk rename</code>), <code>-k</code> is <code>--k</code> in <code>clust</code> and <code>cut</code>, <code>-I</code> is
+<code>--inflation</code> in <code>clust mcl</code>.</p>
+<p><code>nwk</code> is the family that forced a decision: four options want <code>-s</code> (<code>--string</code>, <code>--style</code>,
+<code>--support-as-labels</code>, <code>--no-default-style</code>) and four want <code>-c</code> (<code>--context</code>, <code>--condense</code>,
+<code>--compact</code>, <code>--comment</code>). Lowercase, uppercase, then a free letter spreads them out so that every
+option is still one keystroke.</p>
 <div style="break-before: page; page-break-before: always;"></div>
 <h1 id="necom-file-formats"><a class="header" href="#necom-file-formats">necom File Formats</a></h1>
 <p><code>necom</code> commands share a small set of file formats for clustering results, distance matrices,
@@ -2614,9 +2886,16 @@ command-specific details where applicable.</p>
 <li>For Newick tree conventions (label quoting, branch-length handling), see <a href="#necom-nwk"><code>docs/nwk.md</code></a>.</li>
 <li>For scan-mode partition output, see <a href="#output-format-in-scan-mode"><code>docs/cut.md</code></a>.</li>
 </ul>
+<h2 id="standard-streams-1"><a class="header" href="#standard-streams-1">Standard Streams</a></h2>
+<p>Any input path may be the literal word <code>stdin</code> or <code>-</code>, and any output path the literal word
+<code>stdout</code> or <code>-</code>. Both spellings mean the same stream; only one input per invocation may be the
+standard input, and <code>stdin</code> next to <code>-</code> counts as two. A real file named <code>stdin</code>, <code>stdout</code> or <code>-</code>
+is unreachable by that bare name; write <code>./stdin</code>, <code>./stdout</code> or <code>./-</code> to address it.</p>
 <h2 id="partition-files"><a class="header" href="#partition-files">Partition Files</a></h2>
-<p>Used to represent clustering results (sample-to-cluster mapping). Three formats are supported via
-the <code>--format</code> option.</p>
+<p>Used to represent clustering results (sample-to-cluster mapping). <code>--format</code> selects <code>cluster</code>
+(the default) or <code>pair</code> when writing; <code>--partition-format</code> selects <code>pair</code> (the default), <code>cluster</code>,
+or <code>long</code> when reading. The input side has its own flag because <code>--input-format</code> means a distance
+matrix (<code>phylip</code> / <code>pair</code>) in <code>mat</code>, where <code>pair</code> is a three-column score list.</p>
 <h3 id="pair-format---format-pair"><a class="header" href="#pair-format---format-pair">Pair Format (<code>--format pair</code>)</a></h3>
 <p>The most general long-table format; each line is a <code>(representative, member)</code> pair.</p>
 <ul>
@@ -2628,6 +2907,9 @@ second column. Singletons appear as <code>Name &lt;tab&gt; Name</code>.</li>
 <li><strong>Default format</strong>: The default output format for flat clustering commands is <code>cluster</code>; use
 <code>--format pair</code> to emit this long-table representation.</li>
 <li><strong>Characteristics</strong>: Easy to parse; supports streaming.</li>
+<li><strong>Reading</strong>: A <code>cluster</code> line with two or more members is also a legal pair line, so reading such
+a file as <code>pair</code> keeps the first two columns and drops the rest. <code>eval partition</code> warns when it
+sees more than two columns; pass <code>--partition-format cluster</code> to read the file as written.</li>
 <li><strong>Example</strong>:
 <pre><code class="language-text">GeneA	GeneA
 GeneA	GeneB
@@ -2651,7 +2933,7 @@ GeneC
 <h3 id="long-format-batch---format-long"><a class="header" href="#long-format-batch---format-long">Long Format (batch, <code>--format long</code>)</a></h3>
 <p>A dedicated TSV format (<code>Group\tClusterID\tSampleID</code>) for batch evaluation,
 auto-emitted by <code>necom cut scan-simple</code> and <code>necom cut scan-dynamic</code> and consumed by
-<code>necom eval partition --input-format long</code>. See <a href="#output-format-in-scan-mode"><code>docs/cut.md</code></a>
+<code>necom eval partition --partition-format long</code>. See <a href="#output-format-in-scan-mode"><code>docs/cut.md</code></a>
 for the full specification.</p>
 <h2 id="distance-matrix"><a class="header" href="#distance-matrix">Distance Matrix</a></h2>
 <p>Used by <code>clust hier</code>, <code>nj</code>, <code>upgma</code>, <code>eval partition --matrix</code>, and <code>cut hybrid --matrix</code>.</p>
@@ -2666,6 +2948,9 @@ variants, and lower-triangular form.</p>
 <li><strong>Malformed rows</strong>: rows with the wrong number of fields, an invalid score, or an empty name are
 skipped with a warning; the matrix is built from the remaining rows and missing pairs take the
 <code>--missing</code> default. This differs from PHYLIP input, where malformed lines are errors.</li>
+<li><strong>Non-finite scores</strong>: <code>nan</code>, <code>inf</code>, and <code>-inf</code> are <em>not</em> malformed rows. They are rejected with
+an error naming the cell, because skipping them would let <code>--missing</code> stand in for a value the
+input explicitly provided. The same rule applies to PHYLIP input, diagonal included.</li>
 <li><strong>Characteristics</strong>: Suitable for sparse graphs or as an exchange format with other tools (e.g.,
 BLAST/MMseqs2).</li>
 <li><strong>Conversion</strong>: Use <code>necom mat to-phylip</code> to assemble into a PHYLIP matrix,
@@ -2829,7 +3114,12 @@ for tree in &amp;trees {
 <h2 id="cluster-a-distance-matrix"><a class="header" href="#cluster-a-distance-matrix">Cluster a distance matrix</a></h2>
 <p><code>linkage()</code> accepts anything implementing <code>MatrixView&lt;f32&gt;</code>, including a
 <code>CondensedMatrix</code>. <code>linkage_inplace()</code> takes a <code>CondensedMatrix</code> by value and
-reuses its buffer instead of copying it, which matters for large matrices.</p>
+reuses its buffer instead of copying it, which matters for large matrices.
+Both return <code>Result</code>: they reject a non-finite distance, since a <code>NaN</code> or
+infinite cell has no nearest neighbour to merge against. <code>Ward</code>, <code>Centroid</code>,
+and <code>Median</code> also reject a distance whose square would leave <code>f32</code>, because
+they square the whole matrix before merging; the limit depends on the method
+and the matrix size, and sits far above any real distance.</p>
 <p>The clustering constructors validate their parameters: <code>Dbscan::new</code>,
 <code>Mcl::new</code>, and <code>KMedoids::new</code> return <code>Result</code> and reject non-positive sizes.
 <code>Mcl::perform_clustering</code> returns an <code>MclOutcome</code> (<code>clusters</code>, <code>iterations</code>,
@@ -2860,7 +3150,7 @@ fn main() -&gt; necom::Result&lt;()&gt; {
     let matrix = NamedMatrix::from_relaxed_phylip("dist.phy")?;
     let (names, condensed, _) = matrix.into_parts();
 
-    let steps = linkage_inplace(condensed, Linkage::Ward);
+    let steps = linkage_inplace(condensed, Linkage::Ward)?;
     let tree = to_tree(&amp;steps, &amp;names)?;
 
     println!("{}", tree.to_newick());
@@ -3103,7 +3393,10 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <li><code>--k</code> must be a positive integer. If it exceeds the number of leaves, a warning is printed and every leaf becomes its own cluster.</li>
 <li><code>--deep</code> controls the depth used by the <code>inconsistent</code> method (default: <code>2</code>). It matches SciPy’s <code>d</code>, so the node itself counts as the first level; values below <code>2</code> are rejected (<code>1</code> would leave every inconsistency coefficient at zero).</li>
 <li><code>--rep</code> selects the cluster representative: <code>root</code> (default), <code>first</code>, or <code>medoid</code>.</li>
-<li><code>--support &lt;S&gt;</code> treats edges with support <code>&lt; S</code> as effectively infinite length, forcing a cut at low-support positions. Nodes without explicit support default to <code>100.0</code>.</li>
+<li><code>--support &lt;S&gt;</code> masks edges whose support is below <code>S</code> by setting their length to a finite
+sentinel (<code>1e20</code>, not infinity), so an absolute threshold cuts there. Under <code>--root-dist</code> the
+masked side collapses into one cluster instead of the edge merely staying uncut. Nodes without a
+numeric support count as <code>100.0</code>.</li>
 <li>Distance/height thresholds must be non-negative finite numbers.</li>
 </ul>
 <p>Examples:</p>
@@ -3144,7 +3437,11 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <li><code>--deep-split</code> enables more aggressive splitting (default: off).</li>
 <li><code>--max-tree-height</code> sets the maximum joining height; if omitted, 99% of the tree height is used.</li>
 <li><code>--rep</code> selects the cluster representative: <code>root</code> (default), <code>first</code>, or <code>medoid</code>.</li>
-<li><code>--support &lt;S&gt;</code> treats edges with support <code>&lt; S</code> as effectively infinite length, forcing a cut at low-support positions.</li>
+<li><code>--support &lt;S&gt;</code> masks edges whose support is below <code>S</code> by setting their length to a finite
+sentinel (<code>1e20</code>, not infinity). It is not a uniform filter here: the default cut height is 99%
+of the maximum tree height, and the sentinel raises that maximum too, so the result may be
+identical to the unfiltered one. Pass <code>--max-tree-height</code> to cut against a fixed height instead.
+Nodes without a numeric support count as <code>100.0</code>.</li>
 <li>Leaves that fall below the minimum cluster size are labeled as unassigned (cluster <code>0</code>) and are still emitted.</li>
 </ul>
 <p>Examples:</p>
@@ -3168,7 +3465,7 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <p>Input:</p>
 <ul>
 <li>A Newick file containing a single tree.</li>
-<li>A distance matrix file in relaxed PHYLIP format (<code>--matrix</code>).</li>
+<li>A distance matrix in relaxed PHYLIP format (<code>--matrix</code>), or a pairwise score list (<code>name1&lt;TAB&gt;name2&lt;TAB&gt;score</code>) with <code>--input-format pair</code>; <code>--same</code> / <code>--missing</code> fill the diagonal and absent pairs for <code>pair</code> input.</li>
 </ul>
 <p>Output:</p>
 <ul>
@@ -3177,13 +3474,18 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 </ul>
 <p>Notes:</p>
 <ul>
+<li>At most one input may be <code>stdin</code>; a second read of standard input starts at EOF.</li>
 <li>The <code>--matrix</code> and <code>--min-size</code> options are required. <code>--min-size</code> must be a positive integer.</li>
 <li><code>--max-pam-dist</code> sets the maximum distance for PAM reassignment (optional).</li>
 <li><code>--no-pam-dendro</code> disables dendrogram respect during PAM reassignment (default: off).</li>
 <li><code>--deep-split</code> enables more aggressive splitting (default: off).</li>
 <li><code>--max-tree-height</code> sets the maximum joining height; if omitted, defaults to <code>ref_height + 0.99 * (max_height - ref_height)</code>, where <code>ref_height</code> is the 5th percentile of merge heights and <code>max_height</code> is the maximum merge height.</li>
 <li><code>--rep</code> selects the cluster representative: <code>root</code> (default), <code>first</code>, or <code>medoid</code>.</li>
-<li><code>--support &lt;S&gt;</code> treats edges with support <code>&lt; S</code> as effectively infinite length, forcing a cut at low-support positions.</li>
+<li><code>--support &lt;S&gt;</code> masks edges whose support is below <code>S</code> by setting their length to a finite
+sentinel (<code>1e20</code>, not infinity). It is not a uniform filter here: the default cut height is
+derived from <code>max_height</code>, and the sentinel raises <code>max_height</code> too, so the result may be
+identical to the unfiltered one. Pass <code>--max-tree-height</code> to cut against a fixed height instead.
+Nodes without a numeric support count as <code>100.0</code>.</li>
 </ul>
 <p>Examples:</p>
 <ol>
@@ -3209,8 +3511,10 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 </ul>
 <p>Output:</p>
 <ul>
-<li>Always writes the long format table <code>Group\tClusterID\tSampleID</code>.</li>
+<li>Always writes the long format table <code>Group\tClusterID\tSampleID</code> to <code>--outfile</code> (<code>-o</code>, default: stdout).</li>
 <li>If <code>--stats-out</code> is given, also writes a summary table with <code>Group\tClusters\tSingletons\tNon-Singletons\tMaxSize</code>.</li>
+<li><code>-o</code> and <code>--stats-out</code> may be given together; they are separate files and neither overwrites the other.</li>
+<li>Passing the same file path to both options is an error; the command fails before opening either file. Setting both to <code>stdout</code> is allowed, and the two tables share the stream.</li>
 </ul>
 <p>Notes:</p>
 <ul>
@@ -3219,7 +3523,10 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <li><code>--k --range</code> requires integer values and the start must be at least <code>1</code>.</li>
 <li><code>--deep</code> controls the depth for the <code>inconsistent</code> method (default: <code>2</code>). It matches SciPy’s <code>d</code>, so the node itself counts as the first level; values below <code>2</code> are rejected.</li>
 <li>Distance/height thresholds must be non-negative finite numbers.</li>
-<li><code>--support &lt;S&gt;</code> treats edges with support <code>&lt; S</code> as effectively infinite length.</li>
+<li><code>--support &lt;S&gt;</code> masks edges whose support is below <code>S</code> by setting their length to a finite
+sentinel (<code>1e20</code>, not infinity), so absolute thresholds cut there. Under <code>--root-dist</code> the masked
+side collapses into one cluster instead of the edge merely staying uncut. Nodes without a numeric
+support count as <code>100.0</code>.</li>
 <li>The <code>--format</code> and <code>--rep</code> options are not available in scan mode.</li>
 </ul>
 <p>Examples:</p>
@@ -3246,8 +3553,10 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 </ul>
 <p>Output:</p>
 <ul>
-<li>Always writes the long format table <code>Group\tClusterID\tSampleID</code>.</li>
+<li>Always writes the long format table <code>Group\tClusterID\tSampleID</code> to <code>--outfile</code> (<code>-o</code>, default: stdout).</li>
 <li>If <code>--stats-out</code> is given, also writes a summary table with <code>Group\tClusters\tSingletons\tNon-Singletons\tMaxSize</code>.</li>
+<li><code>-o</code> and <code>--stats-out</code> may be given together; they are separate files and neither overwrites the other.</li>
+<li>Passing the same file path to both options is an error; the command fails before opening either file. Setting both to <code>stdout</code> is allowed, and the two tables share the stream.</li>
 </ul>
 <p>Notes:</p>
 <ul>
@@ -3256,7 +3565,11 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <li><code>start</code> must be at least <code>1</code> because the min cluster size must be greater than <code>0</code>.</li>
 <li><code>--deep-split</code> enables more aggressive splitting (default: off).</li>
 <li><code>--max-tree-height</code> sets the maximum joining height; if omitted, 99% of the tree height is used.</li>
-<li><code>--support &lt;S&gt;</code> treats edges with support <code>&lt; S</code> as effectively infinite length.</li>
+<li><code>--support &lt;S&gt;</code> masks edges whose support is below <code>S</code> by setting their length to a finite
+sentinel (<code>1e20</code>, not infinity). It is not a uniform filter here: the default cut height is 99%
+of the maximum tree height, and the sentinel raises that maximum too, so the result may be
+identical to the unfiltered one. Pass <code>--max-tree-height</code> to cut against a fixed height instead.
+Nodes without a numeric support count as <code>100.0</code>.</li>
 <li>The <code>--format</code> and <code>--rep</code> options are not available in scan mode.</li>
 <li>The output <code>Group</code> column is labeled <code>dynamic-tree=&lt;min-size&gt;</code>.</li>
 </ul>
@@ -3326,6 +3639,7 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <p>Input:</p>
 <ul>
 <li>A pairwise distance TSV file (<code>name1\tname2\tdistance</code>). Lower distances indicate higher similarity.</li>
+<li>Non-finite values (<code>NaN</code>, <code>inf</code>) are rejected with an error naming the cell, diagonal included.</li>
 </ul>
 <p>Output:</p>
 <ul>
@@ -3375,8 +3689,9 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <p>Perform agglomerative hierarchical clustering on a distance matrix.</p>
 <p>Input:</p>
 <ul>
-<li>A PHYLIP format distance matrix (strict or relaxed).</li>
-<li>For pairwise list input (<code>name1\tname2\tdist</code>), use <code>necom mat to-phylip</code> first.</li>
+<li>A distance matrix: PHYLIP (strict or relaxed) by default, or a pairwise score list (<code>name1&lt;TAB&gt;name2&lt;TAB&gt;score</code>) with <code>--input-format pair</code>.</li>
+<li>For <code>pair</code>, <code>--same</code> / <code>--missing</code> fill the diagonal and absent pairs (defaults <code>0.0</code> / <code>1.0</code>); both are ignored for PHYLIP.</li>
+<li>Non-finite values (<code>NaN</code>, <code>inf</code>) are rejected with an error naming the cell, diagonal included.</li>
 </ul>
 <p>Output:</p>
 <ul>
@@ -3412,6 +3727,7 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <p>Input:</p>
 <ul>
 <li>A pairwise distance TSV file (<code>name1\tname2\tdistance</code>). Lower distances indicate higher similarity.</li>
+<li>Non-finite values (<code>NaN</code>, <code>inf</code>) are rejected with an error naming the cell, diagonal included.</li>
 </ul>
 <p>Output:</p>
 <ul>
@@ -3458,6 +3774,7 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <p>Input:</p>
 <ul>
 <li>A pairwise similarity TSV file (<code>name1\tname2\tsimilarity</code>). Higher scores indicate higher similarity.</li>
+<li>Non-finite values (<code>NaN</code>, <code>inf</code>) are rejected with an error naming the cell, diagonal included.</li>
 </ul>
 <p>Output:</p>
 <ul>
@@ -3502,7 +3819,8 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <p>Construct a phylogenetic tree using Neighbor-Joining (NJ).</p>
 <p>Input:</p>
 <ul>
-<li>A PHYLIP distance matrix (relaxed or strict).</li>
+<li>A distance matrix: PHYLIP (relaxed or strict) by default, or a pairwise score list (<code>name1&lt;TAB&gt;name2&lt;TAB&gt;score</code>) with <code>--input-format pair</code>.</li>
+<li>Non-finite values (<code>NaN</code>, <code>inf</code>) are rejected with an error naming the cell, diagonal included.</li>
 </ul>
 <p>Output:</p>
 <ul>
@@ -3530,6 +3848,7 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <p>Input:</p>
 <ul>
 <li>A pairwise distance TSV file (<code>name1\tname2\tdistance</code>). Lower distances indicate higher similarity.</li>
+<li>Non-finite values (<code>NaN</code>, <code>inf</code>) are rejected with an error naming the cell, diagonal included.</li>
 </ul>
 <p>Output:</p>
 <ul>
@@ -3538,7 +3857,7 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 </ul>
 <p>Notes:</p>
 <ul>
-<li><code>--scan &lt;start,end,step&gt;</code>: required. Epsilon scan range. All values must be positive finite numbers, <code>start &lt;= end</code>, and the range must expand to at most 1,000,000 thresholds (counting the appended <code>end</code>). The explicit <code>end</code> value is always included.</li>
+<li><code>--range &lt;start,end,step&gt;</code>: required. Epsilon scan range. All values must be positive finite numbers, <code>start &lt;= end</code>, and the range must expand to at most 1,000,000 thresholds (counting the appended <code>end</code>). The explicit <code>end</code> value is always included. This is the same flag, with the same syntax, as <code>--range</code> in <code>necom cut scan-simple</code> / <code>scan-dynamic</code>.</li>
 <li><code>--min-points &lt;N&gt;</code>: minimum number of points (including the point itself) to form a dense region (default: <code>4</code>).</li>
 <li><code>--min-pct &lt;P&gt;</code>: alternative to <code>--min-points</code>; specify the minimum as a fraction of the total number of samples (range <code>(0, 1]</code>). The effective value is <code>ceil(P * n_samples)</code>. Mutually exclusive with <code>--min-points</code>.</li>
 <li><code>--same &lt;V&gt;</code>: default score of identical element pairs (default: <code>0.0</code>).</li>
@@ -3567,19 +3886,19 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <ol>
 <li>
 <p>Scan eps from 0.05 to 0.5 with 50 steps
-<code>necom clust scan-dbscan pairs.tsv --scan 0.05,0.5,0.01</code></p>
+<code>necom clust scan-dbscan pairs.tsv --range 0.05,0.5,0.01</code></p>
 </li>
 <li>
 <p>Scan and select the epsilon with the highest Silhouette
-<code>necom clust scan-dbscan pairs.tsv --scan 0.05,0.5,0.01 --opt-eps silhouette</code></p>
+<code>necom clust scan-dbscan pairs.tsv --range 0.05,0.5,0.01 --opt-eps silhouette</code></p>
 </li>
 <li>
 <p>Use –min-pct instead of –min-points
-<code>necom clust scan-dbscan pairs.tsv --scan 0.05,0.5,0.01 --min-pct 0.1</code></p>
+<code>necom clust scan-dbscan pairs.tsv --range 0.05,0.5,0.01 --min-pct 0.1</code></p>
 </li>
 <li>
 <p>Output the best partition as pairs
-<code>necom clust scan-dbscan pairs.tsv --scan 0.05,0.5,0.01 --opt-eps max-clusters --format pair</code></p>
+<code>necom clust scan-dbscan pairs.tsv --range 0.05,0.5,0.01 --opt-eps max-clusters --format pair</code></p>
 </li>
 </ol>
 <div style="break-before: page; page-break-before: always;"></div>
@@ -3587,7 +3906,8 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <p>Construct a phylogenetic tree using UPGMA.</p>
 <p>Input:</p>
 <ul>
-<li>A PHYLIP distance matrix (relaxed or strict).</li>
+<li>A distance matrix: PHYLIP (relaxed or strict) by default, or a pairwise score list (<code>name1&lt;TAB&gt;name2&lt;TAB&gt;score</code>) with <code>--input-format pair</code>.</li>
+<li>Non-finite values (<code>NaN</code>, <code>inf</code>) are rejected with an error naming the cell, diagonal included.</li>
 </ul>
 <p>Output:</p>
 <ul>
@@ -3643,8 +3963,12 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <p>Compare two PHYLIP distance matrices and calculate similarity metrics.</p>
 <p>Input:</p>
 <ul>
-<li>Two PHYLIP distance matrices (full or lower-triangular).</li>
+<li>Two distance matrices, by default in PHYLIP format (full or lower-triangular).</li>
+<li>Use <code>--input-format pair</code> for pairwise TSV input; the same format, <code>--same</code>, and <code>--missing</code> apply to both files.</li>
+<li>With pair input, missing pairs are filled with <code>--missing</code> (default <code>1.0</code>) and take part in the comparison as if they were real scores — they are not skipped.</li>
+<li>With PHYLIP input, <code>--same</code> and <code>--missing</code> have no effect; passing them explicitly prints a warning.</li>
 <li>Only the intersection of common IDs is used for comparison.</li>
+<li>All values must be finite; a <code>NaN</code> or <code>inf</code> cell is rejected with an error naming the pair.</li>
 </ul>
 <p>Output:</p>
 <ul>
@@ -3653,6 +3977,7 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 </ul>
 <p>Notes:</p>
 <ul>
+<li>At most one input may be <code>stdin</code>; a second read of standard input starts at EOF.</li>
 <li>Available methods:
 <ul>
 <li><code>all</code>: calculate all metrics below.</li>
@@ -3685,9 +4010,12 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <p>Convert a PHYLIP matrix between formats.</p>
 <p>Input:</p>
 <ul>
-<li>PHYLIP distance matrix (full or lower-triangular).</li>
+<li>PHYLIP distance matrix (full or lower-triangular), or pairwise TSV with <code>--input-format pair</code> (<code>--same</code> / <code>--missing</code> fill the diagonal and absent pairs).</li>
 <li>Optional first line: number of sequences.</li>
 <li>Each line: sequence name followed by distances.</li>
+<li>All values must be finite; a <code>NaN</code> or <code>inf</code> cell is rejected with an error naming the pair.</li>
+<li>A pair file has no diagonal rows: the output still follows the selected PHYLIP layout, and the diagonal is filled from <code>--same</code> (default <code>0</code>); the <code>lower</code> layout omits it.</li>
+<li>A filled value is copied into the output unchanged. <code>clust hier --method ward</code> (also <code>centroid</code> / <code>median</code>) squares the matrix, so it rejects a cell above its limit — a sentinel such as <code>1e30</code> fails there rather than producing a wrong tree.</li>
 </ul>
 <p>Output:</p>
 <ul>
@@ -3722,6 +4050,7 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <ul>
 <li><code>strict</code> mode truncates names to 10 bytes and formats distances to 6 decimal places, which can cause precision loss.</li>
 <li>If truncation would make two names identical, <code>strict</code> mode fails with an error instead of writing ambiguous rows; use <code>full</code> or <code>lower</code> for such names.</li>
+<li><code>--matrix-format</code> selects the layout; <code>--input-format</code> selects how the input is read (PHYLIP or pair TSV). The two are separate because a <code>pair</code> file has no layout of its own.</li>
 <li><code>full</code> and <code>lower</code> preserve original names without truncation.</li>
 <li><code>full</code> and <code>lower</code> preserve distance values as-is; <code>strict</code> may round them to 6 decimal places.</li>
 </ul>
@@ -3733,11 +4062,11 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 </li>
 <li>
 <p>Create a lower-triangular matrix
-<code>necom mat format input.phy --format lower -o output.phy</code></p>
+<code>necom mat format input.phy --matrix-format lower -o output.phy</code></p>
 </li>
 <li>
 <p>Create a strict PHYLIP matrix
-<code>necom mat format input.phy --format strict -o output.phy</code></p>
+<code>necom mat format input.phy --matrix-format strict -o output.phy</code></p>
 </li>
 </ol>
 <div style="break-before: page; page-break-before: always;"></div>
@@ -3745,16 +4074,16 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <p>Calculate pairwise similarity/distance between vectors in input file(s).</p>
 <p>Behavior:</p>
 <ul>
-<li><code>--mode euclid</code>: Euclidean distance.</li>
-<li><code>--mode euclid --sim</code>: Euclidean distance converted to similarity.</li>
-<li><code>--mode euclid --binary</code>: binary Euclidean distance (values treated as 0/1).</li>
-<li><code>--mode euclid --binary --sim --dis</code>: binary Euclidean distance to dissimilarity.</li>
-<li><code>--mode cosine</code>: cosine similarity (-1 to 1).</li>
-<li><code>--mode cosine --dis</code>: cosine distance (0 to 2).</li>
-<li><code>--mode cosine --binary</code>: binary cosine similarity.</li>
-<li><code>--mode cosine --binary --dis</code>: binary cosine distance.</li>
-<li><code>--mode jaccard --binary</code>: Jaccard index.</li>
-<li><code>--mode jaccard</code>: weighted Jaccard similarity.</li>
+<li><code>--method euclid</code>: Euclidean distance.</li>
+<li><code>--method euclid --sim</code>: Euclidean distance converted to similarity.</li>
+<li><code>--method euclid --binary</code>: binary Euclidean distance (values treated as 0/1).</li>
+<li><code>--method euclid --binary --sim --dis</code>: binary Euclidean distance to dissimilarity.</li>
+<li><code>--method cosine</code>: cosine similarity (-1 to 1).</li>
+<li><code>--method cosine --dis</code>: cosine distance (0 to 2).</li>
+<li><code>--method cosine --binary</code>: binary cosine similarity.</li>
+<li><code>--method cosine --binary --dis</code>: binary cosine distance.</li>
+<li><code>--method jaccard --binary</code>: Jaccard index.</li>
+<li><code>--method jaccard</code>: weighted Jaccard similarity.</li>
 </ul>
 <p>Input:</p>
 <ul>
@@ -3768,6 +4097,7 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 </ul>
 <p>Notes:</p>
 <ul>
+<li>At most one input may be <code>stdin</code>; a second read of standard input starts at EOF.</li>
 <li><code>--binary</code> treats positive values as 1, all others as 0, before computing the score.</li>
 <li><code>--sim</code> converts a distance to a similarity; <code>--dis</code> converts a similarity to a dissimilarity.</li>
 <li>When both <code>--sim</code> and <code>--dis</code> are given, the conversion is applied in the order distance -&gt; similarity -&gt; dissimilarity.</li>
@@ -3778,11 +4108,11 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <ol>
 <li>
 <p>Self-compare vectors with binary Jaccard
-<code>necom mat from-vector vectors.tsv --mode jaccard --binary</code></p>
+<code>necom mat from-vector vectors.tsv --method jaccard --binary</code></p>
 </li>
 <li>
 <p>Cross-compare two vector sets with cosine distance
-<code>necom mat from-vector set1.tsv set2.tsv --mode cosine --dis -o out.tsv</code></p>
+<code>necom mat from-vector set1.tsv set2.tsv --method cosine --dis -o out.tsv</code></p>
 </li>
 </ol>
 <div style="break-before: page; page-break-before: always;"></div>
@@ -3790,7 +4120,9 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <p>Extract a submatrix from a PHYLIP matrix using a list of names.</p>
 <p>Input:</p>
 <ul>
-<li>Matrix: PHYLIP distance matrix (full or lower-triangular).</li>
+<li>Matrix: PHYLIP distance matrix (full or lower-triangular), or pairwise TSV with <code>--input-format pair</code> (<code>--same</code> / <code>--missing</code> fill the diagonal and absent pairs).</li>
+<li>All values must be finite; a <code>NaN</code> or <code>inf</code> cell is rejected with an error naming the pair.</li>
+<li>A pair file has no diagonal rows: the output is still a full PHYLIP matrix, and the diagonal is filled from <code>--same</code> (default <code>0</code>).</li>
 <li>List: names separated by whitespace (one or more per line).</li>
 <li>Empty lines and lines starting with <code>#</code> in the list file are ignored.</li>
 </ul>
@@ -3801,6 +4133,7 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 </ul>
 <p>Notes:</p>
 <ul>
+<li>At most one input may be <code>stdin</code>; a second read of standard input starts at EOF.</li>
 <li>Useful for extracting specific species or gene families from a large matrix.</li>
 <li>Can also be used to reorder a matrix by providing names in the desired order.</li>
 <li>Names in the list that are not found in the matrix are reported as warnings and skipped.</li>
@@ -3827,8 +4160,8 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 </ul>
 <p>Notes:</p>
 <ul>
+<li>The input must be finite: <code>NaN</code> and <code>inf</code> cells are rejected with an error naming the pair. (The library writer can still emit <code>NA</code> for a matrix built through the API, but no input path produces one.)</li>
 <li>Useful as an edge list for graph clustering (e.g., <code>necom clust mcl</code>) or network visualization (e.g., Cytoscape).</li>
-<li>Non-finite values (<code>NaN</code>, <code>inf</code>) and empty cells are written as <code>NA</code>, which downstream tools accept but <code>necom</code>’s own pair reader does not: reading the file back turns those cells into the <code>--missing</code> default.</li>
 </ul>
 <p>Examples:</p>
 <ol>
@@ -3876,7 +4209,7 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 </ul>
 <p>Notes:</p>
 <ul>
-<li>Available operations (<code>--op</code>):
+<li>Available methods (<code>--method</code>):
 <ul>
 <li><code>linear</code>: <code>val = val * scale + offset</code>.</li>
 <li><code>inv-linear</code>: off-diagonal <code>val = max - val</code>; diagonal is set to <code>0</code>.</li>
@@ -3886,12 +4219,13 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <li><code>sqrt</code>: <code>val = sqrt(val)</code> (negative values produce <code>NaN</code>).</li>
 </ul>
 </li>
+<li>The input must be finite: a <code>NaN</code> or <code>inf</code> cell is rejected with an error naming the pair. Non-finite <strong>output</strong> is still allowed (see <code>log</code> and <code>sqrt</code> above), but no <code>necom</code> reader accepts it; the command warns with the number of affected cells.</li>
 <li>Useful for converting similarity matrices to distance matrices.</li>
 <li>Use <code>--normalize</code> to normalize based on diagonal elements before transformation: <code>x_norm(i, j) = x(i, j) / sqrt(x(i, i) * x(j, j))</code>.
 <ul>
-<li><code>--normalize</code> requires diagonal data in the input; if absent, every diagonal is treated as <code>0.0</code>, so off-diagonal values become <code>0.0</code> before the selected <code>--op</code> is applied.</li>
+<li><code>--normalize</code> requires diagonal data in the input; if absent, every diagonal is treated as <code>0.0</code>, so off-diagonal values become <code>0.0</code> before the selected <code>--method</code> is applied.</li>
 <li>Diagonal values less than or equal to <code>1e-9</code> are treated as zero, producing <code>0.0</code> for the corresponding row/column.</li>
-<li>Normalization is applied before the transformation op: off-diagonal <code>x(i,j) / sqrt(d_i*d_j)</code> then <code>--op</code>, diagonal normalized to <code>1.0</code> (or <code>0.0</code> if <code>d_i &lt;= 1e-9</code>) then <code>--op</code>.</li>
+<li>Normalization is applied before the transformation op: off-diagonal <code>x(i,j) / sqrt(d_i*d_j)</code> then <code>--method</code>, diagonal normalized to <code>1.0</code> (or <code>0.0</code> if <code>d_i &lt;= 1e-9</code>) then <code>--method</code>.</li>
 </ul>
 </li>
 <li>When <code>--input-format pair</code> is used, <code>--same</code> and <code>--missing</code> control default diagonal and missing-pair values.</li>
@@ -3901,23 +4235,23 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <ol>
 <li>
 <p>Convert Identity (0-100) to Distance (0-1)
-<code>necom mat transform input.phy --op linear --scale -0.01 --offset 1.0 -o dist.phy</code></p>
+<code>necom mat transform input.phy --method linear --scale -0.01 --offset 1.0 -o dist.phy</code></p>
 </li>
 <li>
 <p>Convert Identity (0-100) to Distance (0-100)
-<code>necom mat transform input.phy --op inv-linear --max-val 100 -o dist.phy</code></p>
+<code>necom mat transform input.phy --method inv-linear --max-val 100 -o dist.phy</code></p>
 </li>
 <li>
 <p>Convert Similarity (0-1) to Distance (0-1)
-<code>necom mat transform input.phy --op inv-linear --max-val 1.0 -o dist.phy</code></p>
+<code>necom mat transform input.phy --method inv-linear --max-val 1.0 -o dist.phy</code></p>
 </li>
 <li>
 <p>Probability to distance with log
-<code>necom mat transform input.phy --op log -o dist.phy</code></p>
+<code>necom mat transform input.phy --method log -o dist.phy</code></p>
 </li>
 <li>
 <p>Normalize raw scores then convert to distance
-<code>necom mat transform raw_scores.phy --normalize --op inv-linear --max-val 1.0 -o dist.phy</code></p>
+<code>necom mat transform raw_scores.phy --normalize --method inv-linear --max-val 1.0 -o dist.phy</code></p>
 </li>
 </ol>
 <div style="break-before: page; page-break-before: always;"></div>
@@ -3959,7 +4293,7 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <li>Use <code>--string</code> / <code>-s</code> to add a free-form string stored under the <code>string</code> property.</li>
 <li>Visualization options:
 <ul>
-<li><code>--color</code>, <code>--label</code>, and <code>--comment-text</code> (<code>--comment</code>) each take one argument.</li>
+<li><code>--color</code>, <code>--label</code>, and <code>--comment-text</code> each take one argument.</li>
 <li><code>--dot</code>, <code>--bar</code>, <code>--rec</code>, and <code>--tri</code> take zero or one argument. When no value is supplied they use their default color (see below); any other value is passed through as the color directly.</li>
 </ul>
 </li>
@@ -3995,7 +4329,7 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 <li><code>Celadon</code> (185,251,192)</li>
 </ul>
 </li>
-<li><code>--remove</code> / <code>-r</code> <regex> scans all nodes and removes whole property entries whose serialized <code>key=value</code> (or bare <code>key</code>) matches the regex.</regex></li>
+<li><code>--remove</code> / <code>-R</code> <regex> scans all nodes and removes whole property entries whose serialized <code>key=value</code> (or bare <code>key</code>) matches the regex.</regex></li>
 </ul>
 <p>Examples:</p>
 <ol>
@@ -4018,20 +4352,21 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 </ul>
 <p>Notes:</p>
 <ul>
-<li>Modes (<code>--mode</code> / <code>-m</code>):
+<li>At most one input may be <code>stdin</code>; a second read of standard input starts at EOF.</li>
+<li><code>--method</code> chooses which distance to report (<code>--method root</code> by default):
 <ul>
 <li><code>root</code> (default): distance from each node to the root. Output: <code>Node \t Distance</code>.</li>
 <li><code>parent</code>: distance from each node to its parent. Output: <code>Node \t Distance</code>.</li>
 <li><code>pairwise</code>: distance between every pair of selected nodes, including self-pairs and both <code>(i, j)</code> and <code>(j, i)</code> orderings. Output: <code>Node1 \t Node2 \t Distance</code>.</li>
 <li><code>lca</code>: distance from each node in a pair to their Lowest Common Ancestor (LCA), for all selected-node pairs. Output: <code>Node1 \t Node2 \t Dist1 \t Dist2</code>.</li>
-<li><code>phylip</code>: a PHYLIP-formatted distance matrix for the selected nodes.</li>
 </ul>
 </li>
-<li>All modes use one unit per tree: sums of branch lengths when the tree has any positive non-root branch length, otherwise edge counts. A length on the root is ignored.</li>
-<li>Use <code>-I</code> to exclude internal nodes and <code>-L</code> to exclude leaf nodes.</li>
+<li><code>--phylip</code> is an output switch, not a distance: it writes a PHYLIP matrix for the selected nodes instead of a table, and <code>--method</code> has no effect. The two are separate because a matrix has a different contract from a table (taxon naming, no row per node).</li>
+<li>All methods use one unit per tree: sums of branch lengths when the tree has any positive non-root branch length, otherwise edge counts. A length on the root is ignored.</li>
+<li>Use <code>--no-internal</code> / <code>-I</code> to exclude internal nodes and <code>--no-leaf</code> / <code>-L</code> to exclude leaf nodes.</li>
 <li>Use <code>-n</code> / <code>-l</code> / <code>-x</code> to restrict reported nodes to a name, name-list file, or regex.</li>
 <li>When no name-based filter is given, all selected nodes (respecting <code>-I</code>/<code>-L</code>) are reported.</li>
-<li><code>--mode phylip</code> labels unnamed nodes <code>#&lt;id&gt;</code> (<code>_1</code>, <code>_2</code>, … appended on collision). Selected nodes that have a name must not contain whitespace; use <code>-I</code> to omit unnamed internal nodes instead of relying on the synthetic label.</li>
+<li><code>--phylip</code> labels unnamed nodes <code>#&lt;id&gt;</code> (<code>_1</code>, <code>_2</code>, … appended on collision). Selected nodes that have a name must not contain whitespace. <code>-I</code> excludes every internal node, named ones included; if you need named internal nodes in the matrix, keep them and accept <code>#&lt;id&gt;</code> for the unnamed ones. An empty selection fails instead of writing a header with zero taxa.</li>
 </ul>
 <p>Examples:</p>
 <ol>
@@ -4041,19 +4376,19 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 </li>
 <li>
 <p>Pairwise distances
-<code>necom nwk distance tree.nwk --mode pairwise</code></p>
+<code>necom nwk distance tree.nwk --method pairwise</code></p>
 </li>
 <li>
 <p>Generate a PHYLIP matrix from the leaves
-<code>necom nwk distance tree.nwk --mode phylip -I &gt; matrix.phy</code></p>
+<code>necom nwk distance tree.nwk --phylip -I &gt; matrix.phy</code></p>
 </li>
 <li>
 <p>Distances to parent for leaves only
-<code>necom nwk distance tree.nwk --mode parent -I</code></p>
+<code>necom nwk distance tree.nwk --method parent -I</code></p>
 </li>
 <li>
 <p>Distance to root for selected nodes
-<code>necom nwk distance tree.nwk --mode root -n Homo -n Pan</code></p>
+<code>necom nwk distance tree.nwk --method root -n Homo -n Pan</code></p>
 </li>
 </ol>
 <div style="break-before: page; page-break-before: always;"></div>
@@ -4065,9 +4400,9 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 </ul>
 <p>Notes:</p>
 <ul>
-<li>By default, prints the tree indented with two spaces (<code>--text</code> / <code>-t</code> “  “).</li>
-<li>Use <code>--text</code> / <code>-t</code> to customize the indentation string.</li>
-<li>Use <code>--compact</code> / <code>-c</code> to output the tree as a single line.</li>
+<li>By default, prints the tree indented with two spaces (<code>--text</code> / <code>-T</code> “  “).</li>
+<li>Use <code>--text</code> / <code>-T</code> to customize the indentation string.</li>
+<li>Use <code>--compact</code> / <code>-k</code> to output the tree as a single line.</li>
 <li><code>--text</code> and <code>--compact</code> cannot be combined.</li>
 <li>The default output is valid Newick.</li>
 <li>Using non-whitespace characters for <code>--text</code> may produce invalid Newick.</li>
@@ -4096,16 +4431,17 @@ text that the CLI prints, so reuse them if you want identical output.</li>
 </ul>
 <p>Notes:</p>
 <ul>
+<li>At most one input may be <code>stdin</code>; a second read of standard input starts at EOF.</li>
 <li>By default, prints all non-empty labels in Newick order, one per line.</li>
 <li>Use <code>--root</code> to print only the root label.</li>
 <li>Use <code>--tab</code> / <code>-t</code> to print labels on a single line separated by tabs.</li>
-<li>Use <code>-I</code> to exclude internal nodes and <code>-L</code> to exclude leaf nodes.</li>
+<li>Use <code>--no-internal</code> / <code>-I</code> to exclude internal nodes and <code>--no-leaf</code> / <code>-L</code> to exclude leaf nodes.</li>
 <li>Selection options (<code>-n</code>, <code>-l</code>, <code>-x</code>) can be combined.</li>
 <li>With <code>-D</code>, descendants of selected internal nodes are also included.</li>
 <li><code>-M</code> verifies that the selected nodes form a clade with at least two nodes. When the selection
 is not a clade, a warning is printed and no labels are written for that tree.</li>
 <li>Duplicate node names may affect selection and clade checks.</li>
-<li>Extra columns (<code>-c</code> / <code>--column</code>):
+<li>Extra columns (<code>-e</code> / <code>--extra-column</code> / <code>--column</code>):
 <ul>
 <li><code>dup</code>: duplicate the node name.</li>
 <li><code>taxid</code>: <code>:T=</code> field from the comment.</li>
@@ -4146,6 +4482,7 @@ is not a clade, a warning is printed and no labels are written for that tree.</l
 </ul>
 <p>Notes:</p>
 <ul>
+<li>At most one input may be <code>stdin</code>; a second read of standard input starts at EOF.</li>
 <li>Visits every internal node and sorts its children according to the selected criterion; different modes use post-order or level-order traversals internally.</li>
 <li>When no sort criterion is specified, defaults to forward alphanumeric order (equivalent to <code>--alphanumeric</code>).</li>
 <li>Multiple sort options can be given in one command; they are applied in this order:
@@ -4171,6 +4508,7 @@ Each step fully reorders the children of every internal node, so later steps ove
 </li>
 <li><code>--olo-format</code> controls the format of the <code>--olo</code> matrix: <code>phylip</code> (default) or <code>pair</code>.</li>
 <li><code>--olo</code> expects the original data-space distance matrix, not the tree’s own path distances. Optimizing against tree-derived distances would mostly reproduce the current topology, defeating the purpose of leaf reordering.</li>
+<li><code>--olo</code> costs memory and time at the square of the leaf count: the dynamic program keeps three dense n×n tables (about 10 bytes per cell, so five times the input matrix), and the runtime outgrows the memory long before either becomes comfortable. In a release build, measured on random trees: 1,000 leaves — 1.6 s and 10 MB; 2,000 — 2.9 s and 40 MB; 3,000 — 30 s and 90 MB; 5,000 — 3 minutes and 250 MB. It is aimed at hundreds to low thousands of leaves.</li>
 <li>Entries in <code>--name-list</code> that are not found among the leaf names cause the command to fail with an error listing the missing names.</li>
 <li>The <code>--olo</code> matrix must cover every leaf in the tree; missing leaves cause an error. Non-finite distances are also rejected.</li>
 </ul>
@@ -4214,6 +4552,7 @@ Each step fully reorders the children of every internal node, so later steps ove
 </ul>
 <p>Notes:</p>
 <ul>
+<li>At most one input may be <code>stdin</code>; a second read of standard input starts at EOF.</li>
 <li>Target nodes can be specified by <code>--node</code>, <code>--name-list</code>, or <code>--regex</code>.</li>
 <li>With <code>-D</code> / <code>--descendants</code>, all descendants of selected internal nodes are also included in the pruning set.</li>
 <li>With <code>--invert</code>, specified nodes (along with their ancestors and descendants) are kept, and everything else is removed.</li>
@@ -4279,7 +4618,8 @@ Each step fully reorders the children of every internal node, so later steps ove
 </ul>
 <p>Notes:</p>
 <ul>
-<li>The behavior of the 2nd column (<code>&lt;replacement&gt;</code>) depends on <code>--mode</code>:
+<li>At most one input may be <code>stdin</code>; a second read of standard input starts at EOF.</li>
+<li>The behavior of the 2nd column (<code>&lt;replacement&gt;</code>) depends on <code>--method</code>:
 <ul>
 <li><code>label</code> (default): replaces the node name. An empty string removes the name.</li>
 <li><code>taxid</code>: appends as NCBI TaxID (<code>:T=&lt;replacement&gt;</code>) in NHX.</li>
@@ -4288,8 +4628,8 @@ Each step fully reorders the children of every internal node, so later steps ove
 </ul>
 </li>
 <li>Columns 3+ are always appended to the node’s comments/properties. Key-value pairs (e.g., <code>color=red</code>) are stored as properties; simple tags (e.g., <code>highlight</code>) are stored as keys with empty values.</li>
-<li><code>-I, --internal</code>: skip internal nodes (don’t replace/annotate them).</li>
-<li><code>-L, --leaf</code>: skip leaf nodes (don’t replace/annotate them).</li>
+<li><code>-I, --no-internal</code>: skip internal nodes (don’t replace/annotate them).</li>
+<li><code>-L, --no-leaf</code>: skip leaf nodes (don’t replace/annotate them).</li>
 </ul>
 <p>Examples:</p>
 <ol>
@@ -4299,7 +4639,7 @@ Each step fully reorders the children of every internal node, so later steps ove
 </li>
 <li>
 <p>Add species and color annotations
-<code>necom nwk replace input.nwk annotations.tsv --mode species</code></p>
+<code>necom nwk replace input.nwk annotations.tsv --method species</code></p>
 </li>
 <li>
 <p>Remove node names (2nd column is empty)
@@ -4320,7 +4660,7 @@ Each step fully reorders the children of every internal node, so later steps ove
 <ul>
 <li>Default (no nodes specified): reroot at the midpoint of the longest branch.</li>
 <li><code>--node</code> / <code>-n</code>: reroot on the edge leading to the LCA of the specified nodes. The specified nodes become the ingroup.</li>
-<li><code>--lax</code> / <code>-l</code>: if the LCA of specified nodes is already the root, use the unspecified nodes as the ingroup instead. Useful for defining an outgroup by exclusion.</li>
+<li><code>--lax</code>: if the LCA of specified nodes is already the root, use the unspecified nodes as the ingroup instead. Useful for defining an outgroup by exclusion. Long-only: <code>-l</code> is <code>--name-list</code> in the other <code>nwk</code> commands.</li>
 </ul>
 </li>
 <li>Operations:
@@ -4329,7 +4669,7 @@ Each step fully reorders the children of every internal node, so later steps ove
 <li><code>--deroot</code> / <code>-d</code>: converts a bifurcating root into a multifurcating root by collapsing its internal children into the root. Takes priority over <code>--node</code> and <code>--lax</code> (which are ignored when <code>--deroot</code> is given).</li>
 </ul>
 </li>
-<li><code>--support-as-labels</code> / <code>-s</code>: treat internal node labels as support values and shift them along the rerooting path to maintain split associations.</li>
+<li><code>--support-as-labels</code> / <code>-S</code>: treat internal node labels as support values and shift them along the rerooting path to maintain split associations.</li>
 <li>Topology cleanup: the original root’s parent edge is merged, and degree-2 nodes created during the process are removed.</li>
 </ul>
 <p>Examples:</p>
@@ -4360,8 +4700,8 @@ Each step fully reorders the children of every internal node, so later steps ove
 </ul>
 <p>Output:</p>
 <ul>
-<li><code>--style</code> / <code>-s</code> <code>col</code> (default): key-value pairs.</li>
-<li><code>--style</code> / <code>-s</code> <code>line</code>: tab-separated values with a header row.</li>
+<li><code>--style</code> <code>col</code> (default): key-value pairs.</li>
+<li><code>--style</code> <code>line</code>: tab-separated values with a header row.</li>
 </ul>
 <p>Notes:</p>
 <ul>
@@ -4388,6 +4728,7 @@ Each step fully reorders the children of every internal node, so later steps ove
 </ul>
 <p>Notes:</p>
 <ul>
+<li>At most one input may be <code>stdin</code>; a second read of standard input starts at EOF.</li>
 <li>Node selection: use <code>-n</code> for exact names, <code>-l</code> for a name-list file, or <code>-x</code> for a regular expression. If no selection is provided, no output is generated and a warning is printed to stderr.</li>
 <li><code>-M</code>: ensure the selected nodes form a clade with at least two terminal nodes. If they do not, no output is generated for that tree and a warning is printed.</li>
 <li><code>--condense</code> / <code>-C</code>: instead of extracting the subtree, replace it with a single node in the original tree. The new node inherits the edge length of the subtree root and receives annotations <code>member=&lt;count&gt;</code> and <code>tri=white</code>.</li>
@@ -4418,6 +4759,7 @@ Each step fully reorders the children of every internal node, so later steps ove
 <p>Input:</p>
 <ul>
 <li>A Newick tree file.</li>
+<li>If the file contains multiple trees, only the first is processed (one DOT file holds one graph); a warning names the count.</li>
 </ul>
 <p>Output:</p>
 <ul>
@@ -4490,7 +4832,7 @@ Each step fully reorders the children of every internal node, so later steps ove
 <li>Underscores (<code>_</code>) in names, labels, comments, and visualization attributes (<code>dot</code>, <code>bar</code>, <code>rec</code>, <code>tri</code>) are replaced with spaces.</li>
 <li>Other LaTeX special characters (<code>{ } \ # $ % &amp; ~ ^</code>) in names, labels, comments, and visualization attributes (<code>dot</code>, <code>bar</code>, <code>rec</code>, <code>tri</code>) are escaped automatically.</li>
 <li>Requires a LaTeX installation with <code>fontspec</code>, <code>xeCJK</code> (for East Asian characters), and the <code>forest</code> package. Compilation can be done with <code>tectonic</code> or <code>latexmk -xelatex</code>.</li>
-<li>Use <code>--no-default-style</code> (<code>--style</code>) / <code>-s</code> to keep the template’s original font setup instead of injecting the default <code>Noto Sans</code> configuration.</li>
+<li>Use <code>--no-default-style</code> / <code>-N</code> to keep the template’s original font setup instead of injecting the default <code>Noto Sans</code> configuration.</li>
 </ul>
 <p>Examples:</p>
 <ol>
@@ -4518,9 +4860,9 @@ Each step fully reorders the children of every internal node, so later steps ove
 <ul>
 <li>By default, branch lengths and comments are removed.</li>
 <li>Use <code>--bl</code> to keep branch lengths.</li>
-<li>Use <code>--comment</code> / <code>-c</code> to keep comments.</li>
-<li>Use <code>-I</code> to remove internal labels.</li>
-<li>Use <code>-L</code> to remove leaf labels.</li>
+<li>Use <code>--comment</code> / <code>-K</code> to keep comments.</li>
+<li>Use <code>--no-internal</code> / <code>-I</code> to remove internal labels.</li>
+<li>Use <code>--no-leaf</code> / <code>-L</code> to remove leaf labels.</li>
 </ul>
 <p>Examples:</p>
 <ol>
@@ -4607,6 +4949,18 @@ Each step fully reorders the children of every internal node, so later steps ove
 <ul>
 <li>A partition file (<code>p1</code>). Use <code>"stdin"</code> to read from standard input.</li>
 <li><code>--other</code> / <code>--truth</code>, <code>--matrix</code>, <code>--tree</code>, <code>--coords</code> also accept <code>"stdin"</code>.</li>
+<li><code>--partition-format</code> selects the layout of <code>p1</code> (default: <code>pair</code>). It is not <code>--input-format</code>:
+that flag reads distance matrices in <code>mat</code>, and its <code>pair</code> is a three-column score list.
+<ul>
+<li><code>pair</code> (default): one <code>representative&lt;TAB&gt;member</code> line per member. Extra columns are ignored
+with a warning – a cluster-format line read as <code>pair</code> keeps only its first two members.</li>
+<li><code>cluster</code>: one cluster per line, members separated by whitespace; the first member is the
+representative. This is what <code>clust</code> and <code>cut</code> write with <code>--format cluster</code>, so pass
+<code>--partition-format cluster</code> when feeding that output back.</li>
+<li><code>long</code>: <code>Group&lt;TAB&gt;ClusterID&lt;TAB&gt;SampleID</code>, the batch output of <code>necom cut scan-simple</code> and
+<code>necom cut scan-dynamic</code>.</li>
+</ul>
+</li>
 </ul>
 <p>Output:</p>
 <ul>
@@ -4614,11 +4968,12 @@ Each step fully reorders the children of every internal node, so later steps ove
 <li>External evaluation: one row of pair-based metrics (<code>ari</code>, <code>ami</code>, <code>homogeneity</code>, <code>completeness</code>, <code>v_measure</code>, <code>fmi</code>, <code>nmi</code>, <code>mi</code>, <code>ri</code>, <code>jaccard</code>, <code>precision</code>, <code>recall</code>).</li>
 <li>Distance-based internal evaluation: <code>silhouette</code>, <code>dunn</code>, <code>c_index</code>, <code>gamma</code>, <code>tau</code>, <code>davies_bouldin</code>.</li>
 <li>Coordinate-based internal evaluation: <code>davies_bouldin</code>, <code>calinski_harabasz</code>, <code>pbm</code>, <code>ball_hall</code>, <code>xie_beni</code>, <code>wemmert_gancarski</code>.</li>
-<li>Batch mode (<code>--input-format long</code>): one row per <code>Group</code>, with <code>Group</code> as the first column.</li>
+<li>Batch mode (<code>--partition-format long</code>): one row per <code>Group</code>, with <code>Group</code> as the first column.</li>
 </ul>
 <p>Notes:</p>
 <ul>
 <li>Only one evaluation target may be provided per run: <code>--other</code> / <code>--truth</code>, <code>--matrix</code>, <code>--tree</code>, or <code>--coords</code>.</li>
+<li><code>--tree</code> accepts exactly one tree in the file: a multi-tree file fails with <code>expected exactly one tree, found N</code>. Use <code>eval replicate</code> or <code>eval compare</code> for multi-tree input.</li>
 <li>Empty partitions are rejected in single mode and for each batch group.</li>
 <li>External evaluation requires the two partitions to cover exactly the same sample set.</li>
 <li>Internal evaluation requires every partition sample to be present in the distance source.</li>
@@ -4645,7 +5000,7 @@ Each step fully reorders the children of every internal node, so later steps ove
 </li>
 <li>
 <p>Batch evaluation of scan results
-<code>necom eval partition partitions.tsv --input-format long --matrix dist.phy &gt; scores.tsv</code></p>
+<code>necom eval partition partitions.tsv --partition-format long --matrix dist.phy &gt; scores.tsv</code></p>
 </li>
 </ol>
 <div style="break-before: page; page-break-before: always;"></div>
@@ -4718,10 +5073,17 @@ Each step fully reorders the children of every internal node, so later steps ove
 <p>Output:</p>
 <ul>
 <li>Condensed Newick trees written to <code>-o</code>/<code>--outfile</code> or <code>stdout</code>, one compact single-line tree per input tree. A multi-tree input keeps every tree, whether or not a group matched it.</li>
-<li>With <code>--map</code>, also writes <code>condensed.tsv</code> to the current working directory. It contains two tab-separated columns: original node name and condensed label.</li>
+<li>With <code>--map</code> (or <code>--map-out</code>), also writes a map file. It contains two tab-separated columns: original node name and condensed label.
+<ul>
+<li>Default path is <code>condensed.tsv</code> in the current working directory; <code>--map-out &lt;path&gt;</code> sends it elsewhere. <code>--map-out</code> implies <code>--map</code>.</li>
+<li>Both filenames must differ: giving <code>--map-out</code> the same path as <code>--outfile</code> is an error, since the second write would destroy the first. Pass <code>stdout</code> on either side to append both outputs to the same stream instead (trees first, then the map).</li>
+<li>Rows are deduplicated on the <code>(node name, label)</code> pair and keep first-occurrence order, across all input trees.</li>
+</ul>
+</li>
 </ul>
 <p>Notes:</p>
 <ul>
+<li>At most one input may be <code>stdin</code>; a second read of standard input starts at EOF.</li>
 <li>Use <code>--rank</code> to select which column(s) of the taxonomy TSV to use for grouping (1-based index, default: <code>2</code>).</li>
 <li>Multiple <code>--rank</code> values may be supplied to condense at multiple levels; they run in the order given, so <code>--rank 2 --rank 3</code> and <code>--rank 3 --rank 2</code> can produce different trees.</li>
 <li>Only monophyletic subtrees with the same taxonomic term are condensed; non-monophyletic groups are skipped.</li>
@@ -4745,6 +5107,10 @@ Each step fully reorders the children of every internal node, so later steps ove
 <li>
 <p>Output a mapping file alongside the condensed tree
 <code>necom pl condense --taxon taxon.tsv --map tree.nwk -o condensed.nwk</code></p>
+</li>
+<li>
+<p>Send the map to a specific path (<code>--map-out</code> implies <code>--map</code>)
+<code>necom pl condense --taxon taxon.tsv --map-out species_map.tsv tree.nwk -o condensed.nwk</code></p>
 </li>
 </ol>
 

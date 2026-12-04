@@ -35,10 +35,10 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "../../searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../../toc-6f2534e5.js"></script>
+        <script src="../../toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -183,8 +183,12 @@
                         <p>Compare two PHYLIP distance matrices and calculate similarity metrics.</p>
 <p>Input:</p>
 <ul>
-<li>Two PHYLIP distance matrices (full or lower-triangular).</li>
+<li>Two distance matrices, by default in PHYLIP format (full or lower-triangular).</li>
+<li>Use <code>--input-format pair</code> for pairwise TSV input; the same format, <code>--same</code>, and <code>--missing</code> apply to both files.</li>
+<li>With pair input, missing pairs are filled with <code>--missing</code> (default <code>1.0</code>) and take part in the comparison as if they were real scores — they are not skipped.</li>
+<li>With PHYLIP input, <code>--same</code> and <code>--missing</code> have no effect; passing them explicitly prints a warning.</li>
 <li>Only the intersection of common IDs is used for comparison.</li>
+<li>All values must be finite; a <code>NaN</code> or <code>inf</code> cell is rejected with an error naming the pair.</li>
 </ul>
 <p>Output:</p>
 <ul>
@@ -193,6 +197,7 @@
 </ul>
 <p>Notes:</p>
 <ul>
+<li>At most one input may be <code>stdin</code>; a second read of standard input starts at EOF.</li>
 <li>Available methods:
 <ul>
 <li><code>all</code>: calculate all metrics below.</li>

@@ -35,10 +35,10 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "../../searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../../toc-6f2534e5.js"></script>
+        <script src="../../toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -185,6 +185,18 @@
 <ul>
 <li>A partition file (<code>p1</code>). Use <code>"stdin"</code> to read from standard input.</li>
 <li><code>--other</code> / <code>--truth</code>, <code>--matrix</code>, <code>--tree</code>, <code>--coords</code> also accept <code>"stdin"</code>.</li>
+<li><code>--partition-format</code> selects the layout of <code>p1</code> (default: <code>pair</code>). It is not <code>--input-format</code>:
+that flag reads distance matrices in <code>mat</code>, and its <code>pair</code> is a three-column score list.
+<ul>
+<li><code>pair</code> (default): one <code>representative&lt;TAB&gt;member</code> line per member. Extra columns are ignored
+with a warning – a cluster-format line read as <code>pair</code> keeps only its first two members.</li>
+<li><code>cluster</code>: one cluster per line, members separated by whitespace; the first member is the
+representative. This is what <code>clust</code> and <code>cut</code> write with <code>--format cluster</code>, so pass
+<code>--partition-format cluster</code> when feeding that output back.</li>
+<li><code>long</code>: <code>Group&lt;TAB&gt;ClusterID&lt;TAB&gt;SampleID</code>, the batch output of <code>necom cut scan-simple</code> and
+<code>necom cut scan-dynamic</code>.</li>
+</ul>
+</li>
 </ul>
 <p>Output:</p>
 <ul>
@@ -192,11 +204,12 @@
 <li>External evaluation: one row of pair-based metrics (<code>ari</code>, <code>ami</code>, <code>homogeneity</code>, <code>completeness</code>, <code>v_measure</code>, <code>fmi</code>, <code>nmi</code>, <code>mi</code>, <code>ri</code>, <code>jaccard</code>, <code>precision</code>, <code>recall</code>).</li>
 <li>Distance-based internal evaluation: <code>silhouette</code>, <code>dunn</code>, <code>c_index</code>, <code>gamma</code>, <code>tau</code>, <code>davies_bouldin</code>.</li>
 <li>Coordinate-based internal evaluation: <code>davies_bouldin</code>, <code>calinski_harabasz</code>, <code>pbm</code>, <code>ball_hall</code>, <code>xie_beni</code>, <code>wemmert_gancarski</code>.</li>
-<li>Batch mode (<code>--input-format long</code>): one row per <code>Group</code>, with <code>Group</code> as the first column.</li>
+<li>Batch mode (<code>--partition-format long</code>): one row per <code>Group</code>, with <code>Group</code> as the first column.</li>
 </ul>
 <p>Notes:</p>
 <ul>
 <li>Only one evaluation target may be provided per run: <code>--other</code> / <code>--truth</code>, <code>--matrix</code>, <code>--tree</code>, or <code>--coords</code>.</li>
+<li><code>--tree</code> accepts exactly one tree in the file: a multi-tree file fails with <code>expected exactly one tree, found N</code>. Use <code>eval replicate</code> or <code>eval compare</code> for multi-tree input.</li>
 <li>Empty partitions are rejected in single mode and for each batch group.</li>
 <li>External evaluation requires the two partitions to cover exactly the same sample set.</li>
 <li>Internal evaluation requires every partition sample to be present in the distance source.</li>
@@ -223,7 +236,7 @@
 </li>
 <li>
 <p>Batch evaluation of scan results
-<code>necom eval partition partitions.tsv --input-format long --matrix dist.phy &gt; scores.tsv</code></p>
+<code>necom eval partition partitions.tsv --partition-format long --matrix dist.phy &gt; scores.tsv</code></p>
 </li>
 </ol>
 

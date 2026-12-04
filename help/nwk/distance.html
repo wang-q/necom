@@ -35,10 +35,10 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "../../searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../../toc-6f2534e5.js"></script>
+        <script src="../../toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -188,20 +188,21 @@
 </ul>
 <p>Notes:</p>
 <ul>
-<li>Modes (<code>--mode</code> / <code>-m</code>):
+<li>At most one input may be <code>stdin</code>; a second read of standard input starts at EOF.</li>
+<li><code>--method</code> chooses which distance to report (<code>--method root</code> by default):
 <ul>
 <li><code>root</code> (default): distance from each node to the root. Output: <code>Node \t Distance</code>.</li>
 <li><code>parent</code>: distance from each node to its parent. Output: <code>Node \t Distance</code>.</li>
 <li><code>pairwise</code>: distance between every pair of selected nodes, including self-pairs and both <code>(i, j)</code> and <code>(j, i)</code> orderings. Output: <code>Node1 \t Node2 \t Distance</code>.</li>
 <li><code>lca</code>: distance from each node in a pair to their Lowest Common Ancestor (LCA), for all selected-node pairs. Output: <code>Node1 \t Node2 \t Dist1 \t Dist2</code>.</li>
-<li><code>phylip</code>: a PHYLIP-formatted distance matrix for the selected nodes.</li>
 </ul>
 </li>
-<li>All modes use one unit per tree: sums of branch lengths when the tree has any positive non-root branch length, otherwise edge counts. A length on the root is ignored.</li>
-<li>Use <code>-I</code> to exclude internal nodes and <code>-L</code> to exclude leaf nodes.</li>
+<li><code>--phylip</code> is an output switch, not a distance: it writes a PHYLIP matrix for the selected nodes instead of a table, and <code>--method</code> has no effect. The two are separate because a matrix has a different contract from a table (taxon naming, no row per node).</li>
+<li>All methods use one unit per tree: sums of branch lengths when the tree has any positive non-root branch length, otherwise edge counts. A length on the root is ignored.</li>
+<li>Use <code>--no-internal</code> / <code>-I</code> to exclude internal nodes and <code>--no-leaf</code> / <code>-L</code> to exclude leaf nodes.</li>
 <li>Use <code>-n</code> / <code>-l</code> / <code>-x</code> to restrict reported nodes to a name, name-list file, or regex.</li>
 <li>When no name-based filter is given, all selected nodes (respecting <code>-I</code>/<code>-L</code>) are reported.</li>
-<li><code>--mode phylip</code> labels unnamed nodes <code>#&lt;id&gt;</code> (<code>_1</code>, <code>_2</code>, … appended on collision). Selected nodes that have a name must not contain whitespace; use <code>-I</code> to omit unnamed internal nodes instead of relying on the synthetic label.</li>
+<li><code>--phylip</code> labels unnamed nodes <code>#&lt;id&gt;</code> (<code>_1</code>, <code>_2</code>, … appended on collision). Selected nodes that have a name must not contain whitespace. <code>-I</code> excludes every internal node, named ones included; if you need named internal nodes in the matrix, keep them and accept <code>#&lt;id&gt;</code> for the unnamed ones. An empty selection fails instead of writing a header with zero taxa.</li>
 </ul>
 <p>Examples:</p>
 <ol>
@@ -211,19 +212,19 @@
 </li>
 <li>
 <p>Pairwise distances
-<code>necom nwk distance tree.nwk --mode pairwise</code></p>
+<code>necom nwk distance tree.nwk --method pairwise</code></p>
 </li>
 <li>
 <p>Generate a PHYLIP matrix from the leaves
-<code>necom nwk distance tree.nwk --mode phylip -I &gt; matrix.phy</code></p>
+<code>necom nwk distance tree.nwk --phylip -I &gt; matrix.phy</code></p>
 </li>
 <li>
 <p>Distances to parent for leaves only
-<code>necom nwk distance tree.nwk --mode parent -I</code></p>
+<code>necom nwk distance tree.nwk --method parent -I</code></p>
 </li>
 <li>
 <p>Distance to root for selected nodes
-<code>necom nwk distance tree.nwk --mode root -n Homo -n Pan</code></p>
+<code>necom nwk distance tree.nwk --method root -n Homo -n Pan</code></p>
 </li>
 </ol>
 

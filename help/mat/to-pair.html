@@ -35,10 +35,10 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "../../searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../../toc-6f2534e5.js"></script>
+        <script src="../../toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -195,8 +195,8 @@
 </ul>
 <p>Notes:</p>
 <ul>
+<li>The input must be finite: <code>NaN</code> and <code>inf</code> cells are rejected with an error naming the pair. (The library writer can still emit <code>NA</code> for a matrix built through the API, but no input path produces one.)</li>
 <li>Useful as an edge list for graph clustering (e.g., <code>necom clust mcl</code>) or network visualization (e.g., Cytoscape).</li>
-<li>Non-finite values (<code>NaN</code>, <code>inf</code>) and empty cells are written as <code>NA</code>, which downstream tools accept but <code>necom</code>’s own pair reader does not: reading the file back turns those cells into the <code>--missing</code> default.</li>
 </ul>
 <p>Examples:</p>
 <ol>

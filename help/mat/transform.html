@@ -35,10 +35,10 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "../../searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../../toc-6f2534e5.js"></script>
+        <script src="../../toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -188,7 +188,7 @@
 </ul>
 <p>Notes:</p>
 <ul>
-<li>Available operations (<code>--op</code>):
+<li>Available methods (<code>--method</code>):
 <ul>
 <li><code>linear</code>: <code>val = val * scale + offset</code>.</li>
 <li><code>inv-linear</code>: off-diagonal <code>val = max - val</code>; diagonal is set to <code>0</code>.</li>
@@ -198,12 +198,13 @@
 <li><code>sqrt</code>: <code>val = sqrt(val)</code> (negative values produce <code>NaN</code>).</li>
 </ul>
 </li>
+<li>The input must be finite: a <code>NaN</code> or <code>inf</code> cell is rejected with an error naming the pair. Non-finite <strong>output</strong> is still allowed (see <code>log</code> and <code>sqrt</code> above), but no <code>necom</code> reader accepts it; the command warns with the number of affected cells.</li>
 <li>Useful for converting similarity matrices to distance matrices.</li>
 <li>Use <code>--normalize</code> to normalize based on diagonal elements before transformation: <code>x_norm(i, j) = x(i, j) / sqrt(x(i, i) * x(j, j))</code>.
 <ul>
-<li><code>--normalize</code> requires diagonal data in the input; if absent, every diagonal is treated as <code>0.0</code>, so off-diagonal values become <code>0.0</code> before the selected <code>--op</code> is applied.</li>
+<li><code>--normalize</code> requires diagonal data in the input; if absent, every diagonal is treated as <code>0.0</code>, so off-diagonal values become <code>0.0</code> before the selected <code>--method</code> is applied.</li>
 <li>Diagonal values less than or equal to <code>1e-9</code> are treated as zero, producing <code>0.0</code> for the corresponding row/column.</li>
-<li>Normalization is applied before the transformation op: off-diagonal <code>x(i,j) / sqrt(d_i*d_j)</code> then <code>--op</code>, diagonal normalized to <code>1.0</code> (or <code>0.0</code> if <code>d_i &lt;= 1e-9</code>) then <code>--op</code>.</li>
+<li>Normalization is applied before the transformation op: off-diagonal <code>x(i,j) / sqrt(d_i*d_j)</code> then <code>--method</code>, diagonal normalized to <code>1.0</code> (or <code>0.0</code> if <code>d_i &lt;= 1e-9</code>) then <code>--method</code>.</li>
 </ul>
 </li>
 <li>When <code>--input-format pair</code> is used, <code>--same</code> and <code>--missing</code> control default diagonal and missing-pair values.</li>
@@ -213,23 +214,23 @@
 <ol>
 <li>
 <p>Convert Identity (0-100) to Distance (0-1)
-<code>necom mat transform input.phy --op linear --scale -0.01 --offset 1.0 -o dist.phy</code></p>
+<code>necom mat transform input.phy --method linear --scale -0.01 --offset 1.0 -o dist.phy</code></p>
 </li>
 <li>
 <p>Convert Identity (0-100) to Distance (0-100)
-<code>necom mat transform input.phy --op inv-linear --max-val 100 -o dist.phy</code></p>
+<code>necom mat transform input.phy --method inv-linear --max-val 100 -o dist.phy</code></p>
 </li>
 <li>
 <p>Convert Similarity (0-1) to Distance (0-1)
-<code>necom mat transform input.phy --op inv-linear --max-val 1.0 -o dist.phy</code></p>
+<code>necom mat transform input.phy --method inv-linear --max-val 1.0 -o dist.phy</code></p>
 </li>
 <li>
 <p>Probability to distance with log
-<code>necom mat transform input.phy --op log -o dist.phy</code></p>
+<code>necom mat transform input.phy --method log -o dist.phy</code></p>
 </li>
 <li>
 <p>Normalize raw scores then convert to distance
-<code>necom mat transform raw_scores.phy --normalize --op inv-linear --max-val 1.0 -o dist.phy</code></p>
+<code>necom mat transform raw_scores.phy --normalize --method inv-linear --max-val 1.0 -o dist.phy</code></p>
 </li>
 </ol>
 

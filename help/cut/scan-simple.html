@@ -35,10 +35,10 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "../../searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../../toc-6f2534e5.js"></script>
+        <script src="../../toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -187,8 +187,10 @@
 </ul>
 <p>Output:</p>
 <ul>
-<li>Always writes the long format table <code>Group\tClusterID\tSampleID</code>.</li>
+<li>Always writes the long format table <code>Group\tClusterID\tSampleID</code> to <code>--outfile</code> (<code>-o</code>, default: stdout).</li>
 <li>If <code>--stats-out</code> is given, also writes a summary table with <code>Group\tClusters\tSingletons\tNon-Singletons\tMaxSize</code>.</li>
+<li><code>-o</code> and <code>--stats-out</code> may be given together; they are separate files and neither overwrites the other.</li>
+<li>Passing the same file path to both options is an error; the command fails before opening either file. Setting both to <code>stdout</code> is allowed, and the two tables share the stream.</li>
 </ul>
 <p>Notes:</p>
 <ul>
@@ -197,7 +199,10 @@
 <li><code>--k --range</code> requires integer values and the start must be at least <code>1</code>.</li>
 <li><code>--deep</code> controls the depth for the <code>inconsistent</code> method (default: <code>2</code>). It matches SciPy’s <code>d</code>, so the node itself counts as the first level; values below <code>2</code> are rejected.</li>
 <li>Distance/height thresholds must be non-negative finite numbers.</li>
-<li><code>--support &lt;S&gt;</code> treats edges with support <code>&lt; S</code> as effectively infinite length.</li>
+<li><code>--support &lt;S&gt;</code> masks edges whose support is below <code>S</code> by setting their length to a finite
+sentinel (<code>1e20</code>, not infinity), so absolute thresholds cut there. Under <code>--root-dist</code> the masked
+side collapses into one cluster instead of the edge merely staying uncut. Nodes without a numeric
+support count as <code>100.0</code>.</li>
 <li>The <code>--format</code> and <code>--rep</code> options are not available in scan mode.</li>
 </ul>
 <p>Examples:</p>

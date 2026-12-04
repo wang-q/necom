@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-6f2534e5.js"></script>
+        <script src="toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -189,9 +189,16 @@ command-specific details where applicable.</p>
 <li>For Newick tree conventions (label quoting, branch-length handling), see <a href="nwk.html"><code>docs/nwk.md</code></a>.</li>
 <li>For scan-mode partition output, see <a href="cut.html#output-format-in-scan-mode"><code>docs/cut.md</code></a>.</li>
 </ul>
+<h2 id="standard-streams"><a class="header" href="#standard-streams">Standard Streams</a></h2>
+<p>Any input path may be the literal word <code>stdin</code> or <code>-</code>, and any output path the literal word
+<code>stdout</code> or <code>-</code>. Both spellings mean the same stream; only one input per invocation may be the
+standard input, and <code>stdin</code> next to <code>-</code> counts as two. A real file named <code>stdin</code>, <code>stdout</code> or <code>-</code>
+is unreachable by that bare name; write <code>./stdin</code>, <code>./stdout</code> or <code>./-</code> to address it.</p>
 <h2 id="partition-files"><a class="header" href="#partition-files">Partition Files</a></h2>
-<p>Used to represent clustering results (sample-to-cluster mapping). Three formats are supported via
-the <code>--format</code> option.</p>
+<p>Used to represent clustering results (sample-to-cluster mapping). <code>--format</code> selects <code>cluster</code>
+(the default) or <code>pair</code> when writing; <code>--partition-format</code> selects <code>pair</code> (the default), <code>cluster</code>,
+or <code>long</code> when reading. The input side has its own flag because <code>--input-format</code> means a distance
+matrix (<code>phylip</code> / <code>pair</code>) in <code>mat</code>, where <code>pair</code> is a three-column score list.</p>
 <h3 id="pair-format---format-pair"><a class="header" href="#pair-format---format-pair">Pair Format (<code>--format pair</code>)</a></h3>
 <p>The most general long-table format; each line is a <code>(representative, member)</code> pair.</p>
 <ul>
@@ -203,6 +210,9 @@ second column. Singletons appear as <code>Name &lt;tab&gt; Name</code>.</li>
 <li><strong>Default format</strong>: The default output format for flat clustering commands is <code>cluster</code>; use
 <code>--format pair</code> to emit this long-table representation.</li>
 <li><strong>Characteristics</strong>: Easy to parse; supports streaming.</li>
+<li><strong>Reading</strong>: A <code>cluster</code> line with two or more members is also a legal pair line, so reading such
+a file as <code>pair</code> keeps the first two columns and drops the rest. <code>eval partition</code> warns when it
+sees more than two columns; pass <code>--partition-format cluster</code> to read the file as written.</li>
 <li><strong>Example</strong>:
 <pre><code class="language-text">GeneA	GeneA
 GeneA	GeneB
@@ -226,7 +236,7 @@ GeneC
 <h3 id="long-format-batch---format-long"><a class="header" href="#long-format-batch---format-long">Long Format (batch, <code>--format long</code>)</a></h3>
 <p>A dedicated TSV format (<code>Group\tClusterID\tSampleID</code>) for batch evaluation,
 auto-emitted by <code>necom cut scan-simple</code> and <code>necom cut scan-dynamic</code> and consumed by
-<code>necom eval partition --input-format long</code>. See <a href="cut.html#output-format-in-scan-mode"><code>docs/cut.md</code></a>
+<code>necom eval partition --partition-format long</code>. See <a href="cut.html#output-format-in-scan-mode"><code>docs/cut.md</code></a>
 for the full specification.</p>
 <h2 id="distance-matrix"><a class="header" href="#distance-matrix">Distance Matrix</a></h2>
 <p>Used by <code>clust hier</code>, <code>nj</code>, <code>upgma</code>, <code>eval partition --matrix</code>, and <code>cut hybrid --matrix</code>.</p>
@@ -241,6 +251,9 @@ variants, and lower-triangular form.</p>
 <li><strong>Malformed rows</strong>: rows with the wrong number of fields, an invalid score, or an empty name are
 skipped with a warning; the matrix is built from the remaining rows and missing pairs take the
 <code>--missing</code> default. This differs from PHYLIP input, where malformed lines are errors.</li>
+<li><strong>Non-finite scores</strong>: <code>nan</code>, <code>inf</code>, and <code>-inf</code> are <em>not</em> malformed rows. They are rejected with
+an error naming the cell, because skipping them would let <code>--missing</code> stand in for a value the
+input explicitly provided. The same rule applies to PHYLIP input, diagonal included.</li>
 <li><strong>Characteristics</strong>: Suitable for sparse graphs or as an exchange format with other tools (e.g.,
 BLAST/MMseqs2).</li>
 <li><strong>Conversion</strong>: Use <code>necom mat to-phylip</code> to assemble into a PHYLIP matrix,
@@ -269,7 +282,7 @@ lengths. See <a href="nwk.html"><code>docs/nwk.md</code></a> for the full specif
 
                     <nav class="nav-wrapper" aria-label="Page navigation">
                         <!-- Mobile navigation buttons -->
-                            <a rel="prev" href="pl.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                            <a rel="prev" href="cli.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
@@ -283,7 +296,7 @@ lengths. See <a href="nwk.html"><code>docs/nwk.md</code></a> for the full specif
             </div>
 
             <nav class="nav-wide-wrapper" aria-label="Page navigation">
-                    <a rel="prev" href="pl.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                    <a rel="prev" href="cli.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 

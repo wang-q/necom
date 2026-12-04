@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-6f2534e5.js"></script>
+        <script src="toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -221,6 +221,23 @@ parameters (e.g., <code>eps</code> or <code>inflation</code>).</li>
 </ul>
 <p>This design allows evaluation tools to exist independently of clustering algorithms, supporting
 clustering results from any source.</p>
+<h2 id="input-formats"><a class="header" href="#input-formats">Input Formats</a></h2>
+<p><code>--partition-format</code> selects the layout of <code>p1</code> (default: <code>pair</code>). <code>--input-format</code> belongs to
+<code>mat</code>, where <code>pair</code> means a three-column score list; the partition reader has its own flag.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Value</th><th>Layout</th><th>Notes</th></tr>
+</thead>
+<tbody>
+<tr><td><code>pair</code> (default)</td><td><code>representative&lt;TAB&gt;member</code>, one line per member</td><td>Extra columns are ignored with a warning, so a cluster-format file read as pair keeps only its first two members per line.</td></tr>
+<tr><td><code>cluster</code></td><td>One cluster per line, members separated by whitespace</td><td>The first member is the representative. This is the layout <code>clust</code> and <code>cut</code> write with <code>--format cluster</code>, so pass <code>--partition-format cluster</code> when feeding that output back.</td></tr>
+<tr><td><code>long</code></td><td><code>Group&lt;TAB&gt;ClusterID&lt;TAB&gt;SampleID</code></td><td>Batch output of <code>necom cut scan-simple</code> / <code>necom cut scan-dynamic</code>; one result row per <code>Group</code>.</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>--other</code> is read with <code>--other-format</code>; when that option is omitted it follows <code>--partition-format</code> in
+single mode and defaults to <code>cluster</code> in batch mode.</p>
 <h2 id="input-validation"><a class="header" href="#input-validation">Input Validation</a></h2>
 <p><code>necom eval partition</code> validates inputs before computing metrics to avoid silent failures:</p>
 <ul>
@@ -243,7 +260,7 @@ required to match.</li>
 <code>davies_bouldin</code>.</li>
 <li><strong>Coordinate-based internal evaluation</strong>: <code>davies_bouldin</code>, <code>calinski_harabasz</code>, <code>pbm</code>,
 <code>ball_hall</code>, <code>xie_beni</code>, <code>wemmert_gancarski</code>.</li>
-<li><strong>Batch mode</strong> (<code>--input-format long</code>): one row per <code>Group</code>, with the <code>Group</code> column preserved as
+<li><strong>Batch mode</strong> (<code>--partition-format long</code>): one row per <code>Group</code>, with the <code>Group</code> column preserved as
 the first column.</li>
 <li>A metric that cannot be computed is emitted as <code>NA</code>, never as an invented number. This covers
 degenerate cases such as a partition with fewer than two clusters (<code>silhouette</code>, <code>dunn</code>,

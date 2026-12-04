@@ -35,10 +35,10 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "../../searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../../toc-6f2534e5.js"></script>
+        <script src="../../toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -187,6 +187,7 @@
 </ul>
 <p>Notes:</p>
 <ul>
+<li>At most one input may be <code>stdin</code>; a second read of standard input starts at EOF.</li>
 <li>Visits every internal node and sorts its children according to the selected criterion; different modes use post-order or level-order traversals internally.</li>
 <li>When no sort criterion is specified, defaults to forward alphanumeric order (equivalent to <code>--alphanumeric</code>).</li>
 <li>Multiple sort options can be given in one command; they are applied in this order:
@@ -212,6 +213,7 @@ Each step fully reorders the children of every internal node, so later steps ove
 </li>
 <li><code>--olo-format</code> controls the format of the <code>--olo</code> matrix: <code>phylip</code> (default) or <code>pair</code>.</li>
 <li><code>--olo</code> expects the original data-space distance matrix, not the tree’s own path distances. Optimizing against tree-derived distances would mostly reproduce the current topology, defeating the purpose of leaf reordering.</li>
+<li><code>--olo</code> costs memory and time at the square of the leaf count: the dynamic program keeps three dense n×n tables (about 10 bytes per cell, so five times the input matrix), and the runtime outgrows the memory long before either becomes comfortable. In a release build, measured on random trees: 1,000 leaves — 1.6 s and 10 MB; 2,000 — 2.9 s and 40 MB; 3,000 — 30 s and 90 MB; 5,000 — 3 minutes and 250 MB. It is aimed at hundreds to low thousands of leaves.</li>
 <li>Entries in <code>--name-list</code> that are not found among the leaf names cause the command to fail with an error listing the missing names.</li>
 <li>The <code>--olo</code> matrix must cover every leaf in the tree; missing leaves cause an error. Non-finite distances are also rejected.</li>
 </ul>

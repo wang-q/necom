@@ -35,10 +35,10 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "../../searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../../toc-6f2534e5.js"></script>
+        <script src="../../toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -187,16 +187,17 @@
 </ul>
 <p>Notes:</p>
 <ul>
+<li>At most one input may be <code>stdin</code>; a second read of standard input starts at EOF.</li>
 <li>By default, prints all non-empty labels in Newick order, one per line.</li>
 <li>Use <code>--root</code> to print only the root label.</li>
 <li>Use <code>--tab</code> / <code>-t</code> to print labels on a single line separated by tabs.</li>
-<li>Use <code>-I</code> to exclude internal nodes and <code>-L</code> to exclude leaf nodes.</li>
+<li>Use <code>--no-internal</code> / <code>-I</code> to exclude internal nodes and <code>--no-leaf</code> / <code>-L</code> to exclude leaf nodes.</li>
 <li>Selection options (<code>-n</code>, <code>-l</code>, <code>-x</code>) can be combined.</li>
 <li>With <code>-D</code>, descendants of selected internal nodes are also included.</li>
 <li><code>-M</code> verifies that the selected nodes form a clade with at least two nodes. When the selection
 is not a clade, a warning is printed and no labels are written for that tree.</li>
 <li>Duplicate node names may affect selection and clade checks.</li>
-<li>Extra columns (<code>-c</code> / <code>--column</code>):
+<li>Extra columns (<code>-e</code> / <code>--extra-column</code> / <code>--column</code>):
 <ul>
 <li><code>dup</code>: duplicate the node name.</li>
 <li><code>taxid</code>: <code>:T=</code> field from the comment.</li>

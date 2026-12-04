@@ -35,10 +35,10 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "../../searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../../toc-6f2534e5.js"></script>
+        <script src="../../toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -197,7 +197,11 @@
 <li><code>--deep-split</code> enables more aggressive splitting (default: off).</li>
 <li><code>--max-tree-height</code> sets the maximum joining height; if omitted, 99% of the tree height is used.</li>
 <li><code>--rep</code> selects the cluster representative: <code>root</code> (default), <code>first</code>, or <code>medoid</code>.</li>
-<li><code>--support &lt;S&gt;</code> treats edges with support <code>&lt; S</code> as effectively infinite length, forcing a cut at low-support positions.</li>
+<li><code>--support &lt;S&gt;</code> masks edges whose support is below <code>S</code> by setting their length to a finite
+sentinel (<code>1e20</code>, not infinity). It is not a uniform filter here: the default cut height is 99%
+of the maximum tree height, and the sentinel raises that maximum too, so the result may be
+identical to the unfiltered one. Pass <code>--max-tree-height</code> to cut against a fixed height instead.
+Nodes without a numeric support count as <code>100.0</code>.</li>
 <li>Leaves that fall below the minimum cluster size are labeled as unassigned (cluster <code>0</code>) and are still emitted.</li>
 </ul>
 <p>Examples:</p>

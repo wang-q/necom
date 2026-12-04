@@ -35,10 +35,10 @@
             const path_to_root = "../../";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "../../searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "../../searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../../toc-6f2534e5.js"></script>
+        <script src="../../toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -184,7 +184,7 @@
 <p>Input:</p>
 <ul>
 <li>A Newick file containing a single tree.</li>
-<li>A distance matrix file in relaxed PHYLIP format (<code>--matrix</code>).</li>
+<li>A distance matrix in relaxed PHYLIP format (<code>--matrix</code>), or a pairwise score list (<code>name1&lt;TAB&gt;name2&lt;TAB&gt;score</code>) with <code>--input-format pair</code>; <code>--same</code> / <code>--missing</code> fill the diagonal and absent pairs for <code>pair</code> input.</li>
 </ul>
 <p>Output:</p>
 <ul>
@@ -193,13 +193,18 @@
 </ul>
 <p>Notes:</p>
 <ul>
+<li>At most one input may be <code>stdin</code>; a second read of standard input starts at EOF.</li>
 <li>The <code>--matrix</code> and <code>--min-size</code> options are required. <code>--min-size</code> must be a positive integer.</li>
 <li><code>--max-pam-dist</code> sets the maximum distance for PAM reassignment (optional).</li>
 <li><code>--no-pam-dendro</code> disables dendrogram respect during PAM reassignment (default: off).</li>
 <li><code>--deep-split</code> enables more aggressive splitting (default: off).</li>
 <li><code>--max-tree-height</code> sets the maximum joining height; if omitted, defaults to <code>ref_height + 0.99 * (max_height - ref_height)</code>, where <code>ref_height</code> is the 5th percentile of merge heights and <code>max_height</code> is the maximum merge height.</li>
 <li><code>--rep</code> selects the cluster representative: <code>root</code> (default), <code>first</code>, or <code>medoid</code>.</li>
-<li><code>--support &lt;S&gt;</code> treats edges with support <code>&lt; S</code> as effectively infinite length, forcing a cut at low-support positions.</li>
+<li><code>--support &lt;S&gt;</code> masks edges whose support is below <code>S</code> by setting their length to a finite
+sentinel (<code>1e20</code>, not infinity). It is not a uniform filter here: the default cut height is
+derived from <code>max_height</code>, and the sentinel raises <code>max_height</code> too, so the result may be
+identical to the unfiltered one. Pass <code>--max-tree-height</code> to cut against a fixed height instead.
+Nodes without a numeric support count as <code>100.0</code>.</li>
 </ul>
 <p>Examples:</p>
 <ol>

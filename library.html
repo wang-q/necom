@@ -35,10 +35,10 @@
             const path_to_root = "";
             const default_light_theme = "light";
             const default_dark_theme = "navy";
-            window.path_to_searchindex_js = "searchindex-94beb0b2.js";
+            window.path_to_searchindex_js = "searchindex-92b0f793.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="toc-6f2534e5.js"></script>
+        <script src="toc-1f739808.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -319,7 +319,12 @@ for tree in &amp;trees {
 <h2 id="cluster-a-distance-matrix"><a class="header" href="#cluster-a-distance-matrix">Cluster a distance matrix</a></h2>
 <p><code>linkage()</code> accepts anything implementing <code>MatrixView&lt;f32&gt;</code>, including a
 <code>CondensedMatrix</code>. <code>linkage_inplace()</code> takes a <code>CondensedMatrix</code> by value and
-reuses its buffer instead of copying it, which matters for large matrices.</p>
+reuses its buffer instead of copying it, which matters for large matrices.
+Both return <code>Result</code>: they reject a non-finite distance, since a <code>NaN</code> or
+infinite cell has no nearest neighbour to merge against. <code>Ward</code>, <code>Centroid</code>,
+and <code>Median</code> also reject a distance whose square would leave <code>f32</code>, because
+they square the whole matrix before merging; the limit depends on the method
+and the matrix size, and sits far above any real distance.</p>
 <p>The clustering constructors validate their parameters: <code>Dbscan::new</code>,
 <code>Mcl::new</code>, and <code>KMedoids::new</code> return <code>Result</code> and reject non-positive sizes.
 <code>Mcl::perform_clustering</code> returns an <code>MclOutcome</code> (<code>clusters</code>, <code>iterations</code>,
@@ -350,7 +355,7 @@ fn main() -&gt; necom::Result&lt;()&gt; {
     let matrix = NamedMatrix::from_relaxed_phylip("dist.phy")?;
     let (names, condensed, _) = matrix.into_parts();
 
-    let steps = linkage_inplace(condensed, Linkage::Ward);
+    let steps = linkage_inplace(condensed, Linkage::Ward)?;
     let tree = to_tree(&amp;steps, &amp;names)?;
 
     println!("{}", tree.to_newick());
