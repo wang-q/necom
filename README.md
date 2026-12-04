@@ -57,7 +57,7 @@ toolkit's focus on connections between clusters, matrix entries, and tree nodes.
 
 ## Install
 
-Current release: 0.4.3
+Current release: 0.5.0
 
 `necom` requires Rust 1.89 or newer (stable), auto-installed by `cargo` on first use.
 

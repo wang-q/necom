@@ -2,6 +2,8 @@
 
 ## Unreleased - ReleaseDate
 
+## 0.5.0 - 2026-12-04
+
 The library had not been published, so this window reshapes the API in place.
 Each entry gives the new contract; the full surface is in `docs/library.md`.
 

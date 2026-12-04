@@ -6,7 +6,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.4.3"
+version = "0.5.0"
 authors = ["wang-q <wang-q@outlook.com>"]
 edition = "2021"
 rust-version = "1.89"
@@ -19,7 +19,7 @@ license = "MIT"
 # that uses it, so its owner is visible without opening this file.
 
 # internal crates
-necom = { path = "crates/necom", version = "0.4.3" }
+necom = { path = "crates/necom", version = "0.5.0" }
 
 # used by both crates
 anyhow = "1.0.93"
