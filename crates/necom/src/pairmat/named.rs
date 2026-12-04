@@ -24,6 +24,54 @@ fn build_name_map(names: Vec<String>) -> Result<IndexMap<String, usize>> {
     Ok(map)
 }
 
+/// Reject a matrix cell that is not finite, naming the pair.
+///
+/// Readers reject non-finite values as a whole-input error instead of skipping
+/// the cell: a skipped pair silently falls back to `missing`, which turns a
+/// broken value into a plausible-looking score. Construction APIs (`set`,
+/// `set_diags`, `new_from_values`) stay permissive — the check belongs to the
+/// file-reading boundary.
+///
+/// The diagonal lives in a separate `diags` vector, so it has to be checked
+/// after `set_diags`; before that call `get(i, i)` reports `0.0`.
+fn ensure_named_cells_finite(
+    names: &IndexMap<String, usize>,
+    matrix: &CondensedMatrix,
+    diags: Option<&[f32]>,
+) -> Result<()> {
+    let name_at = |i: usize| {
+        names
+            .get_index(i)
+            .map(|(name, _)| name.as_str())
+            .unwrap_or("<unnamed>")
+    };
+    let size = matrix.size();
+    for i in 0..size {
+        for j in (i + 1)..size {
+            let value = matrix.get(i, j).unwrap_or_default();
+            if !value.is_finite() {
+                return Err(Error::InvalidParameter(format!(
+                    "matrix cell ('{}', '{}') is not finite: {value}",
+                    name_at(i),
+                    name_at(j)
+                )));
+            }
+        }
+    }
+    if let Some(diags) = diags {
+        for (i, &value) in diags.iter().enumerate() {
+            if !value.is_finite() {
+                return Err(Error::InvalidParameter(format!(
+                    "matrix cell ('{}', '{}') is not finite: {value}",
+                    name_at(i),
+                    name_at(i)
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// A named matrix for storing pairwise distances/scores with sequence names.
 ///
 /// Wraps a `CondensedMatrix` internally to save memory (N(N-1)/2).
@@ -67,26 +115,6 @@ impl NamedMatrix {
             matrix,
             diags: None,
         })
-    }
-
-    /// Create a matrix with numeric names ("0", "1", ..., "size-1").
-    ///
-    /// # Panics
-    ///
-    /// Panics for a `size` whose cell count overflows `usize`; see
-    /// [`CondensedMatrix::new`].
-    pub fn with_ids(size: usize) -> Self {
-        let matrix = CondensedMatrix::new(size);
-        let mut names_map = IndexMap::with_capacity(size);
-        for i in 0..size {
-            names_map.insert(i.to_string(), i);
-        }
-
-        NamedMatrix {
-            names: names_map,
-            matrix,
-            diags: None,
-        }
     }
 
     /// Number of rows/columns in the matrix.
@@ -306,10 +334,13 @@ impl NamedMatrix {
     ///
     /// # Errors
     ///
-    /// Returns an error if the reader fails, or if `same` / `missing` is not a
-    /// finite number (both are fill values for unset cells). Malformed rows,
-    /// duplicate pairs, and conflicting scores are skipped or resolved
-    /// last-value-wins with a warning rather than rejected.
+    /// Returns an error if the reader fails, if `same` / `missing` is not a
+    /// finite number (both are fill values for unset cells), or if a parsed
+    /// score is not finite. Malformed rows, duplicate pairs, and conflicting
+    /// scores are skipped or resolved last-value-wins with a warning rather
+    /// than rejected; a non-finite score is **not** treated as malformed — it
+    /// names the cell and fails, because skipping it would let `missing` stand
+    /// in for the broken value.
     pub fn from_pair_scores_reader<R: BufRead>(
         reader: R,
         same: f32,
@@ -330,9 +361,9 @@ impl NamedMatrix {
             if i1 == i2 {
                 if !seen_self_pairs.insert(i1) {
                     let existing = diags[i1];
-                    // Use total_cmp so NaN == NaN is treated as equal (no spurious
-                    // conflict warning), while NaN vs finite still warns.
-                    if existing.total_cmp(&score) != std::cmp::Ordering::Equal {
+                    // `scores_conflict` uses `total_cmp`, so NaN == NaN does not
+                    // warn while NaN vs finite does; see its unit test.
+                    if super::scores_conflict(existing, score) {
                         let name = &names[i1];
                         log::warn!(
                             "conflicting pairwise entry for ({}, {}): existing {} vs new {}; using last value",
@@ -350,7 +381,7 @@ impl NamedMatrix {
             let idx = condensed_index(size, row, col);
             if seen_pairs[idx] {
                 let existing = matrix.get(row, col).unwrap_or_default();
-                if existing.total_cmp(&score) != std::cmp::Ordering::Equal {
+                if super::scores_conflict(existing, score) {
                     let name1 = &names[row];
                     let name2 = &names[col];
                     log::warn!(
@@ -367,11 +398,17 @@ impl NamedMatrix {
         }
 
         let names_map = build_name_map(names)?;
-        Ok(NamedMatrix {
+        let matrix = NamedMatrix {
             names: names_map,
             matrix,
             diags: Some(diags),
-        })
+        };
+        ensure_named_cells_finite(
+            &matrix.names,
+            &matrix.matrix,
+            matrix.diags.as_deref(),
+        )?;
+        Ok(matrix)
     }
 
     /// Build a NamedMatrix from a 3-column pairwise TSV
@@ -383,7 +420,9 @@ impl NamedMatrix {
     ///
     /// # Errors
     ///
-    /// Returns an error if the file cannot be opened or read.
+    /// Returns an error if the file cannot be opened or read, or for any reason
+    /// listed on [`NamedMatrix::from_pair_scores_reader`] (including a
+    /// non-finite score).
     pub fn from_pair_scores<P: AsRef<Path>>(
         infile: P,
         same: f32,
@@ -409,8 +448,9 @@ impl NamedMatrix {
     ///
     /// Returns an error if the reader fails, if a name repeats, if the declared
     /// sequence count disagrees with the number of data rows, if a row carries
-    /// too few values, if a value is not a number, or if a full matrix is not
-    /// symmetric within `1e-6`.
+    /// too few values, if a value is not a number, if a full matrix is not
+    /// symmetric within `1e-6`, or if any cell (diagonal included) is not
+    /// finite.
     pub fn from_relaxed_phylip_reader<R: BufRead>(reader: R) -> Result<Self> {
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         enum Layout {
@@ -588,6 +628,14 @@ impl NamedMatrix {
         }
 
         matrix.set_diags(diags)?;
+        // Non-finite cells are rejected here, after the diagonal is readable and
+        // after the symmetry check: an asymmetric file keeps its `asymmetric`
+        // message, and `get(i, i)` no longer reports the placeholder zero.
+        ensure_named_cells_finite(
+            &matrix.names,
+            &matrix.matrix,
+            matrix.diags.as_deref(),
+        )?;
         Ok(matrix)
     }
 

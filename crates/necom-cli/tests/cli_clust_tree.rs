@@ -600,3 +600,28 @@ fn test_scipy_clust_hier_ytdist_single() {
         stdout
     );
 }
+
+#[test]
+fn command_clust_tree_rejects_non_finite_matrix() {
+    // A non-finite cell used to slip into the distance table and surface as a
+    // confusing internal error ("node already has parent", "distance table is
+    // missing the pair"). The reader now names the cell instead.
+    let temp = tempfile::TempDir::new().unwrap();
+    let input = temp.path().join("nan.phy");
+    let content = "3
+A 0 nan 2
+B nan 0 1
+C 2 1 0
+";
+    std::fs::write(&input, content).unwrap();
+
+    for sub in ["upgma", "nj", "hier"] {
+        let (_, stderr) = NecomCmd::new()
+            .args(&["clust", sub, input.to_str().unwrap()])
+            .run_fail();
+        assert!(
+            stderr.contains("not finite"),
+            "{sub} should reject a NaN cell, got: {stderr}"
+        );
+    }
+}

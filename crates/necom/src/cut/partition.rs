@@ -228,7 +228,11 @@ impl std::fmt::Display for RepMode {
 }
 
 /// A cluster of tree leaves with members sorted alphabetically by name.
+///
+/// `#[non_exhaustive]` so a future field (a label, a count) is additive; the
+/// fields stay `pub` because callers read and reorder `members`.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct Cluster {
     /// `(NodeId, name)` pairs, sorted alphabetically by name.
     pub members: Vec<(NodeId, String)>,
@@ -441,7 +445,12 @@ pub fn format_clusters(clusters: &[Cluster], format: ClusterFormat) -> String {
                 let mut names: Vec<&str> =
                     c.members.iter().map(|(_, n)| n.as_str()).collect();
                 if let Some(rep_idx) = c.rep_index {
-                    if rep_idx > 0 {
+                    // `Cluster`'s fields are public, so `rep_index` can point
+                    // past the end if a caller shortened `members` after the
+                    // fact. Falling back to the stored order keeps the output
+                    // consistent instead of panicking on an index nobody
+                    // validates.
+                    if rep_idx > 0 && rep_idx < names.len() {
                         let rep_name = names.remove(rep_idx);
                         names.insert(0, rep_name);
                     }
@@ -720,6 +729,37 @@ mod tests {
         }];
         let out = format_clusters(&clusters, ClusterFormat::Cluster);
         assert_eq!(out, "A\tB\tC\n");
+    }
+
+    #[test]
+    fn test_format_clusters_out_of_range_rep_index_keeps_order() {
+        // `Cluster` fields are public, so a stale `rep_index` is constructible
+        // from outside the builders below. It used to panic on `remove`; it now
+        // falls back to the stored order.
+        let clusters = vec![Cluster {
+            members: vec![(nid(0), "A".to_string()), (nid(1), "B".to_string())],
+            rep_index: Some(9),
+        }];
+        let out = format_clusters(&clusters, ClusterFormat::Cluster);
+        assert_eq!(out, "A\tB\n");
+    }
+
+    #[test]
+    fn test_format_clusters_rep_index_of_one_still_moves() {
+        // The bounds check must not accidentally disable the valid case
+        // closest to the edge.
+        let clusters = vec![Cluster {
+            members: vec![
+                (nid(0), "A".to_string()),
+                (nid(1), "B".to_string()),
+                (nid(2), "C".to_string()),
+            ],
+            rep_index: Some(2),
+        }];
+        assert_eq!(
+            format_clusters(&clusters, ClusterFormat::Cluster),
+            "C\tA\tB\n"
+        );
     }
 
     #[test]

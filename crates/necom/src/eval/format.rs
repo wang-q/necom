@@ -130,6 +130,30 @@ pub fn format_metrics_row(values: &[Option<f64>]) -> String {
     out
 }
 
+/// Header of the `eval compare` tree-pair table.
+pub const TREE_PAIR_HEADER: &str = "Tree1\tTree2\tRF_Dist\tWRF_Dist\tKF_Dist\n";
+
+/// Render one row of the `eval compare` table.
+///
+/// `i` and `j` are 0-based tree indices as the command iterates them; the table
+/// prints them 1-based, which is what the CLI always did. The three metric
+/// strings come from `phylo::cmp::compute_tree_metrics` already formatted, so
+/// this only assembles the row.
+pub fn format_tree_pair_row(
+    i: usize,
+    j: usize,
+    metrics: &(String, String, String),
+) -> String {
+    format!(
+        "{}\t{}\t{}\t{}\t{}\n",
+        i + 1,
+        j + 1,
+        metrics.0,
+        metrics.1,
+        metrics.2
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -171,5 +195,17 @@ mod tests {
         // -0.0 == 0.0 numerically) and consistent with C printf behavior.
         let values = vec![Some(-0.0), Some(0.0)];
         assert_eq!(format_metrics_row(&values), "-0.000000\t0.000000");
+    }
+
+    #[test]
+    fn test_format_tree_pair_row_is_one_based() {
+        // Indices stay 0-based across the library; only the printed table is
+        // 1-based, which is what the CLI has always emitted.
+        let metrics = ("1".to_string(), "2".to_string(), "3".to_string());
+        assert_eq!(format_tree_pair_row(0, 1, &metrics), "1\t2\t1\t2\t3\n");
+        assert_eq!(
+            TREE_PAIR_HEADER,
+            "Tree1\tTree2\tRF_Dist\tWRF_Dist\tKF_Dist\n"
+        );
     }
 }

@@ -283,3 +283,124 @@ fn test_scan_max_edge_deterministic_across_runs() {
         );
     }
 }
+
+#[test]
+fn test_scan_simple_outfile_matches_stdout() {
+    let nwk = "((A:0.1,B:0.1):0.1,C:0.2);";
+    let temp = Builder::new()
+        .prefix("necom_test_scan_outfile")
+        .tempdir()
+        .unwrap();
+    let nwk_path = temp.path().join("scan_out.nwk");
+    fs::write(&nwk_path, nwk).expect("Failed to write nwk");
+    let nwk_file = nwk_path.to_str().unwrap();
+
+    let out_path = temp.path().join("partitions.tsv");
+    let out_file = out_path.to_str().unwrap();
+
+    let (stdout, _) = NecomCmd::new()
+        .args(&[
+            "cut",
+            "scan-simple",
+            nwk_file,
+            "--height",
+            "--range",
+            "0,0.2,0.1",
+        ])
+        .run();
+
+    let (stdout_with_o, _) = NecomCmd::new()
+        .args(&[
+            "cut",
+            "scan-simple",
+            nwk_file,
+            "--height",
+            "--range",
+            "0,0.2,0.1",
+            "-o",
+            out_file,
+        ])
+        .run();
+
+    assert!(stdout_with_o.is_empty(), "expected no stdout with -o");
+    assert_eq!(
+        fs::read_to_string(out_file).expect("Failed to read partition file"),
+        stdout,
+        "-o output must match stdout byte for byte"
+    );
+}
+
+#[test]
+fn test_scan_simple_outfile_and_stats_out_coexist() {
+    let nwk = "((A:0.1,B:0.1):0.1,C:0.2);";
+    let temp = Builder::new()
+        .prefix("necom_test_scan_two_out")
+        .tempdir()
+        .unwrap();
+    let nwk_path = temp.path().join("scan_two.nwk");
+    fs::write(&nwk_path, nwk).expect("Failed to write nwk");
+    let nwk_file = nwk_path.to_str().unwrap();
+
+    let out_path = temp.path().join("partitions.tsv");
+    let stats_path = temp.path().join("stats.tsv");
+
+    NecomCmd::new()
+        .args(&[
+            "cut",
+            "scan-simple",
+            nwk_file,
+            "--height",
+            "--range",
+            "0,0.2,0.1",
+            "-o",
+            out_path.to_str().unwrap(),
+            "--stats-out",
+            stats_path.to_str().unwrap(),
+        ])
+        .run();
+
+    let partitions = fs::read_to_string(out_path).expect("Failed to read partitions");
+    let stats = fs::read_to_string(stats_path).expect("Failed to read stats");
+    assert!(partitions.starts_with("Group\tClusterID\tSampleID"));
+    assert!(stats.starts_with("Group\tClusters\tSingletons"));
+    assert_ne!(partitions, stats, "-o must not overwrite --stats-out");
+}
+
+#[test]
+fn test_scan_simple_same_outfile_and_stats_out_rejected() {
+    let nwk = "((A:0.1,B:0.1):0.1,C:0.2);";
+    let temp = Builder::new()
+        .prefix("necom_test_scan_same_out")
+        .tempdir()
+        .unwrap();
+    let nwk_path = temp.path().join("same_out.nwk");
+    fs::write(&nwk_path, nwk).expect("Failed to write nwk");
+    let nwk_file = nwk_path.to_str().unwrap();
+
+    let out_path = temp.path().join("both.tsv");
+    let out_file = out_path.to_str().unwrap();
+
+    let (_, stderr) = NecomCmd::new()
+        .args(&[
+            "cut",
+            "scan-simple",
+            nwk_file,
+            "--height",
+            "--range",
+            "0,0.2,0.1",
+            "-o",
+            out_file,
+            "--stats-out",
+            out_file,
+        ])
+        .run_fail();
+
+    assert!(
+        stderr.contains("name the same file"),
+        "expected a same-file error, got: {stderr}"
+    );
+    assert!(
+        !out_path.exists(),
+        "the command must fail before opening the shared file"
+    );
+}

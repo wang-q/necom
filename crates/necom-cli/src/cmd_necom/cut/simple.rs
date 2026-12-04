@@ -76,9 +76,6 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
 /// and threshold value.
 fn detect_method_and_threshold(args: &ArgMatches) -> Result<(&'static str, f64)> {
     if let Some(&k) = args.get_one::<usize>("k") {
-        if k < 1 {
-            anyhow::bail!("k must be a positive integer, got {}", k);
-        }
         return Ok(("k", k as f64));
     }
 

@@ -26,21 +26,15 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
     // Remaining arguments have clap default values, so unwrap is safe.
     let opt_format = crate::libs::args::cluster_format(args)?;
-    let opt_rep = args.get_one::<String>("flat_rep").unwrap().as_str();
+    let opt_rep = args
+        .get_one::<String>("flat_rep")
+        .unwrap()
+        .parse::<necom::clust::FlatRepMode>()?;
     let opt_same = *args.get_one::<f32>("same").unwrap();
     let opt_missing = *args.get_one::<f32>("missing").unwrap();
     let inflation = *args.get_one::<f64>("inflation").unwrap();
     let prune = *args.get_one::<f64>("prune").unwrap();
     let max_iter = *args.get_one::<usize>("max_iter").unwrap();
-    if max_iter == 0 {
-        anyhow::bail!("--max-iter must be greater than 0");
-    }
-    if !opt_same.is_finite() {
-        anyhow::bail!("--same must be a finite number, got {}", opt_same);
-    }
-    if !opt_missing.is_finite() {
-        anyhow::bail!("--missing must be a finite number, got {}", opt_missing);
-    }
     let outfile = crate::libs::args::get_outfile(args);
 
     // 2. Load Matrix (before opening writer so input failures do not
@@ -53,7 +47,8 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let names: Vec<String> = matrix.names().iter().map(|s| s.to_string()).collect();
 
     // 3. Clustering
-    // Mcl::new validates inflation > 1.0 (returns Err otherwise).
+    // Mcl::new validates inflation > 1.0 and set_max_iter rejects 0; neither
+    // check is repeated here.
     let mut mcl = necom::clust::Mcl::new(inflation)?;
     mcl.set_prune_limit(prune)?;
     mcl.set_max_iter(max_iter)?;

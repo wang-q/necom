@@ -1,5 +1,4 @@
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use necom::phylo::tree::Tree;
 use std::io::Write;
 
 /// Build the clap subcommand for topo.
@@ -35,7 +34,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let infile = args
         .get_one::<String>("infile")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
-    let trees = Tree::from_reader(crate::libs::io::reader(infile)?)?;
+    let trees = crate::libs::io::read_trees(infile)?;
 
     let outfile = crate::libs::args::get_outfile(args);
     let mut writer = crate::libs::io::writer(outfile)?;

@@ -33,12 +33,13 @@ mod output;
 mod scoring;
 mod transform;
 
-pub(crate) use condensed::condensed_index;
 pub use condensed::CondensedMatrix;
+pub(crate) use condensed::{condensed_index, condensed_len};
 pub use named::NamedMatrix;
 pub use output::{
-    check_strict_names, extract_common_lower_triangle, write_pair_scores,
-    write_phylip_matrix, write_subset, MatrixFormat, NonFiniteToken,
+    check_strict_names, extract_common_lower_triangle, format_score_table,
+    write_pair_row, write_pair_scores, write_phylip_matrix, write_subset, MatrixFormat,
+    NonFiniteToken, SCORE_TABLE_HEADER,
 };
 pub use scoring::ScoringMatrix;
 pub use transform::{transform_matrix, TransformMethod, TransformSpec};
@@ -65,6 +66,16 @@ pub(crate) fn ensure_finite_fill(same: f32, missing: f32) -> crate::error::Resul
         )));
     }
     Ok(())
+}
+
+/// Whether two scores for the same pair should be reported as conflicting.
+///
+/// `f32`'s `PartialEq` says `NaN != NaN`, so a plain `a != b` would warn on
+/// every duplicate `NaN` pair. `total_cmp` orders `NaN` against `NaN` as equal
+/// while still separating `NaN` from any number, which is what the
+/// last-value-wins readers document.
+pub(crate) fn scores_conflict(a: f32, b: f32) -> bool {
+    a.total_cmp(&b) != std::cmp::Ordering::Equal
 }
 
 /// Parse a 3-column pairwise TSV into `(names, entries)`.

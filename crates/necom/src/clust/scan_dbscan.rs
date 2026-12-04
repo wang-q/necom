@@ -7,7 +7,10 @@ use crate::pairmat::NamedMatrix;
 use crate::scan::ScanRange;
 
 /// Internal metrics for one epsilon value.
+///
+/// `#[non_exhaustive]`: the metric set follows `eval`'s and may grow.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ScanRow {
     /// Epsilon value.
     pub eps: f32,
@@ -188,6 +191,45 @@ fn clusters_to_partition(clusters: &[Vec<usize>], names: &[&str]) -> LabelMap {
     partition
 }
 
+/// Header of the `clust scan-dbscan` summary table.
+pub const SCAN_TABLE_HEADER: &str = "Epsilon\tClusters\tNoise\tSilhouette\tDBIndex\n";
+
+/// Render the `clust scan-dbscan` summary table: header plus one row per
+/// epsilon.
+///
+/// The column layout is documented in `help/clust/scan-dbscan.md`, so the
+/// header and the per-cell formatting live here rather than in the command.
+pub fn format_scan_table(rows: &[ScanRow]) -> String {
+    let mut out = String::with_capacity(SCAN_TABLE_HEADER.len() + rows.len() * 40);
+    out.push_str(SCAN_TABLE_HEADER);
+    for row in rows {
+        out.push_str(&format!(
+            "{}\t{}\t{}\t{}\t{}\n",
+            format_eps(row.eps),
+            row.clusters,
+            row.noise,
+            format_metric(row.silhouette),
+            format_metric(row.db_index)
+        ));
+    }
+    out
+}
+
+/// Format a metric value, emitting `NA` when it has no value.
+fn format_metric(value: Option<f64>) -> String {
+    match value {
+        Some(v) if v.is_finite() => format!("{}", v),
+        _ => "NA".to_string(),
+    }
+}
+
+/// Format an eps value for output using the shortest round-trip form, so that
+/// f32 drift does not leak into the table and tiny positive values never print
+/// as `0`.
+fn format_eps(value: f32) -> String {
+    format!("{}", value)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -220,6 +262,32 @@ mod tests {
         assert!(
             err.to_string().contains("eps criterion"),
             "unexpected message: {err}"
+        );
+    }
+
+    #[test]
+    fn format_scan_table_matches_cli_bytes() {
+        let rows = vec![
+            ScanRow {
+                eps: 0.5,
+                clusters: 3,
+                noise: 1,
+                silhouette: Some(0.25),
+                db_index: None,
+            },
+            ScanRow {
+                eps: 1.0,
+                clusters: 2,
+                noise: 0,
+                silhouette: None,
+                db_index: Some(f64::INFINITY),
+            },
+        ];
+        assert_eq!(
+            format_scan_table(&rows),
+            "Epsilon\tClusters\tNoise\tSilhouette\tDBIndex\n\
+             0.5\t3\t1\t0.25\tNA\n\
+             1\t2\t0\tNA\tNA\n"
         );
     }
 }

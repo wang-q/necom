@@ -50,6 +50,10 @@ sample sets, and internal evaluation requires every partition sample to be prese
 matrix, tree, or coordinate file. These checks prevent silent sample dropping and metrics computed
 over the wrong sample set.
 
+`--tree` takes exactly one tree: a multi-tree file fails with `expected exactly one tree, found N`,
+because a single internal evaluation needs one distance source. Use `eval replicate` or
+`eval compare` for multi-tree input.
+
 See [`docs/eval-partition.md`](eval-partition.md) for detailed metric definitions and the selection
 guide.
 
@@ -211,6 +215,10 @@ primary-subject difference. This is intentional but can be confusing:
 
 The option always refers to the *auxiliary* input. When in doubt, identify which input is the
 positional argument — that is the subject of the evaluation.
+
+The auxiliary inputs do not all accept the same number of trees: `eval partition --tree` reads a
+single tree (`expected exactly one tree, found N` otherwise), while `eval compare` and
+`eval replicate` loop over every tree in the file.
 
 ---
 ## History

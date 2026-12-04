@@ -147,12 +147,16 @@ be filled with `--missing` and self-pairs with `--same`.
 #### `necom mat to-pair`
 
 Flatten a PHYLIP matrix into a three-column pairwise TSV (`A B distance`), emitting the lower
-triangle including the diagonal. Non-finite values are written as `NA`, which the pair reader does
-not accept: a round trip through `mat from-pair` turns them into the `--missing` default.
+triangle including the diagonal. The input must be finite: a `NaN` or `inf` cell is rejected with an
+error naming the pair. `NA` is still emitted by the library writer when a matrix built through the
+API carries a non-finite value, but no CLI input path can produce one.
 
 #### `necom mat format`
 
-Convert a PHYLIP matrix into another PHYLIP variant while preserving all distance values.
+Convert a PHYLIP matrix into another PHYLIP variant while preserving all distance values. With
+`--input-format pair`, the input is a pairwise TSV instead (`--same` / `--missing` fill the diagonal
+and absent pairs); the output is still PHYLIP, with diagonal values taken from `--same` (default
+`0`).
 
 - `--format full` (default): full square matrix with original names.
 - `--format lower`: lower-triangular matrix without diagonal values.
@@ -163,12 +167,16 @@ Convert a PHYLIP matrix into another PHYLIP variant while preserving all distanc
 
 #### `necom mat subset`
 
-Extract a PHYLIP submatrix in the order of a given ID list.
+Extract a PHYLIP submatrix in the order of a given ID list. Accepts a pairwise TSV with
+`--input-format pair` (`--same` / `--missing` fill the diagonal and absent pairs).
 
 #### `necom mat compare`
 
 Compare two matrices on their common IDs using correlation, error, or distance metrics. Multiple
-`--method` values can be comma-separated.
+`--method` values can be comma-separated. Both inputs share one `--input-format` (with
+`--input-format pair`, `--same` / `--missing` apply to both). With pair input, pairs absent from the
+file are filled with `--missing` (default `1.0`) and take part in the comparison — they are not
+skipped.
 
 #### `necom mat transform`
 
@@ -243,11 +251,15 @@ sequence identity probability to evolutionary distance.
 
 - Diagonal information is preserved so that `--normalize` can use self-scores. If the input lacks
   diagonal values, `--normalize` will not work correctly.
-- `log` of `NaN` propagates `NaN` for both off-diagonal and diagonal values.
+- `log` of `NaN` propagates `NaN` for both off-diagonal and diagonal values. This applies to
+  matrices built through the library API (`set`, `set_diags`); CLI input is always finite, so the
+  NaN branch is unreachable from the command line.
 - `log` of 0 or negative off-diagonal values produces `Inf`; non-positive diagonal values become
   `0`.
 - `--normalize` warns when diagonal values are `NaN` or `Inf` and treats them as zero for that row
-  and column.
+  and column. As above, only library-built matrices can carry such diagonals.
+- Non-finite **output** is allowed and cannot be read back: every reader rejects it. `mat transform`
+  warns with the number of affected cells.
 
 #### Future Work
 

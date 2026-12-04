@@ -74,16 +74,6 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .get_one::<f32>("offset")
         .context("missing required argument: offset")?;
     let normalize = args.get_flag("normalize");
-    let format = args
-        .get_one::<String>("mat_input_format")
-        .context("missing required argument: mat_input_format")?
-        .as_str();
-    let opt_same = *args
-        .get_one::<f32>("same")
-        .context("missing required argument: same")?;
-    let opt_missing = *args
-        .get_one::<f32>("missing")
-        .context("missing required argument: missing")?;
 
     // Warn when --max-val / --scale / --offset are explicitly provided but the
     // selected --op does not use them, mirroring the --same / --missing warning
@@ -119,40 +109,9 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         );
     }
 
-    // Load and Transform the matrix before opening the writer so input-loading
-    // (and transform) failures do not truncate an existing outfile.
-    let matrix = if format == "pair" {
-        necom::pairmat::NamedMatrix::from_pair_scores_reader(
-            crate::libs::io::reader(infile)?,
-            opt_same,
-            opt_missing,
-        )?
-    } else {
-        // --same / --missing only apply to pairwise input; warn if the user
-        // explicitly provided them with PHYLIP input so the silent ignore
-        // does not surprise them.
-        let same_cli = args
-            .value_source("same")
-            .map(|s| s == ValueSource::CommandLine)
-            .unwrap_or(false);
-        let missing_cli = args
-            .value_source("missing")
-            .map(|s| s == ValueSource::CommandLine)
-            .unwrap_or(false);
-        if same_cli {
-            log::warn!(
-                "--same is ignored with --input-format phylip (diagonals are read from the input)"
-            );
-        }
-        if missing_cli {
-            log::warn!(
-                "--missing is ignored with --input-format phylip (all pairs are read from the input)"
-            );
-        }
-        necom::pairmat::NamedMatrix::from_relaxed_phylip_reader(
-            crate::libs::io::reader(infile)?,
-        )?
-    };
+    // Load the matrix before opening the writer so input-loading (and
+    // transform) failures do not truncate an existing outfile.
+    let matrix = crate::libs::matrix::read_named_matrix(args, infile)?;
 
     let spec = necom::pairmat::TransformSpec::new(op)
         .with_max_val(max_val)

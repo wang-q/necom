@@ -14,6 +14,7 @@ Notes:
     * `exp`: `val = exp(-val)` (input diagonals of `0` produce output diagonals of `1.0`).
     * `square`: `val = val * val`.
     * `sqrt`: `val = sqrt(val)` (negative values produce `NaN`).
+* The input must be finite: a `NaN` or `inf` cell is rejected with an error naming the pair. Non-finite **output** is still allowed (see `log` and `sqrt` above), but no `necom` reader accepts it; the command warns with the number of affected cells.
 * Useful for converting similarity matrices to distance matrices.
 * Use `--normalize` to normalize based on diagonal elements before transformation: `x_norm(i, j) = x(i, j) / sqrt(x(i, i) * x(j, j))`.
     * `--normalize` requires diagonal data in the input; if absent, every diagonal is treated as `0.0`, so off-diagonal values become `0.0` before the selected `--op` is applied.

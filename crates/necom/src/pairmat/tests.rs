@@ -286,15 +286,12 @@ fn test_transform_log_non_positive() {
 
 #[test]
 fn test_transform_log_nan_propagated() {
-    use std::io::Write;
+    // Built in memory: readers reject non-finite input (D4), but the transform
+    // contract still has to propagate NaN for matrices built through the API.
+    let names = vec!["A".to_string(), "B".to_string()];
+    let mut matrix = NamedMatrix::new_from_values(names, vec![f32::NAN]).unwrap();
+    matrix.set_diags(vec![f32::NAN, f32::NAN]).unwrap();
 
-    let mut tmp = tempfile::NamedTempFile::new().unwrap();
-    // Full matrix with NaN diagonal and off-diagonal values.
-    writeln!(tmp, "2").unwrap();
-    writeln!(tmp, "A nan nan").unwrap();
-    writeln!(tmp, "B nan nan").unwrap();
-
-    let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
     let transformed =
         super::transform_matrix(&matrix, TransformSpec::new(TransformMethod::Log))
             .unwrap();
@@ -307,16 +304,14 @@ fn test_transform_log_nan_propagated() {
 
 #[test]
 fn test_transform_normalize_warns_non_finite_diags() {
-    use std::io::Write;
+    // In-memory construction: a non-finite diagonal is still accepted by
+    // `set_diags` and must be treated as zero by `--normalize`.
+    let names = vec!["A".to_string(), "B".to_string(), "C".to_string()];
+    let mut matrix = NamedMatrix::new_from_values(names, vec![0.5, 0.5, 0.5]).unwrap();
+    matrix
+        .set_diags(vec![f32::INFINITY, f32::NAN, 1.0])
+        .unwrap();
 
-    let mut tmp = tempfile::NamedTempFile::new().unwrap();
-    // Full 3x3 with one Inf diagonal and one NaN diagonal.
-    writeln!(tmp, "3").unwrap();
-    writeln!(tmp, "A inf 0.5 0.5").unwrap();
-    writeln!(tmp, "B 0.5 nan 0.5").unwrap();
-    writeln!(tmp, "C 0.5 0.5 1.0").unwrap();
-
-    let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
     let transformed = super::transform_matrix(
         &matrix,
         TransformSpec::new(TransformMethod::Linear).with_normalize(true),
@@ -521,32 +516,41 @@ fn test_from_relaxed_phylip_asymmetric_nan() {
 }
 
 #[test]
-fn test_from_relaxed_phylip_symmetric_nan() {
+fn test_from_relaxed_phylip_symmetric_nan_rejected() {
     use std::io::Write;
 
     let mut tmp = tempfile::NamedTempFile::new().unwrap();
-    // Full 2x2: both sides are NaN — this is symmetric and should be accepted.
+    // Full 2x2: both sides are NaN. Symmetric, but still not a usable distance:
+    // the reader rejects non-finite cells as a whole-input error (D4).
     writeln!(tmp, "2").unwrap();
     writeln!(tmp, "A 0.0 nan").unwrap();
     writeln!(tmp, "B nan 0.0").unwrap();
 
-    let matrix = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap()).unwrap();
-    assert!(matrix.get_by_name("A", "B").unwrap().is_nan());
+    let err = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap())
+        .expect_err("non-finite cell must be rejected");
+    assert!(
+        err.to_string().contains("not finite"),
+        "expected a non-finite error, got: {err}"
+    );
 }
 
 #[test]
-fn test_from_pair_scores_duplicate_nan_no_warn() {
+fn test_from_pair_scores_duplicate_nan_rejected() {
     use std::io::Write;
 
     let mut tmp = tempfile::NamedTempFile::new().unwrap();
-    // Duplicate pair (A,B) both with NaN: NaN == NaN via total_cmp, so no
-    // "conflicting" warning should be emitted. Last value (NaN) is used.
+    // Duplicate pair (A,B) both NaN: no conflict warning (`total_cmp` treats
+    // NaN == NaN as equal; see `scores_conflict`), but the shared value is
+    // still non-finite, so the load fails.
     writeln!(tmp, "A\tB\tnan").unwrap();
     writeln!(tmp, "A\tB\tnan").unwrap();
 
-    let matrix =
-        NamedMatrix::from_pair_scores(tmp.path().to_str().unwrap(), 0.0, 1.0).unwrap();
-    assert!(matrix.get_by_name("A", "B").unwrap().is_nan());
+    let err = NamedMatrix::from_pair_scores(tmp.path().to_str().unwrap(), 0.0, 1.0)
+        .expect_err("non-finite score must be rejected");
+    assert!(
+        err.to_string().contains("not finite"),
+        "expected a non-finite error, got: {err}"
+    );
 }
 
 #[test]
@@ -561,6 +565,9 @@ fn test_from_pair_scores_duplicate_nan_vs_finite_warns() {
 
     let matrix =
         NamedMatrix::from_pair_scores(tmp.path().to_str().unwrap(), 0.0, 1.0).unwrap();
+    // The NaN is overwritten by 0.5 before validation runs, so the matrix is
+    // finite and accepted. That is a consequence of last-value-wins, not a
+    // second non-finite path: a NaN that survives to the end is rejected.
     assert_eq!(matrix.get_by_name("A", "B"), Some(0.5));
 }
 
@@ -1109,19 +1116,21 @@ fn test_scoring_matrix_from_pair_scores_empty_name() {
 }
 
 #[test]
-fn test_scoring_matrix_from_pair_scores_duplicate_nan_no_warn() {
+fn test_scoring_matrix_from_pair_scores_duplicate_nan_rejected() {
     use std::io::Write;
 
     let mut tmp = tempfile::NamedTempFile::new().unwrap();
-    // Duplicate pair (A,B) both with NaN: NaN == NaN via total_cmp, so no
-    // spurious "conflicting" warning. Last value (NaN) is used.
+    // Duplicate pair (A,B) both NaN: no conflict warning (`total_cmp` in
+    // `scores_conflict`), but a surviving non-finite value is still an error.
     writeln!(tmp, "A\tB\tnan").unwrap();
     writeln!(tmp, "A\tB\tnan").unwrap();
 
-    let (matrix, _names) =
-        ScoringMatrix::from_pair_scores(tmp.path().to_str().unwrap(), 0.0, -1.0)
-            .unwrap();
-    assert!(matrix.get(0, 1).unwrap().is_nan());
+    let err = ScoringMatrix::from_pair_scores(tmp.path().to_str().unwrap(), 0.0, -1.0)
+        .expect_err("non-finite score must be rejected");
+    assert!(
+        err.to_string().contains("not finite"),
+        "expected a non-finite error, got: {err}"
+    );
 }
 
 #[test]
@@ -1418,4 +1427,124 @@ fn test_write_pair_scores_error_token_writes_nothing() {
         "got {err}"
     );
     assert!(buf.is_empty(), "a failed write must not emit half a file");
+}
+
+#[test]
+fn test_scores_conflict_treats_nan_as_equal() {
+    // Readers resolve duplicate pairs last-value-wins and only warn when the
+    // two values disagree. `total_cmp` makes NaN == NaN, so a repeated NaN is
+    // silent while NaN vs a number warns. Without this test the rule has no
+    // coverage: duplicate-NaN inputs are now rejected before any output.
+    assert!(!super::scores_conflict(f32::NAN, f32::NAN));
+    assert!(super::scores_conflict(f32::NAN, 0.5));
+    assert!(super::scores_conflict(0.5, f32::NAN));
+    assert!(!super::scores_conflict(0.5, 0.5));
+    assert!(super::scores_conflict(0.5, 0.6));
+    assert!(!super::scores_conflict(f32::INFINITY, f32::INFINITY));
+}
+
+#[test]
+fn test_from_relaxed_phylip_symmetric_inf_rejected() {
+    use std::io::Write;
+
+    let mut tmp = tempfile::NamedTempFile::new().unwrap();
+    writeln!(tmp, "2").unwrap();
+    writeln!(tmp, "A 0.0 inf").unwrap();
+    writeln!(tmp, "B inf 0.0").unwrap();
+
+    let err = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap())
+        .expect_err("infinite cell must be rejected");
+    assert!(
+        err.to_string()
+            .contains("matrix cell ('A', 'B') is not finite"),
+        "expected the offending pair to be named, got: {err}"
+    );
+}
+
+#[test]
+fn test_from_relaxed_phylip_nan_diagonal_rejected() {
+    use std::io::Write;
+
+    let mut tmp = tempfile::NamedTempFile::new().unwrap();
+    // Lower-triangular with diagonal: the NaN sits on the diagonal, which lives
+    // in a separate field and is only readable after `set_diags`.
+    writeln!(tmp, "2").unwrap();
+    writeln!(tmp, "A nan").unwrap();
+    writeln!(tmp, "B 0.5 0.0").unwrap();
+
+    let err = NamedMatrix::from_relaxed_phylip(tmp.path().to_str().unwrap())
+        .expect_err("non-finite diagonal must be rejected");
+    assert!(
+        err.to_string()
+            .contains("matrix cell ('A', 'A') is not finite"),
+        "expected the diagonal cell to be named, got: {err}"
+    );
+}
+
+#[test]
+fn test_from_pair_scores_nan_names_the_cell() {
+    use std::io::Write;
+
+    let mut tmp = tempfile::NamedTempFile::new().unwrap();
+    writeln!(tmp, "A\tB\t0.1").unwrap();
+    writeln!(tmp, "B\tC\tinf").unwrap();
+
+    let err = NamedMatrix::from_pair_scores(tmp.path().to_str().unwrap(), 0.0, 1.0)
+        .expect_err("non-finite score must be rejected");
+    assert!(
+        err.to_string()
+            .contains("matrix cell ('B', 'C') is not finite"),
+        "expected the offending pair to be named, got: {err}"
+    );
+}
+
+#[test]
+fn test_scoring_matrix_from_pair_scores_nan_names_the_cell() {
+    use std::io::Write;
+
+    let mut tmp = tempfile::NamedTempFile::new().unwrap();
+    writeln!(tmp, "A\tB\t0.1").unwrap();
+    writeln!(tmp, "C\tA\tnan").unwrap();
+
+    let err = ScoringMatrix::from_pair_scores(tmp.path().to_str().unwrap(), 0.0, 1.0)
+        .expect_err("non-finite score must be rejected");
+    assert!(
+        err.to_string()
+            .contains("matrix cell ('A', 'C') is not finite"),
+        "expected the offending pair to be named, got: {err}"
+    );
+}
+
+#[test]
+fn test_set_still_accepts_non_finite_values() {
+    // D4 draws the line at the file readers: construction APIs keep the
+    // documented contract of storing whatever they are given.
+    let mut matrix = NamedMatrix::new(vec!["A".to_string(), "B".to_string()]).unwrap();
+    matrix.set(0, 1, f32::NAN).unwrap();
+    matrix.set_diags(vec![f32::INFINITY, 0.0]).unwrap();
+    assert!(matrix.get(0, 1).unwrap().is_nan());
+    assert!(matrix.get(0, 0).unwrap().is_infinite());
+}
+
+#[test]
+fn test_format_score_table_matches_cli_bytes() {
+    // Snapshot of the `mat compare` table: header, six decimals, `NA` for a
+    // non-finite score.
+    let rows = [
+        ("pearson", 0.987_654_3_f32),
+        ("mae", 0.25),
+        ("euclid", f32::NAN),
+    ];
+    assert_eq!(
+        super::format_score_table(&rows),
+        "Method\tScore\npearson\t0.987654\nmae\t0.250000\neuclid\tNA\n"
+    );
+}
+
+#[test]
+fn test_write_pair_row_matches_from_vector_bytes() {
+    let mut buf = String::new();
+    super::write_pair_row(&mut buf, "A", "B", 0.5);
+    super::write_pair_row(&mut buf, "B", "C", f32::NAN);
+    assert_eq!(buf, "A\tB\t0.500000\nB\tC\tNaN\n");
 }

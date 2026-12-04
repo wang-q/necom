@@ -1,6 +1,6 @@
 use anyhow::Context;
 use clap::{builder, Arg, ArgAction, ArgGroup, ArgMatches, Command, Id};
-use necom::phylo::tree::{algo, SortOrder, Tree};
+use necom::phylo::tree::{algo, SortOrder};
 use std::collections::HashSet;
 use std::io::Write;
 
@@ -93,7 +93,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let infile = args
         .get_one::<String>("infile")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
-    let mut trees = Tree::from_reader(crate::libs::io::reader(infile)?)?;
+    let mut trees = crate::libs::io::read_trees(infile)?;
 
     let mut names = vec![];
     if args.contains_id("name_list") {

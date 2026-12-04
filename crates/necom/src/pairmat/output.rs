@@ -254,8 +254,11 @@ pub fn extract_common_lower_triangle(
     }
 
     let n = common_names.len();
-    let mut values1 = Vec::with_capacity(n * (n - 1) / 2);
-    let mut values2 = Vec::with_capacity(n * (n - 1) / 2);
+    // Capacity only, so `unwrap_or(0)` is right: an overflowing pair count
+    // cannot be allocated anyway, and the vectors grow as pairs are pushed.
+    let capacity = super::condensed_len(n).unwrap_or(0);
+    let mut values1 = Vec::with_capacity(capacity);
+    let mut values2 = Vec::with_capacity(capacity);
 
     for (i, &(i1, i2)) in indices.iter().enumerate() {
         for &(j1, j2) in indices.iter().take(i) {
@@ -332,4 +335,38 @@ pub fn write_pair_scores<W: Write>(
         }
     }
     Ok(())
+}
+
+/// Header of the `mat compare` score table.
+pub const SCORE_TABLE_HEADER: &str = "Method\tScore\n";
+
+/// Render the `mat compare` score table: header plus one `method\tscore` row.
+///
+/// Non-finite scores are written as `NA`, and finite ones with six decimals.
+/// That is the same scalar convention as
+/// [`crate::eval::format::format_metrics_row`]; the two cannot share code
+/// because that one takes `f64` values and lives above `pairmat`, while this
+/// takes the `f32` scores the comparison functions return.
+pub fn format_score_table(rows: &[(&str, f32)]) -> String {
+    let mut out = String::with_capacity(SCORE_TABLE_HEADER.len() + rows.len() * 16);
+    out.push_str(SCORE_TABLE_HEADER);
+    for &(method, score) in rows {
+        if score.is_finite() {
+            out.push_str(&format!("{method}\t{score:.6}\n"));
+        } else {
+            out.push_str(&format!("{method}\tNA\n"));
+        }
+    }
+    out
+}
+
+/// Append one `name1\tname2\tscore` row of a pair table.
+///
+/// The row carries no header: `mat from-vector` output is a bare edge list.
+/// Appending into a caller-owned buffer keeps the parallel writer's per-row
+/// allocation down, which is why this does not return a `String` like the
+/// table formatters do.
+pub fn write_pair_row(out: &mut String, name1: &str, name2: &str, score: f32) {
+    use std::fmt::Write as _;
+    let _ = writeln!(out, "{name1}\t{name2}\t{score:.6}");
 }

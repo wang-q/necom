@@ -1,7 +1,5 @@
-use anyhow::Context;
 use clap::{Arg, ArgAction, ArgMatches, Command};
 use necom::phylo::tree::Tree;
-use std::collections::BTreeSet;
 use std::io::Write;
 
 /// Build the clap subcommand for compare.
@@ -26,48 +24,39 @@ pub fn make_subcommand() -> Command {
         )
         .arg(crate::libs::args::outfile_arg())
 }
-/// Build a sorted set of leaf names for `tree`, bailing on unnamed or
-/// duplicate leaves. Used by [`validate_leaf_consistency`] to pre-check leaf
-/// sets before the writer is opened, so that mismatches do not leave a
-/// partial output file behind.
-fn canonical_leaf_set(tree: &Tree) -> anyhow::Result<BTreeSet<String>> {
-    let mut names = BTreeSet::new();
-    for name in tree.leaf_names() {
-        let name =
-            name.ok_or_else(|| anyhow::anyhow!("tree contains an unnamed leaf"))?;
-        if !names.insert(name.to_string()) {
-            anyhow::bail!("duplicate leaf name: {}", name);
-        }
-    }
-    Ok(names)
-}
-
-/// Validate that all trees in `trees` share the same leaf set.
+/// Validate that all trees share the same leaf set before any output exists.
 ///
 /// `compute_tree_metrics` requires exact leaf-set equality for every pair.
-/// Running this check upfront (before the writer is opened) avoids writing a
-/// partial output file (header + some rows) when a later pair fails.
-fn validate_leaf_consistency(trees: &[Tree], label: &str) -> anyhow::Result<()> {
-    if trees.len() < 2 {
-        return Ok(());
-    }
-    let first = canonical_leaf_set(&trees[0])
-        .with_context(|| format!("invalid leaves in tree 1 of {}", label))?;
-    for (i, t) in trees.iter().enumerate().skip(1) {
-        let here = canonical_leaf_set(t)
-            .with_context(|| format!("invalid leaves in tree {} of {}", i + 1, label))?;
-        if here != first {
-            let only_here: Vec<_> = here.difference(&first).collect();
-            let only_first: Vec<_> = first.difference(&here).collect();
-            anyhow::bail!(
-                "tree {} in {} has a different leaf set from tree 1: only here {:?}, only in first {:?}",
-                i + 1,
-                label,
-                only_here,
-                only_first
-            );
-        }
-    }
+/// Running the check upfront avoids writing a partial output file (header plus
+/// some rows) when a later pair fails. Both files are checked in one pass: the
+/// per-file loops only compared each file against its own first tree, so a
+/// cross-file mismatch surfaced later, mid-write.
+fn validate_leaf_consistency(
+    trees1: &[Tree],
+    trees2: &[Tree],
+    second_label: Option<&str>,
+) -> anyhow::Result<()> {
+    let labels1: Vec<String> = (1..=trees1.len())
+        .map(|i| format!("tree {i} in first input file"))
+        .collect();
+    let mut labelled: Vec<(&str, &Tree)> = labels1
+        .iter()
+        .map(String::as_str)
+        .zip(trees1.iter())
+        .collect();
+
+    let labels2: Vec<String> = match second_label {
+        Some(label) => (1..=trees2.len())
+            .map(|i| format!("tree {i} in {label}"))
+            .collect(),
+        None => Vec::new(),
+    };
+    labelled.extend(labels2.iter().map(String::as_str).zip(trees2.iter()));
+
+    necom::phylo::tree::support::leaf_map_for_trees(
+        &labelled,
+        "tree 1 in first input file",
+    )?;
     Ok(())
 }
 
@@ -82,11 +71,11 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         Some(infile.as_str()),
         compare_file.map(|s| s.as_str()),
     ])?;
-    let trees1 = crate::libs::io::read_trees(infile)?;
+    let trees1 = crate::libs::io::read_trees_allow_empty(infile)?;
 
     // 2. Load second file (if provided) or self-compare against trees1
     let trees2_owned: Vec<Tree> = if let Some(f2) = compare_file {
-        crate::libs::io::read_trees(f2)?
+        crate::libs::io::read_trees_allow_empty(f2)?
     } else {
         Vec::new()
     };
@@ -118,29 +107,12 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     // Pre-validate leaf-set consistency across all trees that will be
     // compared. `compute_tree_metrics` requires exact leaf-set equality; doing
     // this check before opening the writer avoids leaving a partial output
-    // file (header + some rows) when a later pair mismatches.
-    validate_leaf_consistency(&trees1, "first input file")?;
-    if compare_file.is_some() {
-        validate_leaf_consistency(trees2, "second input file")?;
-        // Cross-file: every tree in file1 must also share the leaf set with
-        // every tree in file2. Since each file is internally consistent
-        // (checked above), comparing the first tree of each file is enough.
-        if !trees1.is_empty() && !trees2.is_empty() {
-            let l1 = canonical_leaf_set(&trees1[0])
-                .with_context(|| "invalid leaves in tree 1 of first input file")?;
-            let l2 = canonical_leaf_set(&trees2[0])
-                .with_context(|| "invalid leaves in tree 1 of second input file")?;
-            if l1 != l2 {
-                let only_l1: Vec<_> = l1.difference(&l2).collect();
-                let only_l2: Vec<_> = l2.difference(&l1).collect();
-                anyhow::bail!(
-                    "leaf sets differ between input files: only in first {:?}, only in second {:?}",
-                    only_l1,
-                    only_l2
-                );
-            }
-        }
-    }
+    // file (header + some rows) when a later pair mismatches. Both files go
+    // through one pass so a cross-file mismatch is reported per tree instead
+    // of only for the first tree of each side.
+    let second_label = compare_file.as_ref().map(|_| "second input file");
+    let second_trees: &[Tree] = if compare_file.is_some() { trees2 } else { &[] };
+    validate_leaf_consistency(&trees1, second_trees, second_label)?;
 
     // 3. Output writer
     let outfile = crate::libs::args::get_outfile(args);
@@ -148,18 +120,21 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     let include_trivial = args.get_flag("include_trivial");
 
-    // 4. Compare
-    // Header
-    writeln!(writer, "Tree1\tTree2\tRF_Dist\tWRF_Dist\tKF_Dist")?;
+    // 4. Compare. The header and the row layout live in `eval::format`; the
+    // metrics come back already formatted, so this streams one row at a time
+    // instead of collecting the whole table (N=5000 trees is millions of rows).
+    writer.write_all(necom::eval::TREE_PAIR_HEADER.as_bytes())?;
 
     // Single-file mode: skip self-comparisons (j == i) and duplicate pairs
     // (j < i) since RF is symmetric. Two-file mode: full cross comparison.
     for (i, t1) in trees1.iter().enumerate() {
         let start_j = if compare_file.is_some() { 0 } else { i + 1 };
         for (j, t2) in trees2.iter().enumerate().skip(start_j) {
-            let (rf, wrf, kf) =
+            let metrics =
                 necom::phylo::cmp::compute_tree_metrics(t1, t2, include_trivial)?;
-            writeln!(writer, "{}\t{}\t{}\t{}\t{}", i + 1, j + 1, rf, wrf, kf)?;
+            writer.write_all(
+                necom::eval::format_tree_pair_row(i, j, &metrics).as_bytes(),
+            )?;
         }
     }
 

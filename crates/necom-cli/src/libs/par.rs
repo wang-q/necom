@@ -12,8 +12,30 @@ use rayon::ThreadPool;
 use std::io::Write;
 use std::thread::JoinHandle;
 
+/// Error text shared by [`resolve_parallel`] and [`spawn_writer_and_pool`].
+const PARALLEL_MIN_MESSAGE: &str = "--parallel must be >= 1";
+
+/// Read `--parallel` and reject zero.
+///
+/// Both this function and [`spawn_writer_and_pool`] enforce the bound: the
+/// command needs the thread count, and the pool builder is reachable on its
+/// own. They share one message constant so the two cannot drift apart.
+pub fn resolve_parallel(args: &clap::ArgMatches) -> anyhow::Result<usize> {
+    let threads = *args
+        .get_one::<usize>("parallel")
+        .context("missing required argument: parallel")?;
+    if threads == 0 {
+        anyhow::bail!(PARALLEL_MIN_MESSAGE);
+    }
+    Ok(threads)
+}
+
 /// Spawn a writer thread draining a channel and create a local rayon pool with
 /// `num_threads`. Returns the sender, the writer join handle, and the pool.
+///
+/// `num_threads` must be at least 1. Callers get it from [`resolve_parallel`];
+/// this function re-checks zero so a direct caller fails instead of handing a
+/// broken pool to rayon.
 ///
 /// A local `ThreadPool` is used instead of `build_global` so that the command
 /// can be invoked multiple times in the same process (e.g. parallel tests)
@@ -27,7 +49,7 @@ pub fn spawn_writer_and_pool(
     ThreadPool,
 )> {
     if num_threads == 0 {
-        anyhow::bail!("--parallel must be >= 1");
+        anyhow::bail!(PARALLEL_MIN_MESSAGE);
     }
 
     let (sender, receiver) = crossbeam_channel::bounded::<String>(256);
@@ -123,4 +145,18 @@ pub fn par_run_pairs<E, F>(
             }
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn spawn_writer_and_pool_rejects_zero_threads() {
+        let err = spawn_writer_and_pool("stdout", 0).unwrap_err();
+        assert!(
+            err.to_string().contains("--parallel must be >= 1"),
+            "unexpected error: {err}"
+        );
+    }
 }

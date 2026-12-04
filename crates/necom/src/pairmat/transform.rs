@@ -289,5 +289,25 @@ pub fn transform_matrix(
     }
     result.set_diags(new_diags)?;
 
+    // The transform itself is contractual: `log` of a non-positive value is
+    // `+Infinity`, `sqrt` of a negative value is `NaN` (documented in
+    // `docs/mat.md`). But the output cannot be read back — every reader now
+    // rejects non-finite cells — so say so instead of failing (D4a).
+    let non_finite = (0..size)
+        .flat_map(|i| ((i + 1)..size).map(move |j| (i, j)))
+        .filter(|&(i, j)| !result.get(i, j).unwrap_or(0.0).is_finite())
+        .count()
+        + result
+            .diags()
+            .unwrap_or(&[])
+            .iter()
+            .filter(|d| !d.is_finite())
+            .count();
+    if non_finite > 0 {
+        log::warn!(
+            "output has {non_finite} non-finite cell(s); necom readers reject them"
+        );
+    }
+
     Ok(result)
 }

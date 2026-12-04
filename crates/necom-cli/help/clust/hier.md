@@ -4,6 +4,7 @@ Input:
 
 * A PHYLIP format distance matrix (strict or relaxed).
 * For pairwise list input (`name1\tname2\tdist`), use `necom mat to-phylip` first.
+* Non-finite values (`NaN`, `inf`) are rejected with an error naming the cell, diagonal included.
 
 Output:
 

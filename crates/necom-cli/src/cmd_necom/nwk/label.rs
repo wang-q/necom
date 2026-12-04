@@ -1,6 +1,5 @@
 use anyhow::Context;
 use clap::{builder::PossibleValue, Arg, ArgAction, ArgMatches, Command};
-use necom::phylo::tree::Tree;
 use necom::phylo::NodeId;
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -55,10 +54,9 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let infile = args
         .get_one::<String>("infile")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
-    let trees = Tree::from_reader(crate::libs::io::reader(infile)?)?;
-    if trees.is_empty() {
-        return Ok(());
-    }
+    // `read_trees` rejects an empty input, so the batch loop below always
+    // runs at least once; there is no "processed nothing" success path.
+    let trees = crate::libs::io::read_trees(infile)?;
     let mut columns = vec![];
     if args.contains_id("extra_column") {
         for column in args

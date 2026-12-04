@@ -1,6 +1,6 @@
 use clap::{Arg, ArgMatches, Command};
 use necom::eval::{
-    ensure_aligned, ensure_covered, load_batch_partitions_from_reader,
+    ensure_aligned, ensure_covered, ensure_non_empty, load_batch_partitions_from_reader,
     load_partition_from_reader, remove_singletons, retain_reference, run_batch,
     run_single, Coordinates, EvalTarget, LabelMap, PartitionFormat, TreeDistance,
 };
@@ -8,18 +8,6 @@ use necom::pairmat::NamedMatrix;
 use necom::phylo::tree::Tree;
 use std::collections::HashSet;
 use std::io::Write;
-
-/// Verify that `partition` is not empty.
-///
-/// This is deliberately not folded into `ensure_covered`: coverage asks
-/// "is every sample present in the source", which an empty partition satisfies
-/// vacuously. The two failures need different fixes.
-fn ensure_non_empty(partition: &LabelMap, context: &str) -> anyhow::Result<()> {
-    if partition.is_empty() {
-        anyhow::bail!("{} is empty (no samples found)", context);
-    }
-    Ok(())
-}
 
 /// Evaluation targets loaded from `--other`, `--matrix`, `--tree`, `--coords`.
 ///
@@ -84,11 +72,7 @@ fn resolve_other_format(
 
 /// Load a tree file that must contain exactly one tree.
 fn load_single_tree(path: &str) -> anyhow::Result<Tree> {
-    let mut trees = Tree::from_reader(crate::libs::io::reader(path)?)?;
-    if trees.len() != 1 {
-        anyhow::bail!("Tree file must contain exactly one tree.");
-    }
-    Ok(trees.remove(0))
+    crate::libs::io::read_single_tree(path)
 }
 
 /// Load every evaluation target and check that each partition in `partitions`

@@ -31,15 +31,18 @@ pub fn make_subcommand() -> Command {
             Arg::new("matrix1")
                 .required(true)
                 .index(1)
-                .help("First PHYLIP matrix file"),
+                .help("First PHYLIP matrix or pairwise TSV file"),
         )
         .arg(
             Arg::new("matrix2")
                 .required(true)
                 .index(2)
-                .help("Second PHYLIP matrix file"),
+                .help("Second PHYLIP matrix or pairwise TSV file"),
         )
         .arg(crate::libs::args::mat_method_arg(method_help))
+        .arg(crate::libs::args::matrix_input_format_arg())
+        .arg(crate::libs::args::same_arg("0.0"))
+        .arg(crate::libs::args::missing_arg("1.0"))
         .arg(crate::libs::args::outfile_arg())
 }
 /// Execute the compare command.
@@ -90,12 +93,20 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // Load matrices first so input-loading failures do not truncate an
     // existing outfile when `-o` points to a real file.
-    let matrix1 = necom::pairmat::NamedMatrix::from_relaxed_phylip_reader(
-        crate::libs::io::reader(matrix1_file)?,
-    )?;
-    let matrix2 = necom::pairmat::NamedMatrix::from_relaxed_phylip_reader(
-        crate::libs::io::reader(matrix2_file)?,
-    )?;
+    // One `--input-format` / `--same` / `--missing` set applies to both sides:
+    // comparing a PHYLIP file against a pair table is rare enough that a second
+    // set of switches would cost more than it explains. Reading both through
+    // one helper also emits the "flag ignored" warning only once.
+    let infiles = vec![matrix1_file.to_string(), matrix2_file.to_string()];
+    let mut matrices = crate::libs::matrix::read_named_matrices(args, &infiles)?;
+    // The helper returns one matrix per input; if that contract ever changes,
+    // name the missing file instead of panicking on a user-supplied path.
+    let matrix2 = matrices
+        .pop()
+        .ok_or_else(|| anyhow::anyhow!("failed to read '{}'", matrix2_file))?;
+    let matrix1 = matrices
+        .pop()
+        .ok_or_else(|| anyhow::anyhow!("failed to read '{}'", matrix1_file))?;
 
     // Report sequence counts
     log::info!(
@@ -113,23 +124,14 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let outfile = crate::libs::args::get_outfile(args);
     let mut writer = crate::libs::io::writer(outfile)?;
 
-    // Write header
-    writer.write_all(b"Method\tScore\n")?;
-
-    // Calculate and output metrics
+    let mut table: Vec<(&str, f32)> = Vec::with_capacity(requested_methods.len());
     for method in &requested_methods {
         let Some((_, score_fn)) = METHODS.iter().find(|(name, _)| name == method) else {
             anyhow::bail!("unknown method: {}", method);
         };
-        let score = score_fn(&values1, &values2);
-        // Emit "NA" for non-finite scores (NaN/Inf) to keep TSV output parseable,
-        // matching the eval module's format_metrics_row convention.
-        if score.is_finite() {
-            writeln!(writer, "{}\t{:.6}", method, score)?;
-        } else {
-            writeln!(writer, "{}\tNA", method)?;
-        }
+        table.push((method, score_fn(&values1, &values2)));
     }
+    writer.write_all(necom::pairmat::format_score_table(&table).as_bytes())?;
 
     writer.flush()?;
     Ok(())

@@ -1,6 +1,7 @@
-use super::{assign_clusters, compute_heights, ensure_threshold, Partition};
+use super::{assign_clusters, ensure_threshold, MethodKind, Partition};
 use crate::error::{Error, Result};
 use crate::phylo::node::NodeId;
+use crate::phylo::tree::stat::node_heights_from;
 use crate::phylo::tree::Tree;
 
 /// Cut tree into K clusters.
@@ -13,7 +14,7 @@ use crate::phylo::tree::Tree;
 /// Returns an error if `k` is zero, or if the tree has no root.
 pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
     if k == 0 {
-        return Err(Error::InvalidParameter("K must be >= 1".to_string()));
+        return Err(Error::InvalidParameter(format!("K must be >= 1, got {k}")));
     }
 
     let root = tree.root().ok_or(Error::NoRoot)?;
@@ -31,7 +32,7 @@ pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
 
     // Compute heights (distance from leaves) for all nodes
     // Assumes ultrametric-ish: height = max distance to any leaf
-    let heights = compute_heights(tree, root)?;
+    let heights = node_heights_from(tree, root);
 
     // Priority queue of (height, node_id)
     // We want to split the node with the largest height
@@ -176,10 +177,10 @@ pub fn cut_k(tree: &Tree, k: usize) -> Result<Partition> {
 /// Returns an error if `h` is negative or not finite, or if the tree has no
 /// root.
 pub fn cut_height(tree: &Tree, h: f64) -> Result<Partition> {
-    ensure_threshold("height", h)?;
+    ensure_threshold(MethodKind::Height.name(), h)?;
 
     let root = tree.root().ok_or(Error::NoRoot)?;
-    let heights = compute_heights(tree, root)?;
+    let heights = node_heights_from(tree, root);
 
     let mut clusters = Vec::new();
     let mut stack = vec![root];
@@ -217,7 +218,7 @@ pub fn cut_height(tree: &Tree, h: f64) -> Result<Partition> {
 /// Returns an error if `d` is negative or not finite, or if the tree has no
 /// root.
 pub fn cut_root_dist(tree: &Tree, d: f64) -> Result<Partition> {
-    ensure_threshold("root-dist", d)?;
+    ensure_threshold(MethodKind::RootDist.name(), d)?;
 
     let root = tree.root().ok_or(Error::NoRoot)?;
 
@@ -313,7 +314,7 @@ mod tests {
         for bad in [-0.5, f64::NAN, f64::NEG_INFINITY] {
             let err = cut_root_dist(&tree, bad).unwrap_err().to_string();
             assert!(
-                err.contains("root-dist threshold must be a non-negative finite number"),
+                err.contains("root_dist threshold must be a non-negative finite number"),
                 "unexpected error for {}: {}",
                 bad,
                 err

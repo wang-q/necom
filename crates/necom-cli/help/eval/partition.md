@@ -16,6 +16,7 @@ Output:
 Notes:
 
 * Only one evaluation target may be provided per run: `--other` / `--truth`, `--matrix`, `--tree`, or `--coords`.
+* `--tree` accepts exactly one tree in the file: a multi-tree file fails with `expected exactly one tree, found N`. Use `eval replicate` or `eval compare` for multi-tree input.
 * Empty partitions are rejected in single mode and for each batch group.
 * External evaluation requires the two partitions to cover exactly the same sample set.
 * Internal evaluation requires every partition sample to be present in the distance source.

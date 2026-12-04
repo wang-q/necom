@@ -79,6 +79,7 @@
 
 - `crates/necom/src/` 下的各模块（`clust/`、`cut/`、`eval/`、`pairmat/`、`phylo/`、`feature.rs`、`linalg.rs`）是算法、数据结构、格式 I/O、共享工具的归宿。
 - `cmd_necom/` 仅负责：CLI 参数解析、参数转换、调用 `necom::*`、输出格式化。
+- **表格格式的归属**：有文档化列布局的表格输出（`eval` 的指标表、`cut` 的分区表、`mat` 的矩阵格式）属库的格式 I/O，库负责表头与列内容；`cmd_necom/` 的「输出格式化」指选 writer、决定写 stdout 还是文件、打印进度与日志，不重写列的拼装与数值格式。
 - 并发/流式输出这类管道设施（线程池、写线程、channel）属 CLI 层，放 `src/libs/par.rs`，不进库——库不该为它引入 `rayon` 与 `crossbeam-channel`。
 - 相对路径解析、路径转 UTF-8 字符串（`absolute_path` / `path_to_str` / `current_exe_string`）属 CLI 层，放 `src/libs/paths.rs`——库收到的是可直接使用的路径。
 - 单命令专用的复杂逻辑也放库里的对应模块，即使当前只有一个消费者。

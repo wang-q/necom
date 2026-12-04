@@ -1,5 +1,4 @@
 use clap::{value_parser, Arg, ArgAction, ArgMatches, Command};
-use necom::phylo::tree::Tree;
 use necom::phylo::{condense_by_taxonomy, read_taxonomy};
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -35,27 +34,46 @@ pub fn make_subcommand() -> Command {
             Arg::new("map")
                 .long("map")
                 .action(ArgAction::SetTrue)
-                .help("Write a map file `condensed.tsv`"),
+                .help("Write a map file `condensed.tsv` (or `--map-out`)"),
+        )
+        // No `default_value` here: clap materializes defaults into the matches,
+        // which would make `contains_id("map_out")` always true and `--map`
+        // alone would look like the user named a path. The legacy default —
+        // the current working directory — is applied in `execute`.
+        .arg(
+            Arg::new("map_out")
+                .long("map-out")
+                .num_args(1)
+                .help("Write the map file to this path (implies --map)"),
         )
         .arg(crate::libs::args::outfile_arg())
 }
 
 /// Execute the condense command.
 ///
-/// The grouping rules live in [`necom::phylo::condense_by_taxonomy`]; this
-/// function only parses arguments, applies them to every input tree, and
-/// serializes the result. Every tree is written back, so a multi-tree input
-/// never loses a tree just because one of them could not be condensed.
+/// The grouping rules live in [`necom::phylo::condense_by_taxonomy`] and the
+/// map table in [`necom::phylo::format_map_rows`]; this function only parses
+/// arguments, applies them to every input tree, and serializes the result.
+/// Every tree is written back, so a multi-tree input never loses a tree just
+/// because one of them could not be condensed.
 pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let outfile = crate::libs::args::get_outfile(args);
-    let map_requested = args.get_flag("map");
-    if map_requested && outfile != "stdout" {
-        let map_path = absolute_path("condensed.tsv")?;
-        let out_path = absolute_path(outfile)?;
+    // `--map-out` implies `--map`: asking where to write the map is asking for
+    // the map.
+    let write_map = args.get_flag("map") || args.contains_id("map_out");
+    let map_out = args
+        .get_one::<String>("map_out")
+        .map(String::as_str)
+        .unwrap_or("condensed.tsv");
+    // `stdout` is a sentinel on both sides, not a path: when either output goes
+    // to the stream the two are appended in order, which every other command
+    // with a second output already does. Only two real paths can clobber.
+    if write_map && outfile != "stdout" && map_out != "stdout" {
         anyhow::ensure!(
-            map_path != out_path,
-            "--map writes condensed.tsv, which conflicts with the --outfile '{}'; \
-             choose a different --outfile or drop --map",
+            absolute_path(map_out)? != absolute_path(outfile)?,
+            "--map writes '{}', which conflicts with the --outfile '{}'; \
+             choose a different --outfile, a different --map-out, or drop --map",
+            map_out,
             outfile
         );
     }
@@ -71,14 +89,15 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     }
 
     let infile = args.get_one::<String>("infile").unwrap();
-    let mut trees = Tree::from_reader(crate::libs::io::reader(infile)?)?;
-    if trees.is_empty() {
-        return Ok(());
-    }
+    // Strict: an empty input is an error. It used to be accepted here by a
+    // shortcut that could never run, because `from_reader` already rejects an
+    // empty stream with `no trees found: the input is empty`.
+    let mut trees = crate::libs::io::read_trees(infile)?;
 
     // The taxonomy table is scoped to the leaves of the first tree, matching
-    // the pre-refactor behaviour. Leaves that only appear in later trees are
-    // left untouched rather than silently treated as unclassified.
+    // the pre-refactor behaviour. That is an input range, not table assembly:
+    // leaves that only appear in later trees are left untouched rather than
+    // silently treated as unclassified.
     let leaf_names: BTreeSet<String> = trees
         .first()
         .map(|tree| {
@@ -94,21 +113,12 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         read_taxonomy(crate::libs::io::reader(taxon_file)?, &ranks, &leaf_names)?;
 
     let mut output = String::new();
-    let mut map_rows: Vec<(String, String)> = Vec::new();
-    let mut seen: BTreeSet<(String, String)> = BTreeSet::new();
-
+    // Groups from every tree in one vector: `format_map_rows` deduplicates
+    // across the whole run, so two identical trees contribute one pair each,
+    // not two.
+    let mut groups = Vec::new();
     for tree in &mut trees {
-        for group in condense_by_taxonomy(tree, &table)? {
-            // `--map` is a (leaf, label) list, not a function: a leaf absorbed
-            // by an earlier rank and again by a later one appears once per
-            // group. Identical pairs from repeated trees are written once.
-            for member in &group.members {
-                let row = (member.clone(), group.label.clone());
-                if seen.insert(row.clone()) {
-                    map_rows.push(row);
-                }
-            }
-        }
+        groups.extend(condense_by_taxonomy(tree, &table)?);
         output.push_str(&tree.to_newick());
         output.push('\n');
     }
@@ -117,16 +127,10 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     writer.write_all(output.as_bytes())?;
     writer.flush()?;
 
-    if map_requested {
-        let mut map = String::new();
-        for (member, label) in &map_rows {
-            map.push_str(member);
-            map.push('\t');
-            map.push_str(label);
-            map.push('\n');
-        }
-        std::fs::write("condensed.tsv", map)
-            .map_err(|err| anyhow::anyhow!("cannot write condensed.tsv: {err}"))?;
+    if write_map {
+        let mut map_writer = crate::libs::io::writer(map_out)?;
+        map_writer.write_all(necom::phylo::format_map_rows(&groups).as_bytes())?;
+        map_writer.flush()?;
     }
 
     Ok(())

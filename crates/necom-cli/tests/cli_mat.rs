@@ -693,6 +693,28 @@ fn command_mat_transform_warns_same_missing_with_phylip() {
 }
 
 #[test]
+fn command_mat_compare_warns_ignored_flags_once() {
+    // Both sides share one set of flags: the ignored-flag warning must not
+    // repeat for the second file.
+    let (_, stderr) = NecomCmd::new()
+        .args(&[
+            "mat",
+            "compare",
+            "tests/mat/IBPA.phy",
+            "tests/mat/IBPA.phy",
+            "--same",
+            "0.5",
+        ])
+        .run();
+
+    let count = stderr
+        .lines()
+        .filter(|line| line.contains("--same is ignored with --input-format phylip"))
+        .count();
+    assert_eq!(count, 1, "expected one warning, got: {stderr}");
+}
+
+#[test]
 fn command_mat_transform_no_warning_without_explicit_same_missing() {
     // Default --same / --missing values should NOT trigger warnings.
     let (_, stderr) = NecomCmd::new()
@@ -1190,10 +1212,10 @@ fn command_mat_compare_method_all_mixed_with_unknown_still_errors() {
 // ============================================================================
 
 #[test]
-fn command_mat_to_pair_emits_na_for_non_finite() {
-    // PHYLIP matrix with NaN and Inf off-diagonal values. The to-pair output
-    // must emit "NA" for non-finite values to keep the TSV parseable by
-    // downstream tools, matching `mat compare`'s convention.
+fn command_mat_readers_reject_non_finite_input() {
+    // NaN and Inf used to reach the output: `to-pair` wrote "NA" and
+    // `transform` propagated them. Both go through a matrix reader, and readers
+    // now reject non-finite cells as a whole-input error (D4).
     use std::io::Write;
     let mut tmp = tempfile::NamedTempFile::new().unwrap();
     writeln!(tmp, "3").unwrap();
@@ -1201,42 +1223,20 @@ fn command_mat_to_pair_emits_na_for_non_finite() {
     writeln!(tmp, "B NaN 0.0 0.5").unwrap();
     writeln!(tmp, "C inf 0.5 0.0").unwrap();
     tmp.flush().unwrap();
+    let path = tmp.path().to_str().unwrap().to_string();
 
-    let (stdout, _) = NecomCmd::new()
-        .args(&["mat", "to-pair", tmp.path().to_str().unwrap()])
-        .run();
-
-    assert!(
-        stdout.contains("A\tB\tNA"),
-        "expected 'A\\tB\\tNA' for NaN entry, got: {}",
-        stdout
-    );
-    assert!(
-        stdout.contains("A\tC\tNA"),
-        "expected 'A\\tC\\tNA' for inf entry, got: {}",
-        stdout
-    );
-    assert!(
-        stdout.contains("B\tC\t0.5"),
-        "expected 'B\\tC\\t0.5' for finite entry, got: {}",
-        stdout
-    );
-    assert!(
-        stdout.contains("A\tA\t0\n"),
-        "expected 'A\\tA\\t0' for diagonal, got: {}",
-        stdout
-    );
-    // No raw "NaN" or "inf" strings should leak into the output.
-    assert!(
-        !stdout.contains("NaN"),
-        "unexpected raw 'NaN' in output: {}",
-        stdout
-    );
-    assert!(
-        !stdout.contains("inf"),
-        "unexpected raw 'inf' in output: {}",
-        stdout
-    );
+    for args in [
+        vec!["mat", "to-pair", path.as_str()],
+        vec!["mat", "transform", path.as_str()],
+    ] {
+        let (_, stderr) = NecomCmd::new().args(&args).run_fail();
+        assert!(
+            stderr.contains("not finite"),
+            "{:?} should reject a non-finite cell, got: {}",
+            args,
+            stderr
+        );
+    }
 }
 
 // ============================================================================
@@ -1421,87 +1421,132 @@ fn command_mat_transform_no_warning_for_default_max_val_scale_offset() {
 // ============================================================================
 
 #[test]
-fn command_mat_transform_log_nan_propagated() {
-    // log of NaN must remain NaN in the output matrix (formatted as "nan"),
-    // not converted to Infinity.
+fn command_mat_transform_sqrt_negative_emits_nan() {
+    // A finite negative value is legal input, and `sqrt` turns it into NaN in
+    // the output. Non-finite *output* stays allowed (D4a); only non-finite
+    // *input* is rejected. The transform warns that the result cannot be read
+    // back.
     use std::io::Write;
     let mut tmp = tempfile::NamedTempFile::new().unwrap();
-    writeln!(tmp, "2").unwrap();
-    writeln!(tmp, "A nan nan").unwrap();
-    writeln!(tmp, "B nan nan").unwrap();
+    writeln!(tmp, "3").unwrap();
+    writeln!(tmp, "A 0 -0.25 1").unwrap();
+    writeln!(tmp, "B -0.25 0 0.5").unwrap();
+    writeln!(tmp, "C 1 0.5 0").unwrap();
     tmp.flush().unwrap();
 
-    let (stdout, _) = NecomCmd::new()
+    let (stdout, stderr) = NecomCmd::new()
         .args(&[
             "mat",
             "transform",
             tmp.path().to_str().unwrap(),
             "--op",
-            "log",
+            "sqrt",
         ])
         .run();
 
     assert!(
-        stdout.to_lowercase().contains("a\tnan\tnan"),
+        stdout.to_lowercase().contains("nan"),
         "expected NaN to propagate in output, got: {}",
         stdout
     );
-}
-
-#[test]
-fn command_mat_transform_normalize_warns_non_finite_diags() {
-    // --normalize with NaN/Inf diagonals must warn the user.
-    use std::io::Write;
-    let mut tmp = tempfile::NamedTempFile::new().unwrap();
-    writeln!(tmp, "3").unwrap();
-    writeln!(tmp, "A inf 0.5 0.5").unwrap();
-    writeln!(tmp, "B 0.5 nan 0.5").unwrap();
-    writeln!(tmp, "C 0.5 0.5 1.0").unwrap();
-    tmp.flush().unwrap();
-
-    let (_, stderr) = NecomCmd::new()
-        .args(&[
-            "mat",
-            "transform",
-            tmp.path().to_str().unwrap(),
-            "--normalize",
-        ])
-        .run();
-
     assert!(
-        stderr.contains("diagonal value(s) are NaN or Inf"),
-        "expected NaN/Inf diagonal warning in stderr, got: {}",
+        stderr.contains("non-finite cell(s)"),
+        "expected the unreadable-output warning, got: {}",
         stderr
     );
 }
 
-#[test]
-fn command_mat_transform_normalize_inf_diag_treated_as_zero() {
-    // --normalize must treat Inf diagonals as zero, matching the warning text.
-    // Default op is linear with scale=1.0, offset=0.0, so a zeroed diagonal
-    // yields 0.0 (0.0 * 1.0 + 0.0). Previously the Inf diagonal was normalized
-    // to 1.0, yielding 1.0 — contradicting the "treating them as zero" warning.
+// ============================================================================
+// --input-format pair for compare / format / subset (WP5)
+// ============================================================================
+
+fn write_pair_matrix() -> tempfile::NamedTempFile {
     use std::io::Write;
     let mut tmp = tempfile::NamedTempFile::new().unwrap();
-    writeln!(tmp, "3").unwrap();
-    writeln!(tmp, "A inf 0.5 0.5").unwrap();
-    writeln!(tmp, "B 0.5 nan 0.5").unwrap();
-    writeln!(tmp, "C 0.5 0.5 1.0").unwrap();
+    writeln!(tmp, "A\tB\t0.1").unwrap();
+    writeln!(tmp, "A\tC\t0.2").unwrap();
+    writeln!(tmp, "B\tC\t0.3").unwrap();
     tmp.flush().unwrap();
+    tmp
+}
+
+#[test]
+fn command_mat_compare_accepts_pair_input() {
+    let tmp = write_pair_matrix();
+    let path = tmp.path().to_str().unwrap();
+
+    // Comparing the same pair table with itself must score perfectly; this
+    // exercises the pair reader, the fill defaults, and the common-triangle
+    // extraction in one go.
+    let (stdout, _) = NecomCmd::new()
+        .args(&[
+            "mat",
+            "compare",
+            path,
+            path,
+            "--input-format",
+            "pair",
+            "--method",
+            "pearson",
+        ])
+        .run();
+
+    assert_eq!(stdout.lines().next(), Some("Method\tScore"));
+    let row = stdout.lines().nth(1).unwrap_or("");
+    assert!(row.starts_with("pearson\t1"), "got: {row}");
+}
+
+#[test]
+fn command_mat_format_accepts_pair_input() {
+    let tmp = write_pair_matrix();
+    let (stdout, _) = NecomCmd::new()
+        .args(&[
+            "mat",
+            "format",
+            tmp.path().to_str().unwrap(),
+            "--input-format",
+            "pair",
+        ])
+        .run();
+
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines.len(), 4, "expected header plus 3 rows, got: {stdout}");
+    assert_eq!(lines[0], "3");
+    assert_eq!(lines[1], "A\t0\t0.1\t0.2");
+    assert_eq!(lines[2], "B\t0.1\t0\t0.3");
+    assert_eq!(lines[3], "C\t0.2\t0.3\t0");
+}
+
+#[test]
+fn command_mat_subset_accepts_pair_input() {
+    use std::io::Write;
+    let tmp = write_pair_matrix();
+    let mut list = tempfile::NamedTempFile::new().unwrap();
+    writeln!(list, "A\nC").unwrap();
+    list.flush().unwrap();
 
     let (stdout, _) = NecomCmd::new()
         .args(&[
             "mat",
-            "transform",
+            "subset",
             tmp.path().to_str().unwrap(),
-            "--normalize",
+            list.path().to_str().unwrap(),
+            "--input-format",
+            "pair",
         ])
         .run();
 
-    // A-A diagonal: Inf treated as zero -> 0.0
-    assert_row_value(&stdout, "A\t", 1, 0.0, 1e-6);
-    // B-B diagonal: NaN treated as zero -> 0.0
-    assert_row_value(&stdout, "B\t", 2, 0.0, 1e-6);
-    // C-C diagonal: 1.0 normalized -> 1.0
-    assert_row_value(&stdout, "C\t", 3, 1.0, 1e-6);
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(
+        lines.len(),
+        3,
+        "expected header plus A and C, got: {stdout}"
+    );
+    assert_eq!(lines[0], "2");
+    assert!(lines[1].starts_with("A\t"), "got: {}", lines[1]);
+    assert!(lines[2].starts_with("C\t"), "got: {}", lines[2]);
+    assert!(
+        stdout.contains("0.200000"),
+        "A-C distance should survive: {stdout}"
+    );
 }

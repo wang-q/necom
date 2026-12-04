@@ -35,7 +35,9 @@ mod scan_dbscan;
 mod upgma;
 
 pub use dbscan::Dbscan;
-pub use format::{format_flat_clusters, format_flat_clusters_with_rep, ClusterFormat};
+pub use format::{
+    format_flat_clusters, format_flat_clusters_with_rep, ClusterFormat, FlatRepMode,
+};
 pub use hier::{
     linkage, linkage_inplace, linkage_with_algo, to_tree, Algorithm, Linkage, Step,
 };
@@ -43,7 +45,10 @@ pub use k_medoids::KMedoids;
 pub use mcl::{Mcl, MclOutcome};
 pub use medoid::find_medoid;
 pub use nj::nj;
-pub use scan_dbscan::{best_eps, cluster_at, eps_values, scan, EpsCriterion, ScanRow};
+pub use scan_dbscan::{
+    best_eps, cluster_at, eps_values, format_scan_table, scan, EpsCriterion, ScanRow,
+    SCAN_TABLE_HEADER,
+};
 pub use upgma::upgma;
 
 use crate::error::{Error, Result};

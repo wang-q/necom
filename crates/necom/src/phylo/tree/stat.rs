@@ -242,32 +242,51 @@ pub fn diameter(tree: &Tree, weighting: Weighting) -> Option<f64> {
 }
 
 /// Compute height of each node (max distance to a leaf in its subtree).
+///
+/// Returns an empty map when the tree has no root, i.e. for an empty tree: a
+/// caller that treats "empty tree" as "nothing to do" must not have to handle
+/// an error here.
 pub fn compute_node_heights(tree: &Tree) -> BTreeMap<NodeId, f64> {
-    let mut heights = BTreeMap::new();
-
-    if let Some(root) = tree.root() {
-        let post_order = super::traversal::postorder(tree, root);
-        for &id in &post_order {
-            if let Some(node) = tree.node(id) {
-                if node.children.is_empty() {
-                    // Leaf
-                    heights.insert(id, 0.0);
-                } else {
-                    let mut max_h = 0.0;
-                    for &child in &node.children {
-                        let child_h = *heights.get(&child).unwrap_or(&0.0);
-                        let edge_len =
-                            tree.node(child).map_or(0.0, |n| n.finite_length());
-                        let h = child_h + edge_len;
-                        if h > max_h {
-                            max_h = h;
-                        }
-                    }
-                    heights.insert(id, max_h);
-                }
-            }
-        }
+    match tree.root() {
+        // One implementation, two shapes: this keeps the public `BTreeMap`
+        // (deterministic iteration) and collects once.
+        Some(root) => node_heights_from(tree, root).into_iter().collect(),
+        None => BTreeMap::new(),
     }
+}
+
+/// Compute the height of every node in the subtree rooted at `root`.
+///
+/// Height is the largest sum of edge lengths from the node down to one of its
+/// leaves, with leaves at `0.0`. This is the single implementation behind
+/// [`compute_node_heights`] and the height-driven `cut` strategies
+/// (`cut_k`, `cut_height`); they used to keep separate copies that differed in
+/// return type and error behaviour.
+///
+/// A child id that no longer resolves contributes `0.0` and is skipped. On a
+/// tree read through `Tree` this cannot happen — the previous `cut` copy
+/// returned `NodeNotFound` from here, a branch no valid tree could reach.
+pub(crate) fn node_heights_from(tree: &Tree, root: NodeId) -> HashMap<NodeId, f64> {
+    let mut heights: HashMap<NodeId, f64> = HashMap::new();
+
+    for id in super::traversal::postorder(tree, root) {
+        let Some(node) = tree.node(id) else {
+            continue;
+        };
+        let height = if node.children.is_empty() {
+            0.0
+        } else {
+            node.children
+                .iter()
+                .map(|&child| {
+                    heights.get(&child).copied().unwrap_or(0.0)
+                        + tree.node(child).map_or(0.0, |n| n.finite_length())
+                })
+                .fold(0.0, f64::max)
+        };
+        heights.insert(id, height);
+    }
+
     heights
 }
 
@@ -362,7 +381,11 @@ impl TreeType {
 }
 
 /// Aggregate statistics for a single tree, as reported by `necom nwk stat`.
+///
+/// `#[non_exhaustive]`: a new statistic is an additive change, and a caller that
+/// builds one by hand would break on it.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct TreeSummary {
     /// Number of nodes reachable from the root (excluding soft-deleted nodes);
     /// unlike [`Tree::len`](crate::phylo::Tree::len), detached nodes are not counted.
@@ -596,5 +619,44 @@ mod tests {
             "expected diameter 0.9, got {}",
             diam
         );
+    }
+
+    #[test]
+    fn compute_node_heights_wraps_node_heights_from() {
+        // The public wrapper and the `cut`-facing implementation must agree —
+        // they used to be two copies with different return types and error
+        // behaviour. Equality is asserted on the collected pair, so a future
+        // change to one without the other fails here.
+        let tree = Tree::from_newick("((A:1,B:2):0.5,(C:0.5):1);").unwrap();
+        let public: BTreeMap<NodeId, f64> = compute_node_heights(&tree);
+
+        let root = tree.root().expect("root");
+        let from_root = node_heights_from(&tree, root).into_iter().collect();
+
+        assert_eq!(public, from_root);
+        assert_eq!(public.len(), tree.len(), "every node has a height");
+    }
+
+    #[test]
+    fn node_heights_subtree_only_covers_descendants() {
+        // Another reason the two copies had to merge: the old `cut` version
+        // took an explicit root, and so does this one — the wrapper is the only
+        // place that assumes the tree root.
+        let tree = Tree::from_newick("((A:1,B:2)X:1,C:3);").unwrap();
+        let inner = tree.node_by_name("X").expect("X");
+        let heights = node_heights_from(&tree, inner);
+
+        assert_eq!(heights.len(), 3, "X and its two leaves");
+        assert!((heights[&inner] - 2.0).abs() < 1e-9);
+        assert!(
+            !heights.contains_key(&tree.node_by_name("C").unwrap()),
+            "a node outside the subtree root must not get a height"
+        );
+    }
+
+    #[test]
+    fn compute_node_heights_of_empty_tree_is_empty() {
+        let tree = Tree::new();
+        assert!(compute_node_heights(&tree).is_empty());
     }
 }

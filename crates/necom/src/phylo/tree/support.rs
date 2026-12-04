@@ -101,27 +101,52 @@ pub(crate) fn compute_all_bitsets(
 /// Build the shared leaf index and require every tree to cover it exactly.
 ///
 /// `trees` carries `(label, tree)` so the error can name the offending input;
-/// labels are used verbatim (e.g. `"replicate tree 2"`). Leaves must be named:
-/// [`build_leaf_map`] skips unnamed leaves, which would make clade bitsets
-/// ignore their positions and silently lower support values.
+/// labels are used verbatim (e.g. `"replicate tree 2"`). `reference` names the
+/// set the others are compared against. Leaves must be named: [`build_leaf_map`]
+/// skips unnamed leaves, which would make clade bitsets ignore their positions
+/// and silently lower support values.
+///
+/// This is the one place that walks a tree list comparing leaf sets; callers
+/// that only need the check pass `trees` and drop the returned map.
 ///
 /// # Errors
 ///
 /// Returns an error when `trees` is empty, when a tree carries an unnamed leaf,
 /// when a tree repeats a leaf name, or when a tree's leaf set differs from the
 /// first tree's (the message lists both differences).
-pub fn prepare_replicates(trees: &[(&str, &Tree)]) -> Result<BTreeMap<String, usize>> {
+pub fn leaf_map_for_trees(
+    trees: &[(&str, &Tree)],
+    reference: &str,
+) -> Result<BTreeMap<String, usize>> {
     let Some((first_label, first_tree)) = trees.first().copied() else {
         return Err(Error::InvalidParameter(
-            "at least one replicate tree is required".to_string(),
+            "at least one tree is required".to_string(),
         ));
     };
 
     let leaf_map = build_named_leaf_map(first_label, first_tree)?;
     for (label, tree) in &trees[1..] {
-        ensure_leaf_set(label, tree, "first replicate", &leaf_map)?;
+        ensure_leaf_set(label, tree, reference, &leaf_map)?;
     }
     Ok(leaf_map)
+}
+
+/// Build the shared leaf index and require every tree to cover it exactly.
+///
+/// Thin wrapper over [`leaf_map_for_trees`] that fixes the reference label used
+/// in error messages (`"first replicate"`) and keeps the replicate-specific
+/// message for an empty input.
+///
+/// # Errors
+///
+/// See [`leaf_map_for_trees`].
+pub fn prepare_replicates(trees: &[(&str, &Tree)]) -> Result<BTreeMap<String, usize>> {
+    if trees.is_empty() {
+        return Err(Error::InvalidParameter(
+            "at least one replicate tree is required".to_string(),
+        ));
+    }
+    leaf_map_for_trees(trees, "first replicate")
 }
 
 /// Require `tree` to cover exactly the leaves in `leaf_map`.
@@ -166,7 +191,7 @@ fn build_named_leaf_map(label: &str, tree: &Tree) -> Result<BTreeMap<String, usi
     for name in tree.leaf_names() {
         if name.is_none() {
             return Err(Error::InvalidParameter(format!(
-                "{label} contains an unnamed leaf; all leaves must be named for support value calculation"
+                "{label} contains an unnamed leaf; every leaf must be named"
             )));
         }
     }
@@ -367,6 +392,16 @@ mod tests {
 
         let root = annotated.root().expect("root exists");
         assert_eq!(annotated.node(root).unwrap().name.as_deref(), Some("Root"));
+    }
+
+    #[test]
+    fn prepare_replicates_rejects_empty_input() {
+        let err = prepare_replicates(&[]).unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("at least one replicate tree is required"),
+            "unexpected message: {err}"
+        );
     }
 
     #[test]

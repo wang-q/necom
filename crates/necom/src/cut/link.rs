@@ -1,4 +1,4 @@
-use super::{ensure_threshold, Partition};
+use super::{ensure_threshold, MethodKind, Partition};
 use crate::error::{Error, Result};
 use crate::phylo::tree::Tree;
 use std::collections::HashMap;
@@ -8,10 +8,10 @@ use std::collections::HashMap;
 /// # Errors
 ///
 /// Returns an error if `threshold` is negative or not finite. The error uses
-/// the `max-edge` label, matching the `Method::SingleLinkage` validation path so
+/// the `max_edge` label, matching the `Method::SingleLinkage` validation path so
 /// a rejected threshold reads the same however the cut was reached.
 pub fn cut_single_linkage(tree: &Tree, threshold: f64) -> Result<Partition> {
-    ensure_threshold("max-edge", threshold)?;
+    ensure_threshold(MethodKind::SingleLinkage.name(), threshold)?;
 
     let root = tree.root().ok_or(Error::NoRoot)?;
     let mut assignment: HashMap<crate::phylo::node::NodeId, usize> = HashMap::new();
@@ -113,7 +113,7 @@ mod tests {
         let tree = parse_tree("((A:1,B:1):1,C:1);");
         let err = cut_single_linkage(&tree, -1.0).unwrap_err().to_string();
         assert!(
-            err.contains("max-edge threshold must be a non-negative finite number"),
+            err.contains("max_edge threshold must be a non-negative finite number"),
             "unexpected error: {}",
             err
         );

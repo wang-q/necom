@@ -6,6 +6,7 @@
 //! The text produced here is a stable output contract: changing column order,
 //! column names, or separators is a breaking change.
 
+use crate::error::Error;
 use crate::pairmat::MatrixView;
 
 /// Output layout for a clustering result.
@@ -131,18 +132,69 @@ where
     out
 }
 
+/// Representative selection for [`format_flat_clusters_with_rep`].
+///
+/// A closed set on purpose: this used to be a `&str` where anything other than
+/// `"first"` silently meant [`FlatRepMode::Medoid`], so a typo produced valid
+/// looking output that answered a different question.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FlatRepMode {
+    /// The first member after sorting (alphabetically first by name).
+    First,
+    /// The member closest to the others by average distance.
+    Medoid,
+}
+
+impl FlatRepMode {
+    /// Every representative mode, in the order the command line lists them.
+    ///
+    /// `clust` and `cut` build their `--rep` values from this, so a new mode
+    /// reaches the CLI without a second edit; a hand-written list used to omit
+    /// the third one silently.
+    pub const ALL: [FlatRepMode; 2] = [FlatRepMode::First, FlatRepMode::Medoid];
+
+    /// Name as accepted on the command line.
+    pub fn name(self) -> &'static str {
+        match self {
+            FlatRepMode::First => "first",
+            FlatRepMode::Medoid => "medoid",
+        }
+    }
+}
+
+impl std::str::FromStr for FlatRepMode {
+    type Err = Error;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        match s.to_lowercase().as_str() {
+            "first" => Ok(FlatRepMode::First),
+            "medoid" => Ok(FlatRepMode::Medoid),
+            _ => Err(Error::UnknownVariant {
+                kind: "representative mode",
+                value: s.to_string(),
+            }),
+        }
+    }
+}
+
+impl std::fmt::Display for FlatRepMode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
 /// Format flat clusters with representative selection.
 ///
 /// Wrapper around [`format_flat_clusters`] that picks the representative
-/// strategy from `rep`: `"first"` uses the alphabetically-first member (after
-/// sorting); any other value uses [`find_medoid`](crate::clust::find_medoid).
-/// `find_max` is forwarded to `find_medoid` (`true` for similarity matrices,
+/// strategy from `rep`. `find_max` is forwarded to
+/// [`find_medoid`](crate::clust::find_medoid) (`true` for similarity matrices,
 /// `false` for distance matrices).
 pub fn format_flat_clusters_with_rep<M>(
     clusters: &mut Vec<Vec<usize>>,
     names: &[String],
     matrix: &M,
-    rep: &str,
+    rep: FlatRepMode,
     find_max: bool,
     format: ClusterFormat,
 ) -> String
@@ -150,8 +202,10 @@ where
     M: MatrixView,
 {
     match rep {
-        "first" => format_flat_clusters(clusters, names, format, |c| c.first().copied()),
-        _ => format_flat_clusters(clusters, names, format, |c| {
+        FlatRepMode::First => {
+            format_flat_clusters(clusters, names, format, |c| c.first().copied())
+        }
+        FlatRepMode::Medoid => format_flat_clusters(clusters, names, format, |c| {
             crate::clust::find_medoid(matrix, c, find_max)
         }),
     }
@@ -160,6 +214,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::pairmat::NamedMatrix;
 
     #[test]
     fn test_format_flat_clusters_rep_at_last_position() {
@@ -174,6 +229,63 @@ mod tests {
             });
 
         assert_eq!(out, "C\tA\tB\n");
+    }
+
+    #[test]
+    fn test_flat_rep_mode_from_str_and_display() {
+        // Iterating `ALL` (not a hand-written list) is what makes a forgotten
+        // `ALL` entry show up: `--rep` is built from it, so a mode missing there
+        // is unreachable from the command line.
+        for mode in FlatRepMode::ALL {
+            assert_eq!(mode.name().parse::<FlatRepMode>().unwrap(), mode);
+            assert_eq!(mode.to_string(), mode.name());
+        }
+        let mut names: Vec<&str> = FlatRepMode::ALL.iter().map(|m| m.name()).collect();
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), FlatRepMode::ALL.len(), "duplicate in ALL");
+        assert_eq!(
+            "FIRST".parse::<FlatRepMode>().unwrap(),
+            FlatRepMode::First,
+            "parsing is case-insensitive, like the other mode enums"
+        );
+        let err = "firstt".parse::<FlatRepMode>().unwrap_err().to_string();
+        assert!(
+            err.contains("unknown representative mode"),
+            "a typo must not fall back to medoid, got: {err}"
+        );
+    }
+
+    #[test]
+    fn test_format_flat_clusters_with_rep_uses_each_mode() {
+        // 0=A, 1=B, 2=C. A is far from both, so the medoid is B while the
+        // first member is A: the two modes must disagree here.
+        let names = vec!["A".to_string(), "B".to_string(), "C".to_string()];
+        let mut matrix = NamedMatrix::new(names.clone()).unwrap();
+        matrix.set_by_name("A", "B", 5.0).unwrap();
+        matrix.set_by_name("A", "C", 6.0).unwrap();
+        matrix.set_by_name("B", "C", 0.1).unwrap();
+
+        let mut clusters = vec![vec![0, 1, 2]];
+        let first = format_flat_clusters_with_rep(
+            &mut clusters,
+            &names,
+            &matrix,
+            FlatRepMode::First,
+            false,
+            ClusterFormat::Pair,
+        );
+        let medoid = format_flat_clusters_with_rep(
+            &mut clusters,
+            &names,
+            &matrix,
+            FlatRepMode::Medoid,
+            false,
+            ClusterFormat::Pair,
+        );
+
+        assert!(first.starts_with("A\t"), "first: {first}");
+        assert!(medoid.starts_with("B\t"), "medoid: {medoid}");
     }
 
     #[test]

@@ -401,8 +401,8 @@ values; scanning does not warn per value. Only `necom cut simple` prints the war
 
 Scan subcommands always emit long format:
 
-1. **Standard output (`stdout`)**: Always outputs a detailed partition table (Long format / Tidy
-   Data).
+1. **Partition output (`--outfile` / `-o`, default `stdout`)**: Always outputs a detailed partition
+   table (Long format / Tidy Data).
     - Column definitions: `Group`, `ClusterID`, `SampleID`.
     - The `Group` column is formatted as `Method=Value` (e.g., `height=0.5`, `max_clade=0.02`),
       making it easy to distinguish different cutting parameters. Method names use the
@@ -418,6 +418,7 @@ Scan subcommands always emit long format:
 
 The scan range is validated before any output is opened, so an invalid range (bad bound, non-positive
 step, or more thresholds than the scan cap) fails without creating or truncating either output file.
+Giving `-o` and `--stats-out` the same path is likewise rejected before either file is opened.
 The explicit `end` value is always included, even when the step does not divide the interval evenly.
 
 Example:

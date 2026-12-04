@@ -7,9 +7,12 @@ pub fn make_subcommand() -> Command {
         .about("Extracts a submatrix from a PHYLIP matrix using a list of names")
         .after_help(include_str!("../../../help/mat/subset.md"))
         .arg(crate::libs::args::infile_arg_required_with_help(
-            "Input PHYLIP matrix file",
+            "Input PHYLIP matrix or pairwise TSV file",
         ))
         .arg(crate::libs::args::mat_name_list_arg(true))
+        .arg(crate::libs::args::matrix_input_format_arg())
+        .arg(crate::libs::args::same_arg("0.0"))
+        .arg(crate::libs::args::missing_arg("1.0"))
         .arg(crate::libs::args::outfile_arg())
 }
 /// Execute the subset command.
@@ -24,9 +27,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     // Load the name list and matrix before opening the writer so input-loading
     // failures do not truncate an existing outfile.
     let wanted_names = crate::libs::io::read_names::<Vec<String>>(list_file)?;
-    let matrix = necom::pairmat::NamedMatrix::from_relaxed_phylip_reader(
-        crate::libs::io::reader(infile)?,
-    )?;
+    let matrix = crate::libs::matrix::read_named_matrix(args, infile)?;
 
     let outfile = crate::libs::args::get_outfile(args);
     let mut writer = crate::libs::io::writer(outfile)?;

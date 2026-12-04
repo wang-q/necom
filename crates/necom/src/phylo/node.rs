@@ -129,11 +129,6 @@ impl Node {
         self.properties.as_ref()
     }
 
-    /// Whether the node has been soft-deleted.
-    pub fn is_deleted(&self) -> bool {
-        self.deleted
-    }
-
     /// Set the name of the node.
     ///
     /// Crate-internal; external callers use `Tree::set_node_name`, which also

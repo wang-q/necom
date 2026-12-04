@@ -1,6 +1,5 @@
 use anyhow::Context;
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use std::fmt::Write;
 use std::sync::{Arc, Mutex};
 
 use necom::linalg;
@@ -56,12 +55,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let mut spec = linalg::VectorScoreSpec::new(opt_mode.parse()?);
     spec.conversion = conversion;
 
-    let opt_parallel = *args
-        .get_one::<usize>("parallel")
-        .context("missing required argument: parallel")?;
-    if opt_parallel == 0 {
-        anyhow::bail!("--parallel must be >= 1");
-    }
+    let opt_parallel = par::resolve_parallel(args)?;
 
     let infiles = crate::libs::args::collect_infiles(args);
     let outfile = crate::libs::args::get_outfile(args);
@@ -90,7 +84,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     par::par_run_pairs(&entries1, &entries2, &sender, &pool, |e1, e2, buf| {
         match linalg::vector_score(e1.list(), e2.list(), spec) {
             Ok(score) => {
-                let _ = writeln!(buf, "{}\t{}\t{:.6}", e1.name(), e2.name(), score);
+                necom::pairmat::write_pair_row(buf, e1.name(), e2.name(), score);
             }
             Err(e) => {
                 let msg = format!("{} vs {}: {}", e1.name(), e2.name(), e);

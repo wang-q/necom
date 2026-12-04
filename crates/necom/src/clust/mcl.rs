@@ -61,6 +61,7 @@ const NORMALIZE_SUM_EPS: f64 = 1e-9;
 /// `clusters` alone cannot tell a converged run from one that was cut off by
 /// [`Mcl::set_max_iter`]; the other two fields can.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct MclOutcome {
     /// Clusters as vectors of node indices into the input matrix. Singleton
     /// clusters are included (nodes whose similarities were all filtered out
@@ -194,7 +195,7 @@ impl Mcl {
     pub fn set_max_iter(&mut self, max_iter: usize) -> crate::Result<()> {
         if max_iter == 0 {
             return Err(crate::Error::InvalidParameter(
-                "max_iter must be greater than 0".to_string(),
+                "max_iter must be at least 1".to_string(),
             ));
         }
         self.max_iter = max_iter;

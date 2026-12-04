@@ -10,7 +10,10 @@ Input:
 Output:
 
 * Condensed Newick trees written to `-o`/`--outfile` or `stdout`, one compact single-line tree per input tree. A multi-tree input keeps every tree, whether or not a group matched it.
-* With `--map`, also writes `condensed.tsv` to the current working directory. It contains two tab-separated columns: original node name and condensed label.
+* With `--map` (or `--map-out`), also writes a map file. It contains two tab-separated columns: original node name and condensed label.
+    * Default path is `condensed.tsv` in the current working directory; `--map-out <path>` sends it elsewhere. `--map-out` implies `--map`.
+    * Both filenames must differ: giving `--map-out` the same path as `--outfile` is an error, since the second write would destroy the first. Pass `stdout` on either side to append both outputs to the same stream instead (trees first, then the map).
+    * Rows are deduplicated on the `(node name, label)` pair and keep first-occurrence order, across all input trees.
 
 Notes:
 
@@ -33,3 +36,6 @@ Examples:
 
 4. Output a mapping file alongside the condensed tree
    `necom pl condense --taxon taxon.tsv --map tree.nwk -o condensed.nwk`
+
+5. Send the map to a specific path (`--map-out` implies `--map`)
+   `necom pl condense --taxon taxon.tsv --map-out species_map.tsv tree.nwk -o condensed.nwk`

@@ -48,17 +48,13 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
 
     let opt_format = crate::libs::args::cluster_format(args)?;
-    let opt_rep = args.get_one::<String>("flat_rep").unwrap().as_str();
+    let opt_rep = args
+        .get_one::<String>("flat_rep")
+        .unwrap()
+        .parse::<necom::clust::FlatRepMode>()?;
     let opt_same = *args.get_one::<f32>("same").unwrap();
     let opt_missing = *args.get_one::<f32>("missing").unwrap();
     let opt_eps = args.get_one::<String>("opt_eps").map(|s| s.as_str());
-
-    if !opt_same.is_finite() {
-        anyhow::bail!("--same must be a finite number, got {}", opt_same);
-    }
-    if !opt_missing.is_finite() {
-        anyhow::bail!("--missing must be a finite number, got {}", opt_missing);
-    }
 
     let scan_range = args.get_one::<String>("scan").unwrap();
     let range = crate::libs::args::parse_scan_range_named(scan_range, "--scan")?;
@@ -104,37 +100,9 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
         writer.write_all(out.as_bytes())?;
     } else {
-        writer.write_all(b"Epsilon\tClusters\tNoise\tSilhouette\tDBIndex\n")?;
-        for row in &rows {
-            writer.write_all(
-                format!(
-                    "{}\t{}\t{}\t{}\t{}\n",
-                    format_eps(row.eps),
-                    row.clusters,
-                    row.noise,
-                    format_metric(row.silhouette),
-                    format_metric(row.db_index)
-                )
-                .as_bytes(),
-            )?;
-        }
+        writer.write_all(necom::clust::format_scan_table(&rows).as_bytes())?;
     }
 
     writer.flush()?;
     Ok(())
-}
-
-/// Format a metric value, emitting `NA` when it has no value.
-fn format_metric(value: Option<f64>) -> String {
-    match value {
-        Some(v) if v.is_finite() => format!("{}", v),
-        _ => "NA".to_string(),
-    }
-}
-
-/// Format an eps value for output using the shortest round-trip form, so that
-/// f32 drift does not leak into the table and tiny positive values never print
-/// as `0`.
-fn format_eps(value: f32) -> String {
-    format!("{}", value)
 }

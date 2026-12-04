@@ -48,14 +48,14 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let override_root = args.get_flag("override_root");
 
     // We read replicates first to build the leaf map and counts, similar to nw_support logic
-    let replicates = crate::libs::io::read_trees(replicates_file)?;
+    let replicates = crate::libs::io::read_trees_allow_empty(replicates_file)?;
     if replicates.is_empty() {
         anyhow::bail!("No replicate trees found");
     }
     let total_reps = replicates.len();
 
     // 2. Read Target Trees
-    let mut targets = crate::libs::io::read_trees(target_file)?;
+    let mut targets = crate::libs::io::read_trees_allow_empty(target_file)?;
     if targets.is_empty() {
         anyhow::bail!("No target trees found");
     }

@@ -12,12 +12,24 @@ use std::path::Path;
 use anyhow::Context;
 use necom::phylo::tree::Tree;
 
+/// Read every tree from a file or stdin; empty input is an error.
+///
+/// This is the strict default. Batch commands that loop over the input use it
+/// so a typo in the path or an empty file cannot look like a successful run
+/// that processed nothing. Commands that legitimately accept zero trees
+/// (`eval compare`, `eval replicate`) call [`read_trees_allow_empty`] instead,
+/// and the difference is visible at the call site.
+pub fn read_trees(infile: &str) -> anyhow::Result<Vec<Tree>> {
+    Tree::from_reader(reader(infile)?)
+        .with_context(|| format!("failed to parse '{}'", infile))
+}
+
 /// Read every tree from a file or stdin; empty input yields an empty vector.
 ///
 /// Wraps [`Tree::from_reader_allow_empty`] with a message naming the input, so
 /// a batch command that legitimately receives zero trees does not have to
 /// re-read the text and trim it.
-pub fn read_trees(infile: &str) -> anyhow::Result<Vec<Tree>> {
+pub fn read_trees_allow_empty(infile: &str) -> anyhow::Result<Vec<Tree>> {
     Tree::from_reader_allow_empty(reader(infile)?)
         .with_context(|| format!("failed to parse '{}'", infile))
 }
@@ -28,20 +40,23 @@ pub fn read_trees(infile: &str) -> anyhow::Result<Vec<Tree>> {
 /// is processed, and the user is told the rest were ignored. An empty input is
 /// an error naming the file.
 pub fn read_first_tree(infile: &str) -> anyhow::Result<Tree> {
-    let trees = Tree::from_reader(reader(infile)?)
-        .with_context(|| format!("failed to parse '{}'", infile))?;
-
+    let mut trees = read_trees(infile)?;
     if trees.len() > 1 {
         log::warn!(
             "file contains {} trees, only the first will be processed",
             trees.len()
         );
     }
+    Ok(trees.remove(0))
+}
 
-    trees
-        .into_iter()
-        .next()
-        .ok_or_else(|| anyhow::anyhow!("no trees found in {}", infile))
+/// Read exactly one tree, rejecting zero or several.
+///
+/// `cut` and `eval partition --tree` operate on a single tree; accepting a
+/// multi-tree file and silently using the first would hide a wrong input.
+pub fn read_single_tree(infile: &str) -> anyhow::Result<Tree> {
+    Tree::from_reader_single(reader(infile)?)
+        .with_context(|| format!("failed to parse '{}'", infile))
 }
 
 /// Open a buffered reader for a file, or stdin when `infile` is `"stdin"`.

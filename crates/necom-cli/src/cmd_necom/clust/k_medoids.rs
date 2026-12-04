@@ -35,26 +35,17 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("missing required argument: k"))?;
     // Remaining arguments have clap default values, so unwrap is safe.
     let opt_format = crate::libs::args::cluster_format(args)?;
-    let opt_rep = args.get_one::<String>("flat_rep").unwrap().as_str();
+    let opt_rep = args
+        .get_one::<String>("flat_rep")
+        .unwrap()
+        .parse::<necom::clust::FlatRepMode>()?;
     let opt_same = *args.get_one::<f32>("same").unwrap();
     let opt_missing = *args.get_one::<f32>("missing").unwrap();
     let runs = *args.get_one::<usize>("runs").unwrap();
     let max_iter = *args.get_one::<usize>("max_iter").unwrap();
-    if opt_k == 0 {
-        anyhow::bail!("--k must be greater than 0");
-    }
-    if runs == 0 {
-        anyhow::bail!("--runs must be greater than 0");
-    }
-    if max_iter == 0 {
-        anyhow::bail!("--max-iter must be greater than 0");
-    }
-    if !opt_same.is_finite() {
-        anyhow::bail!("--same must be a finite number, got {}", opt_same);
-    }
-    if !opt_missing.is_finite() {
-        anyhow::bail!("--missing must be a finite number, got {}", opt_missing);
-    }
+    // `k`, `runs`, and `max_iter` are checked by `KMedoids::new` below; the
+    // only check this command owns is the one the library cannot make, because
+    // it needs the sample count read from the matrix.
     let outfile = crate::libs::args::get_outfile(args);
 
     // 2. Load Matrix (before opening writer so input failures do not

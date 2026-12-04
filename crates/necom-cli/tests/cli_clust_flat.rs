@@ -566,8 +566,8 @@ fn command_clust_dbscan_invalid_min_points() {
         .run_fail();
 
     assert!(
-        stderr.to_lowercase().contains("min-points"),
-        "expected min-points error, got: {}",
+        stderr.contains("min_points must be at least 1"),
+        "expected min_points error, got: {}",
         stderr
     );
 }
@@ -582,9 +582,11 @@ fn command_clust_kmedoids_invalid_k() {
         .args(&["clust", "k-medoids", input.to_str().unwrap(), "-k", "0"])
         .run_fail();
 
+    // The bound is the library's (`KMedoids::new`), so the message names the
+    // field, not the flag.
     assert!(
-        stderr.to_lowercase().contains("--k"),
-        "expected --k error, got: {}",
+        stderr.contains("k must be at least 1"),
+        "expected k error, got: {}",
         stderr
     );
 }
@@ -623,8 +625,8 @@ fn command_clust_mcl_invalid_max_iter() {
         .run_fail();
 
     assert!(
-        stderr.to_lowercase().contains("max-iter"),
-        "expected max-iter error, got: {}",
+        stderr.contains("max_iter must be at least 1"),
+        "expected max_iter error, got: {}",
         stderr
     );
 }
@@ -776,8 +778,8 @@ fn command_clust_kmedoids_max_iter_zero() {
         .run_fail();
 
     assert!(
-        stderr.to_lowercase().contains("max-iter"),
-        "expected max-iter error, got: {}",
+        stderr.contains("max_iter must be at least 1"),
+        "expected max_iter error, got: {}",
         stderr
     );
 }
@@ -1110,4 +1112,24 @@ fn command_clust_mcl_default_run_is_silent() {
         !stderr.contains("did not converge"),
         "unexpected truncation warning: {stderr}"
     );
+}
+
+#[test]
+fn command_clust_flat_rejects_non_finite_score() {
+    // Pairwise TSV with a NaN score: the reader rejects it instead of letting
+    // DBSCAN / MCL silently treat the pair as ordinary input.
+    let temp = tempfile::TempDir::new().unwrap();
+    let input = temp.path().join("nan.tsv");
+    std::fs::write(&input, "A\tB\tnan\nA\tC\t0.2\nB\tC\t0.3\n").unwrap();
+
+    for args in [
+        vec!["clust", "dbscan", input.to_str().unwrap(), "--eps", "0.5"],
+        vec!["clust", "mcl", input.to_str().unwrap()],
+    ] {
+        let (_, stderr) = NecomCmd::new().args(&args).run_fail();
+        assert!(
+            stderr.contains("not finite"),
+            "{args:?} should reject a NaN score, got: {stderr}"
+        );
+    }
 }

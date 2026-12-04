@@ -156,3 +156,75 @@ fn test_scan_dynamic_start_greater_than_end_rejected() {
         stderr
     );
 }
+
+#[test]
+fn test_scan_dynamic_outfile_matches_stdout() {
+    let temp = Builder::new()
+        .prefix("necom_test_scan_dynamic_out")
+        .tempdir()
+        .unwrap();
+    let out_path = temp.path().join("partitions.tsv");
+    let out_file = out_path.to_str().unwrap();
+
+    let (stdout, _) = NecomCmd::new()
+        .args(&[
+            "cut",
+            "scan-dynamic",
+            "tests/newick/abcde.nwk",
+            "--range",
+            "2,3,1",
+        ])
+        .run();
+
+    let (stdout_with_o, _) = NecomCmd::new()
+        .args(&[
+            "cut",
+            "scan-dynamic",
+            "tests/newick/abcde.nwk",
+            "--range",
+            "2,3,1",
+            "-o",
+            out_file,
+        ])
+        .run();
+
+    assert!(stdout_with_o.is_empty(), "expected no stdout with -o");
+    assert_eq!(
+        fs::read_to_string(out_file).expect("Failed to read partition file"),
+        stdout,
+        "-o output must match stdout byte for byte"
+    );
+}
+
+#[test]
+fn test_scan_dynamic_same_outfile_and_stats_out_rejected() {
+    let temp = Builder::new()
+        .prefix("necom_test_scan_dyn_same_out")
+        .tempdir()
+        .unwrap();
+    let out_path = temp.path().join("both.tsv");
+    let out_file = out_path.to_str().unwrap();
+
+    let (_, stderr) = NecomCmd::new()
+        .args(&[
+            "cut",
+            "scan-dynamic",
+            "tests/newick/abcde.nwk",
+            "--range",
+            "2,3,1",
+            "-o",
+            out_file,
+            "--stats-out",
+            out_file,
+        ])
+        .run_fail();
+
+    assert!(
+        stderr.contains("name the same file"),
+        "expected a same-file error, got: {stderr}"
+    );
+    assert!(
+        !out_path.exists(),
+        "the command must fail before opening the shared file"
+    );
+}

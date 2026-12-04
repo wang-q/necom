@@ -47,7 +47,7 @@ pub use dynamic::{cut_dynamic_tree, DynamicTreeOptions};
 pub use hybrid::{cut_hybrid, HybridOptions};
 pub use inconsistent::cut_inconsistent;
 pub use link::cut_single_linkage;
-pub use method::Method;
+pub use method::{Method, MethodKind};
 pub use partition::{
     find_representative, format_clusters, format_scan_rows, partition_to_clusters,
     partition_to_labels, Cluster, ClusterId, Partition, RepMode,
@@ -99,10 +99,11 @@ pub fn dispatch_cut(tree: &Tree, spec: CutSpec) -> Result<Partition> {
 /// non-finite threshold, `Inconsistent` with a depth below 2 — even when the
 /// tree is empty, so a bad request never reads as "no clusters".
 pub fn cut(tree: &Tree, method: Method) -> Result<Partition> {
+    // Validate before the empty-tree shortcut: an empty tree used to mask a NaN
+    // or negative threshold with `Ok(Partition::new())`. Non-empty trees get the
+    // check here too, so `Method::K(0)` cannot slip through to a leaf-only path.
+    validate_scalar_params(&method)?;
     if tree.is_empty() {
-        // Validate before the shortcut: an empty tree used to mask a NaN or
-        // negative threshold with `Ok(Partition::new())`.
-        validate_scalar_params(&method)?;
         return Ok(Partition::new());
     }
 
@@ -161,24 +162,26 @@ fn validate_scalar_params(method: &Method) -> Result<()> {
     match method {
         Method::K(k) => {
             if *k < 1 {
-                return Err(Error::InvalidParameter("K must be >= 1".to_string()));
+                return Err(Error::InvalidParameter(format!("K must be >= 1, got {k}")));
             }
             Ok(())
         }
-        Method::Height(h) => ensure_threshold("height", *h),
-        Method::RootDist(d) => ensure_threshold("root-dist", *d),
-        Method::LeafDistMax(t) => ensure_threshold("leaf-dist-max", *t),
-        Method::LeafDistMin(t) => ensure_threshold("leaf-dist-min", *t),
-        Method::LeafDistAvg(t) => ensure_threshold("leaf-dist-avg", *t),
-        Method::MaxClade(t) => ensure_threshold("max-clade", *t),
-        Method::AvgClade(t) => ensure_threshold("avg-clade", *t),
-        Method::MedClade(t) => ensure_threshold("med-clade", *t),
-        Method::SumBranch(t) => ensure_threshold("sum-branch", *t),
+        Method::Height(h) => ensure_threshold(MethodKind::Height.name(), *h),
+        Method::RootDist(d) => ensure_threshold(MethodKind::RootDist.name(), *d),
+        Method::LeafDistMax(t) => ensure_threshold(MethodKind::LeafDistMax.name(), *t),
+        Method::LeafDistMin(t) => ensure_threshold(MethodKind::LeafDistMin.name(), *t),
+        Method::LeafDistAvg(t) => ensure_threshold(MethodKind::LeafDistAvg.name(), *t),
+        Method::MaxClade(t) => ensure_threshold(MethodKind::MaxClade.name(), *t),
+        Method::AvgClade(t) => ensure_threshold(MethodKind::AvgClade.name(), *t),
+        Method::MedClade(t) => ensure_threshold(MethodKind::MedClade.name(), *t),
+        Method::SumBranch(t) => ensure_threshold(MethodKind::SumBranch.name(), *t),
         Method::Inconsistent(t, d) => {
-            ensure_threshold("inconsistent", *t)?;
+            ensure_threshold(MethodKind::Inconsistent.name(), *t)?;
             ensure_depth(*d)
         }
-        Method::SingleLinkage(t) => ensure_threshold("max-edge", *t),
+        Method::SingleLinkage(t) => {
+            ensure_threshold(MethodKind::SingleLinkage.name(), *t)
+        }
     }
 }
 
@@ -194,9 +197,9 @@ impl LeafDepth {
     /// CLI-facing label used in error messages.
     fn label(self) -> &'static str {
         match self {
-            LeafDepth::Max => "leaf-dist-max",
-            LeafDepth::Min => "leaf-dist-min",
-            LeafDepth::Avg => "leaf-dist-avg",
+            LeafDepth::Max => MethodKind::LeafDistMax.name(),
+            LeafDepth::Min => MethodKind::LeafDistMin.name(),
+            LeafDepth::Avg => MethodKind::LeafDistAvg.name(),
         }
     }
 
@@ -271,35 +274,6 @@ pub(crate) fn ensure_depth(depth: usize) -> Result<()> {
         )));
     }
     Ok(())
-}
-
-/// Compute max distance from each node to its leaves
-pub(crate) fn compute_heights(
-    tree: &Tree,
-    root: NodeId,
-) -> Result<HashMap<NodeId, f64>> {
-    let mut heights = HashMap::new();
-    let post_order = crate::phylo::tree::traversal::postorder(tree, root);
-
-    for id in post_order {
-        let node = tree.node(id).ok_or(Error::NodeNotFound { id })?;
-        if node.children.is_empty() {
-            heights.insert(id, 0.0);
-        } else {
-            let mut max_h = 0.0;
-            for &child in &node.children {
-                let child_node =
-                    tree.node(child).ok_or(Error::NodeNotFound { id: child })?;
-                let len = child_node.finite_length();
-                let h = heights.get(&child).copied().unwrap_or(0.0) + len;
-                if h > max_h {
-                    max_h = h;
-                }
-            }
-            heights.insert(id, max_h);
-        }
-    }
-    Ok(heights)
 }
 
 /// Assign leaves to clusters based on cluster roots

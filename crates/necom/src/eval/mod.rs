@@ -66,8 +66,8 @@ pub use distance::{
 };
 pub use format::{
     coord_metric_values, distance_metric_values, external_metric_values,
-    format_metrics_row, COORD_METRIC_NAMES, DISTANCE_METRIC_NAMES,
-    EXTERNAL_METRIC_NAMES,
+    format_metrics_row, format_tree_pair_row, COORD_METRIC_NAMES, DISTANCE_METRIC_NAMES,
+    EXTERNAL_METRIC_NAMES, TREE_PAIR_HEADER,
 };
 pub use pairwise::{evaluate, evaluate_overlap, Metrics};
 pub use partition::{
@@ -83,6 +83,25 @@ use std::io::Write;
 /// Item name -> cluster label.
 pub type LabelMap = HashMap<String, u32>;
 
+/// Require `partition` to contain at least one sample.
+///
+/// This is deliberately separate from [`ensure_covered`]: coverage asks "is
+/// every sample present in the source", which an empty partition satisfies
+/// vacuously. An empty partition is the other mistake — nothing was loaded —
+/// and the two failures need different fixes.
+///
+/// # Errors
+///
+/// Returns [`Error::InvalidParameter`] naming `label` when `partition` is empty.
+pub fn ensure_non_empty(partition: &LabelMap, label: &str) -> Result<()> {
+    if partition.is_empty() {
+        return Err(Error::InvalidParameter(format!(
+            "{label} is empty (no samples found)"
+        )));
+    }
+    Ok(())
+}
+
 /// Require both partitions to cover exactly the same sample set.
 ///
 /// External metrics compare two labelings of the same samples. Intersecting
@@ -91,8 +110,10 @@ pub type LabelMap = HashMap<String, u32>;
 ///
 /// # Errors
 ///
-/// Returns [`Error::InvalidParameter`] naming up to five samples unique to
-/// either side.
+/// Returns [`Error::InputMismatch`] naming up to five samples unique to either
+/// side. The variant — not `InvalidParameter` — because the inputs are each
+/// valid on their own; it is their disagreement that fails, and the message
+/// then reads as the diagnosis instead of a parameter complaint.
 pub fn ensure_aligned(a: &LabelMap, b: &LabelMap) -> Result<()> {
     let only_a: Vec<&str> = a
         .keys()
@@ -109,7 +130,7 @@ pub fn ensure_aligned(a: &LabelMap, b: &LabelMap) -> Result<()> {
         return Ok(());
     }
 
-    Err(Error::InvalidParameter(format!(
+    Err(Error::InputMismatch(format!(
         "partition sample sets do not match: {} only in the first partition {:?}, \
          {} only in the second {:?}",
         only_a.len(),

@@ -71,6 +71,9 @@ A sparse list representation of pairwise distances or similarities:
 - **Malformed rows**: rows with the wrong number of fields, an invalid score, or an empty name are
   skipped with a warning; the matrix is built from the remaining rows and missing pairs take the
   `--missing` default. This differs from PHYLIP input, where malformed lines are errors.
+- **Non-finite scores**: `nan`, `inf`, and `-inf` are *not* malformed rows. They are rejected with
+  an error naming the cell, because skipping them would let `--missing` stand in for a value the
+  input explicitly provided. The same rule applies to PHYLIP input, diagonal included.
 - **Characteristics**: Suitable for sparse graphs or as an exchange format with other tools (e.g.,
   BLAST/MMseqs2).
 - **Conversion**: Use `necom mat to-phylip` to assemble into a PHYLIP matrix,

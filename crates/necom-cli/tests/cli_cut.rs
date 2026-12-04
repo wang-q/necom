@@ -139,6 +139,35 @@ fn test_nwk_cut_max_edge() {
 }
 
 #[test]
+fn test_nwk_cut_single_linkage_alias_matches_max_edge() {
+    // `--single-linkage` is a hidden alias of `--max-edge`; both must reach
+    // `MethodKind::SingleLinkage` and produce identical output.
+    let (max_edge, _) = NecomCmd::new()
+        .args(&[
+            "cut",
+            "simple",
+            "tests/newick/abcde.nwk",
+            "--max-edge",
+            "0.5",
+        ])
+        .run();
+    let (alias, _) = NecomCmd::new()
+        .args(&[
+            "cut",
+            "simple",
+            "tests/newick/abcde.nwk",
+            "--single-linkage",
+            "0.5",
+        ])
+        .run();
+
+    assert_eq!(
+        alias, max_edge,
+        "--single-linkage must behave like --max-edge"
+    );
+}
+
+#[test]
 fn test_nwk_cut_pair_rep() {
     // K=2 -> {A, B}, {C}
     // Tree: ((A:1,B:1)D:1,C:1)E;
@@ -613,8 +642,8 @@ fn test_cut_multitree_input_rejected() {
         .run_fail();
 
     assert!(
-        stderr.to_lowercase().contains("multiple trees"),
-        "Expected 'multiple trees' error, got: {}",
+        stderr.contains("expected exactly one tree, found 2"),
+        "Expected single-tree error, got: {}",
         stderr
     );
 }
@@ -797,6 +826,22 @@ fn test_cut_simple_k_non_integer_threshold() {
 }
 
 #[test]
+fn test_cut_simple_k_zero_rejected_by_library() {
+    // `--k` is a `usize`, so zero is the only invalid value clap cannot catch.
+    // The rejection comes from the library (`cut_k`), which is the single place
+    // that validates the payload.
+    let (_, stderr) = NecomCmd::new()
+        .args(&["cut", "simple", "tests/newick/abcde.nwk", "--k", "0"])
+        .run_fail();
+
+    assert!(
+        stderr.contains("K must be >= 1, got 0"),
+        "Expected library K validation error, got: {}",
+        stderr
+    );
+}
+
+#[test]
 fn test_cut_overview_help() {
     let (_, stderr) = NecomCmd::new().args(&["cut"]).run_fail();
     assert!(
@@ -910,7 +955,7 @@ fn test_cut_scan_simple_leaf_dist_end_too_large_keeps_stats() {
         .run_fail();
 
     assert!(
-        stderr.contains("leaf-dist-max threshold 3 exceeds maximum leaf depth"),
+        stderr.contains("leaf_dist_max threshold 3 exceeds maximum leaf depth"),
         "expected the range end to be rejected, got: {}",
         stderr
     );

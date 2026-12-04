@@ -2,8 +2,12 @@ Compare two PHYLIP distance matrices and calculate similarity metrics.
 
 Input:
 
-* Two PHYLIP distance matrices (full or lower-triangular).
+* Two distance matrices, by default in PHYLIP format (full or lower-triangular).
+* Use `--input-format pair` for pairwise TSV input; the same format, `--same`, and `--missing` apply to both files.
+* With pair input, missing pairs are filled with `--missing` (default `1.0`) and take part in the comparison as if they were real scores — they are not skipped.
+* With PHYLIP input, `--same` and `--missing` have no effect; passing them explicitly prints a warning.
 * Only the intersection of common IDs is used for comparison.
+* All values must be finite; a `NaN` or `inf` cell is rejected with an error naming the pair.
 
 Output:
 

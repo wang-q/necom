@@ -1,4 +1,4 @@
-use super::{assign_clusters, ensure_depth, ensure_threshold, Partition};
+use super::{assign_clusters, ensure_depth, ensure_threshold, MethodKind, Partition};
 use crate::error::{Error, Result};
 use crate::phylo::tree::Tree;
 use std::collections::HashMap;
@@ -13,7 +13,7 @@ use std::collections::HashMap;
 /// Returns an error if `threshold` is negative or not finite, or if `depth` is
 /// less than 2.
 pub fn cut_inconsistent(tree: &Tree, threshold: f64, depth: usize) -> Result<Partition> {
-    ensure_threshold("inconsistent", threshold)?;
+    ensure_threshold(MethodKind::Inconsistent.name(), threshold)?;
     ensure_depth(depth)?;
 
     let root = tree.root().ok_or(Error::NoRoot)?;

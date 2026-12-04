@@ -2,9 +2,11 @@ Convert a PHYLIP matrix between formats.
 
 Input:
 
-* PHYLIP distance matrix (full or lower-triangular).
+* PHYLIP distance matrix (full or lower-triangular), or pairwise TSV with `--input-format pair` (`--same` / `--missing` fill the diagonal and absent pairs).
 * Optional first line: number of sequences.
 * Each line: sequence name followed by distances.
+* All values must be finite; a `NaN` or `inf` cell is rejected with an error naming the pair.
+* A pair file has no diagonal rows: the output still follows the selected PHYLIP layout, and the diagonal is filled from `--same` (default `0`); the `lower` layout omits it.
 
 Output:
 

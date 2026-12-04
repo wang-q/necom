@@ -1,4 +1,4 @@
-use super::{assign_clusters, ensure_threshold, Partition};
+use super::{assign_clusters, ensure_threshold, MethodKind, Partition};
 use crate::error::{Error, Result};
 use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
@@ -10,7 +10,7 @@ use std::collections::HashMap;
 ///
 /// Returns an error if `threshold` is negative or not finite.
 pub fn cut_max_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
-    ensure_threshold("max-clade", threshold)?;
+    ensure_threshold(MethodKind::MaxClade.name(), threshold)?;
 
     let root = tree.root().ok_or(Error::NoRoot)?;
 
@@ -88,7 +88,7 @@ pub fn cut_max_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
 ///
 /// Returns an error if `threshold` is negative or not finite.
 pub fn cut_avg_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
-    ensure_threshold("avg-clade", threshold)?;
+    ensure_threshold(MethodKind::AvgClade.name(), threshold)?;
 
     let root = tree.root().ok_or(Error::NoRoot)?;
 
@@ -127,7 +127,7 @@ pub fn cut_avg_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
 ///
 /// Returns an error if `threshold` is negative or not finite.
 pub fn cut_median_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
-    ensure_threshold("med-clade", threshold)?;
+    ensure_threshold(MethodKind::MedClade.name(), threshold)?;
 
     let root = tree.root().ok_or(Error::NoRoot)?;
     let mut clusters = Vec::new();
@@ -264,7 +264,7 @@ pub fn cut_median_clade(tree: &Tree, threshold: f64) -> Result<Partition> {
 ///
 /// Returns an error if `threshold` is negative or not finite.
 pub fn cut_sum_branch(tree: &Tree, threshold: f64) -> Result<Partition> {
-    ensure_threshold("sum-branch", threshold)?;
+    ensure_threshold(MethodKind::SumBranch.name(), threshold)?;
 
     let root = tree.root().ok_or(Error::NoRoot)?;
     let mut clusters = Vec::new();
@@ -350,10 +350,10 @@ mod tests {
     fn test_cut_clade_rejects_bad_threshold() {
         let tree = parse_tree("((A:0.1,B:0.1):0.4,C:0.5);");
         let cases: [(&str, Result<Partition>); 4] = [
-            ("max-clade", cut_max_clade(&tree, f64::NAN)),
-            ("avg-clade", cut_avg_clade(&tree, -1.0)),
-            ("med-clade", cut_median_clade(&tree, f64::NAN)),
-            ("sum-branch", cut_sum_branch(&tree, -0.1)),
+            ("max_clade", cut_max_clade(&tree, f64::NAN)),
+            ("avg_clade", cut_avg_clade(&tree, -1.0)),
+            ("med_clade", cut_median_clade(&tree, f64::NAN)),
+            ("sum_branch", cut_sum_branch(&tree, -0.1)),
         ];
         for (name, result) in cases {
             let err = result.unwrap_err().to_string();

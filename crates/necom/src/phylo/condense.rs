@@ -33,7 +33,7 @@
 //! # Ok::<(), necom::Error>(())
 //! ```
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::taxonomy::TaxonomyTable;
 use super::tree::Tree;
@@ -152,6 +152,54 @@ pub fn condense_by_taxonomy(
     Ok(result)
 }
 
+/// Render the `--map` table for a sequence of condensed groups.
+///
+/// Rows are `"{member}\t{label}\n"`, in first-occurrence order, deduplicated on
+/// `(member, label)`. A leaf absorbed by an earlier rank and matched again by a
+/// later one therefore appears once per group — the map is a list of
+/// memberships, not a function.
+///
+/// Pass **every** group of **every** tree in one call: the deduplication is
+/// what keeps a repeated tree from writing the same pair twice, so formatting
+/// tree by tree would emit those rows again.
+///
+/// # Example
+///
+/// ```
+/// use necom::phylo::condense::{format_map_rows, CondensedGroup};
+///
+/// let groups = vec![
+///     CondensedGroup {
+///         rank: 2,
+///         term: "s1".to_string(),
+///         members: vec!["A".to_string(), "B".to_string()],
+///         label: "s1||2".to_string(),
+///     },
+///     CondensedGroup {
+///         rank: 3,
+///         term: "F".to_string(),
+///         members: vec!["A".to_string(), "B".to_string()],
+///         label: "F||2".to_string(),
+///     },
+/// ];
+/// assert_eq!(format_map_rows(&groups), "A\ts1||2\nB\ts1||2\nA\tF||2\nB\tF||2\n");
+/// ```
+pub fn format_map_rows(groups: &[CondensedGroup]) -> String {
+    let mut out = String::new();
+    let mut seen: BTreeSet<(&str, &str)> = BTreeSet::new();
+    for group in groups {
+        for member in &group.members {
+            if seen.insert((member.as_str(), group.label.as_str())) {
+                out.push_str(member);
+                out.push('\t');
+                out.push_str(&group.label);
+                out.push('\n');
+            }
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -238,5 +286,47 @@ mod tests {
         assert!(groups.is_empty());
         // The tree is untouched.
         assert_eq!(tree.leaf_names(), vec![Some("A"), Some("B")]);
+    }
+
+    fn group(rank: usize, term: &str, members: &[&str]) -> CondensedGroup {
+        CondensedGroup {
+            rank,
+            term: term.to_string(),
+            members: members.iter().map(|name| name.to_string()).collect(),
+            label: format!("{}||{}", term, members.len()),
+        }
+    }
+
+    #[test]
+    fn format_map_rows_keeps_first_occurrence_order() {
+        let groups = [
+            group(2, "s1", &["A", "B"]),
+            group(3, "F", &["A", "B", "C", "D"]),
+        ];
+        assert_eq!(
+            format_map_rows(&groups),
+            "A\ts1||2\nB\ts1||2\nA\tF||4\nB\tF||4\nC\tF||4\nD\tF||4\n"
+        );
+    }
+
+    #[test]
+    fn format_map_rows_deduplicates_identical_pairs() {
+        // The same group reached twice, as it would be when two identical input
+        // trees are condensed in one run.
+        let groups = [group(2, "s1", &["A", "B"]), group(2, "s1", &["A", "B"])];
+        assert_eq!(format_map_rows(&groups), "A\ts1||2\nB\ts1||2\n");
+    }
+
+    #[test]
+    fn format_map_rows_keeps_same_leaf_under_different_labels() {
+        // Deduplication is on the pair, not the member: a leaf absorbed at two
+        // ranks is legitimately listed twice.
+        let groups = [group(2, "s1", &["A"]), group(2, "s2", &["A"])];
+        assert_eq!(format_map_rows(&groups), "A\ts1||1\nA\ts2||1\n");
+    }
+
+    #[test]
+    fn format_map_rows_of_no_groups_is_empty() {
+        assert_eq!(format_map_rows(&[]), "");
     }
 }

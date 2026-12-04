@@ -2,7 +2,9 @@ Extract a submatrix from a PHYLIP matrix using a list of names.
 
 Input:
 
-* Matrix: PHYLIP distance matrix (full or lower-triangular).
+* Matrix: PHYLIP distance matrix (full or lower-triangular), or pairwise TSV with `--input-format pair` (`--same` / `--missing` fill the diagonal and absent pairs).
+* All values must be finite; a `NaN` or `inf` cell is rejected with an error naming the pair.
+* A pair file has no diagonal rows: the output is still a full PHYLIP matrix, and the diagonal is filled from `--same` (default `0`).
 * List: names separated by whitespace (one or more per line).
 * Empty lines and lines starting with `#` in the list file are ignored.
 

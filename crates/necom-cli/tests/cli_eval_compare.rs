@@ -239,12 +239,13 @@ fn command_eval_compare_single_file_leaf_mismatch_bails() {
         .run_fail();
 
     assert!(
-        stderr.contains("different leaf set from tree 1"),
+        stderr.contains("tree 2 in first input file leaf set differs from tree 1 in first input file"),
         "expected leaf-set mismatch error, got stderr: {}",
         stderr
     );
     assert!(
-        stderr.contains("only here") && stderr.contains("only in first"),
+        stderr.contains("only in tree 2 in first input file")
+            && stderr.contains("only in tree 1 in first input file"),
         "expected diff details in error, got stderr: {}",
         stderr
     );
@@ -269,7 +270,7 @@ fn command_eval_compare_two_files_cross_leaf_mismatch_bails() {
         .run_fail();
 
     assert!(
-        stderr.contains("leaf sets differ between input files"),
+        stderr.contains("tree 1 in second input file leaf set differs from tree 1 in first input file"),
         "expected cross-file leaf-set mismatch error, got stderr: {}",
         stderr
     );

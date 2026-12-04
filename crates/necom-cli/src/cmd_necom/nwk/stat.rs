@@ -1,5 +1,5 @@
 use clap::{Arg, ArgMatches, Command};
-use necom::phylo::tree::{stat, Tree};
+use necom::phylo::tree::stat;
 use std::io::Write;
 
 /// Build the clap subcommand for stat.
@@ -28,7 +28,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .get_one::<String>("style")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: style"))?;
 
-    let trees = Tree::from_reader(crate::libs::io::reader(infile)?)?;
+    let trees = crate::libs::io::read_trees(infile)?;
 
     let outfile = crate::libs::args::get_outfile(args);
     let mut writer = crate::libs::io::writer(outfile)?;

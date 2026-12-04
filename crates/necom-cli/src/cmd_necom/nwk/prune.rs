@@ -1,6 +1,5 @@
 use clap::{ArgMatches, Command};
 use necom::phylo::tree::algo;
-use necom::phylo::tree::Tree;
 use std::io::Write;
 
 /// Build the clap subcommand for prune.
@@ -24,7 +23,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let infile = args
         .get_one::<String>("infile")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
-    let trees = Tree::from_reader(crate::libs::io::reader(infile)?)?;
+    let trees = crate::libs::io::read_trees(infile)?;
 
     let mut output = String::new();
 

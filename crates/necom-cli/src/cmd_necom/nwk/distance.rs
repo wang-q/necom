@@ -1,7 +1,7 @@
 use clap::{ArgMatches, Command};
 use necom::phylo::tree::distance;
 use necom::phylo::NodeId;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::io::Write;
 
 /// Build the clap subcommand for distance.
@@ -63,28 +63,10 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         return Ok(());
     }
 
-    let mut id_of = BTreeMap::new();
-    let name_id_map = tree.name_id();
-    let existing_names: std::collections::HashSet<&String> =
-        name_id_map.keys().collect();
-    // Build a reverse id -> name map for O(1) lookup per selected id.
-    let id_name_map: std::collections::HashMap<NodeId, &String> =
-        name_id_map.iter().map(|(n, &i)| (i, n)).collect();
-    for &id in &ids {
-        let label = if let Some(&name) = id_name_map.get(&id) {
-            name.clone()
-        } else {
-            // Synthetic label for unnamed nodes; ensure it does not collide.
-            let mut synthetic = format!("#{}", id);
-            let mut suffix = 1usize;
-            while existing_names.contains(&synthetic) {
-                synthetic = format!("#{}_{}", id, suffix);
-                suffix += 1;
-            }
-            synthetic
-        };
-        id_of.insert(label, id);
-    }
+    // Same labelling as the Phylip branch, minus the whitespace rule: a
+    // tab-separated table does not split on spaces, and `#<id>` synthesis plus
+    // collision avoidance is not a CLI concern.
+    let id_of = distance::label_id_map(&tree, &ids)?;
 
     let outfile = crate::libs::args::get_outfile(args);
     let mut writer = crate::libs::io::writer(outfile)?;

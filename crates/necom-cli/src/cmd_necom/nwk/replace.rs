@@ -1,5 +1,5 @@
 use clap::{ArgMatches, Command};
-use necom::phylo::tree::{AnnotationMode, Tree};
+use necom::phylo::tree::AnnotationMode;
 use std::io::Write;
 
 /// Build the clap subcommand for replace.
@@ -43,7 +43,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("missing required argument: replace_tsv"))?;
     let replace_map = crate::libs::io::read_replace_tsv(rfile)?;
 
-    let mut trees = Tree::from_reader(crate::libs::io::reader(infile)?)?;
+    let mut trees = crate::libs::io::read_trees(infile)?;
 
     let outfile = crate::libs::args::get_outfile(args);
     let mut writer = crate::libs::io::writer(outfile)?;

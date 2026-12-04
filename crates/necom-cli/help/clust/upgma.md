@@ -3,6 +3,7 @@ Construct a phylogenetic tree using UPGMA.
 Input:
 
 * A PHYLIP distance matrix (relaxed or strict).
+* Non-finite values (`NaN`, `inf`) are rejected with an error naming the cell, diagonal included.
 
 Output:
 

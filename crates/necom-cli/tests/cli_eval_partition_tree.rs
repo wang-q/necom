@@ -72,3 +72,40 @@ fn test_clust_eval_tree_internal() -> anyhow::Result<()> {
 
     Ok(())
 }
+
+#[test]
+fn test_eval_partition_tree_rejects_multi_tree_input() -> anyhow::Result<()> {
+    // `--tree` builds one distance source, so a second tree has nowhere to go.
+    // The rejection is the library's single-tree reader, not a CLI-only message
+    // that would have to be repeated by every single-tree command.
+    let temp = tempdir()?;
+    let partition_path = temp.path().join("partition.tsv");
+    let tree_path = temp.path().join("two.nwk");
+
+    fs::write(&partition_path, "1\tA\n1\tB\n2\tD\n2\tE\n")?;
+    fs::write(
+        &tree_path,
+        "((A:1,B:1):1,(D:2,E:2):1);\n((A:1,B:1):1,(D:2,E:2):1);\n",
+    )?;
+
+    let mut cmd = Command::cargo_bin("necom")?;
+    let output = cmd
+        .arg("eval")
+        .arg("partition")
+        .arg(&partition_path)
+        .arg("--tree")
+        .arg(&tree_path)
+        .output()?;
+
+    assert!(
+        !output.status.success(),
+        "multi-tree input must be rejected"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("expected exactly one tree, found 2"),
+        "expected the library's single-tree error, got: {stderr}"
+    );
+
+    Ok(())
+}

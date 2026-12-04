@@ -43,7 +43,7 @@ pub use cmp::format_float;
 /// Tree comparison trait (RF, WRF, KF distances and splits).
 pub use cmp::TreeComparison;
 /// Taxonomy-driven condensation of monophyletic groups.
-pub use condense::{condense_by_taxonomy, CondensedGroup};
+pub use condense::{condense_by_taxonomy, format_map_rows, CondensedGroup};
 /// Tree-level error type.
 pub use error::TreeError;
 /// Node type and its lightweight ID.

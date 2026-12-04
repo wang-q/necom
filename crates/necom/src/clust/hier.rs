@@ -12,7 +12,7 @@
 //! the data is consistent before the chain runs.
 
 use crate::error::{Error, Result};
-use crate::pairmat::{condensed_index, CondensedMatrix, MatrixView};
+use crate::pairmat::{condensed_index, condensed_len, CondensedMatrix, MatrixView};
 use crate::phylo::node::NodeId;
 use crate::phylo::tree::Tree;
 
@@ -148,10 +148,9 @@ pub enum Algorithm {
 ///
 /// # Errors
 ///
-/// Never in practice for a consistent [`MatrixView`]: the matrix is copied into
-/// a condensed buffer sized from `size()`, and that buffer's length check
-/// cannot fail. The `Result` is kept so a future matrix source can be rejected
-/// instead of panicking.
+/// Rejects a `MatrixView` whose `size()` makes the condensed length
+/// `n * (n - 1) / 2` overflow `usize`; no allocatable matrix reaches that, but
+/// the check is what makes the arithmetic total instead of wrapping.
 pub fn linkage<M>(matrix: &M, method: Linkage) -> Result<Vec<Step>>
 where
     M: MatrixView<f32>,
@@ -163,7 +162,8 @@ where
 ///
 /// # Errors
 ///
-/// Same as [`linkage`]: none for a consistent [`MatrixView`].
+/// Same as [`linkage`]: a matrix size whose condensed length does not fit in a
+/// `usize` is rejected before any buffer is allocated.
 pub fn linkage_with_algo<M>(
     matrix: &M,
     method: Linkage,
@@ -173,7 +173,14 @@ where
     M: MatrixView<f32>,
 {
     let n = matrix.size();
-    let len = if n == 0 { 0 } else { n * (n - 1) / 2 };
+    // `len` is not a hint here: `condensed_index` writes into `data` using it,
+    // so an overflowing count must fail loudly instead of wrapping into a
+    // short buffer.
+    let len = condensed_len(n).ok_or_else(|| {
+        Error::InvalidParameter(format!(
+            "matrix size {n} is too large: n * (n - 1) / 2 does not fit in a usize"
+        ))
+    })?;
     let mut data = vec![0.0; len];
     for i in 0..n {
         for j in (i + 1)..n {
@@ -662,6 +669,34 @@ mod tests {
     fn create_test_matrix(size: usize) -> NamedMatrix {
         let names: Vec<String> = (0..size).map(|i| i.to_string()).collect();
         NamedMatrix::new(names).unwrap()
+    }
+
+    /// A matrix that reports an unallocatable size: the overflow check must
+    /// fire before any buffer is created, so this never touches memory.
+    struct HugeView;
+
+    impl MatrixView<f32> for HugeView {
+        fn size(&self) -> usize {
+            usize::MAX
+        }
+
+        fn get(&self, _row: usize, _col: usize) -> Option<f32> {
+            Some(0.0)
+        }
+
+        fn get_or(&self, _row: usize, _col: usize) -> f32 {
+            0.0
+        }
+    }
+
+    #[test]
+    fn test_linkage_rejects_a_size_whose_condensed_length_overflows() {
+        let err = linkage_with_algo(&HugeView, Linkage::Average, Algorithm::Primitive)
+            .expect_err("an overflowing size must be rejected");
+        assert!(
+            err.to_string().contains("does not fit in a usize"),
+            "unexpected error: {err}"
+        );
     }
 
     #[test]

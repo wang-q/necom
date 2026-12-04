@@ -24,6 +24,41 @@ fn val(v: Option<f64>) -> f64 {
 }
 
 #[test]
+fn test_ensure_aligned_reports_an_input_mismatch() {
+    // The two partitions are each well-formed; it is their disagreement that
+    // fails, so the error is `InputMismatch` and renders without the
+    // `invalid parameter: ` prefix that `InvalidParameter` adds.
+    let a: LabelMap = [("A".to_string(), 0)].into_iter().collect();
+    let b: LabelMap = [("B".to_string(), 0)].into_iter().collect();
+
+    let err = ensure_aligned(&a, &b).expect_err("disjoint sample sets must fail");
+    assert!(
+        matches!(err, crate::error::Error::InputMismatch(_)),
+        "expected InputMismatch, got: {err:?}"
+    );
+    let text = err.to_string();
+    assert!(
+        text.starts_with("partition sample sets do not match"),
+        "unexpected message: {text}"
+    );
+    assert!(
+        !text.contains("invalid parameter"),
+        "unexpected prefix: {text}"
+    );
+}
+
+#[test]
+fn test_ensure_aligned_accepts_identical_sample_sets() {
+    let a: LabelMap = [("A".to_string(), 0), ("B".to_string(), 1)]
+        .into_iter()
+        .collect();
+    let b: LabelMap = [("A".to_string(), 1), ("B".to_string(), 0)]
+        .into_iter()
+        .collect();
+    ensure_aligned(&a, &b).expect("same samples with different labels are aligned");
+}
+
+#[test]
 fn test_tree_distance() {
     // Manually constructed tree:
     //   root

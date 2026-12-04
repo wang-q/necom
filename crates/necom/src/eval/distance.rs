@@ -280,7 +280,11 @@ pub fn c_index_score(
         return None;
     }
 
-    let mut all_distances: Vec<f64> = Vec::with_capacity(n * (n - 1) / 2);
+    // Capacity only: `n * (n - 1)` can overflow `usize` on a huge input, and
+    // a wrapped capacity would be a silently wrong allocation request. Fall
+    // back to growing as we push.
+    let mut all_distances: Vec<f64> =
+        Vec::with_capacity(crate::pairmat::condensed_len(n).unwrap_or(0));
 
     for i in 0..n {
         for j in i + 1..n {
@@ -341,7 +345,9 @@ pub fn gamma_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> Optio
         return None;
     }
 
-    let n_t = (n * (n - 1) / 2) as f64;
+    // A denominator, not a length: compute it in `f64` so a large `n` cannot
+    // wrap `usize` before the cast.
+    let n_t = (n as f64) * ((n - 1) as f64) / 2.0;
 
     let mut sum_x = 0.0; // Sum of distances
     let mut sum_x_sq = 0.0; // Sum of squared distances
@@ -514,7 +520,7 @@ pub fn tau_score(partition: &LabelMap, dist_mat: &dyn DistanceMatrix) -> Option<
         is_diff: bool,
     }
 
-    let mut pairs = Vec::with_capacity(n * (n - 1) / 2);
+    let mut pairs = Vec::with_capacity(crate::pairmat::condensed_len(n).unwrap_or(0));
     for i in 0..n {
         for j in i + 1..n {
             let d = dist_mat.distance(items[i], items[j])?;

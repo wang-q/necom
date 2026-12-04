@@ -8,6 +8,7 @@
 pub mod args;
 pub mod err;
 pub mod io;
+pub mod matrix;
 pub mod par;
 mod paths;
 

@@ -33,7 +33,7 @@ pub fn resolve_min_points(args: &ArgMatches, n_samples: usize) -> anyhow::Result
         anyhow::bail!("--min-points and --min-pct are mutually exclusive");
     }
 
-    let resolved = if let Some(&pct) = args.get_one::<f64>("min_pct") {
+    if let Some(&pct) = args.get_one::<f64>("min_pct") {
         if !pct.is_finite() || pct <= 0.0 || pct > 1.0 {
             anyhow::bail!("--min-pct must be in (0, 1], got {}", pct);
         }
@@ -41,16 +41,12 @@ pub fn resolve_min_points(args: &ArgMatches, n_samples: usize) -> anyhow::Result
         if computed < 1 {
             anyhow::bail!("--min-pct {} is too small for {} samples", pct, n_samples);
         }
-        computed
-    } else {
-        *args.get_one::<usize>("min_points").unwrap()
-    };
-
-    if resolved < 1 {
-        anyhow::bail!("--min-points must be at least 1");
+        return Ok(computed);
     }
 
-    Ok(resolved)
+    // A bare `--min-points 0` is `Dbscan::new`'s to reject: the count reaches
+    // it unchanged, so a second bound here would only duplicate the message.
+    Ok(*args.get_one::<usize>("min_points").unwrap())
 }
 
 /// Execute the dbscan command.
@@ -62,19 +58,20 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // Remaining arguments have clap default values, so unwrap is safe.
     let opt_format = crate::libs::args::cluster_format(args)?;
-    let opt_rep = args.get_one::<String>("flat_rep").unwrap().as_str();
+    let opt_rep = args
+        .get_one::<String>("flat_rep")
+        .unwrap()
+        .parse::<necom::clust::FlatRepMode>()?;
     let opt_same = *args.get_one::<f32>("same").unwrap();
     let opt_missing = *args.get_one::<f32>("missing").unwrap();
     let opt_eps = *args.get_one::<f32>("eps").unwrap();
 
+    // Not a duplicate of `Dbscan::new`: its bound is `T: PartialOrd`, which can
+    // compare against zero but cannot express "finite", so `--eps inf` passes
+    // there and would then match everything. This check is the stricter one,
+    // and it is the CLI's because the library's signature cannot carry it.
     if !opt_eps.is_finite() || opt_eps <= 0.0 {
         anyhow::bail!("--eps must be a positive finite number, got {}", opt_eps);
-    }
-    if !opt_same.is_finite() {
-        anyhow::bail!("--same must be a finite number, got {}", opt_same);
-    }
-    if !opt_missing.is_finite() {
-        anyhow::bail!("--missing must be a finite number, got {}", opt_missing);
     }
 
     let outfile = crate::libs::args::get_outfile(args);

@@ -1,8 +1,11 @@
 use anyhow::Result;
 use clap::{ArgGroup, ArgMatches, Command};
 use necom::cut;
+use std::io::{BufWriter, Write};
 
-use crate::cmd_necom::cut::{init_stats_writer, load_tree, METHOD_FLAGS};
+use crate::cmd_necom::cut::{
+    ensure_distinct_outputs, init_stats_writer, load_tree, METHOD_FLAGS,
+};
 use crate::libs::args::{self, parse_scan_range, parse_scan_range_usize};
 
 /// Build the `cut scan-simple` subcommand.
@@ -30,6 +33,7 @@ pub fn make_subcommand() -> Command {
     cmd = cmd
         .arg(args::range_arg().required(true))
         .arg(args::deep_arg())
+        .arg(args::outfile_arg())
         .arg(args::stats_out_arg())
         .arg(args::support_arg());
 
@@ -45,6 +49,11 @@ pub fn make_subcommand() -> Command {
 /// Execute the `cut scan-simple` subcommand.
 pub fn execute(args: &ArgMatches) -> Result<()> {
     let tree = load_tree(args)?;
+    let outfile = args::get_outfile(args);
+    ensure_distinct_outputs(
+        outfile,
+        args.get_one::<String>("stats_out").map(String::as_str),
+    )?;
 
     let name = detect_method(args)?;
     let range_str = args.get_one::<String>("range").unwrap();
@@ -66,7 +75,7 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
             cut::validate_method(&tree, &cut::Method::K(bound))?;
         }
 
-        let mut writer = crate::libs::io::writer("stdout")?;
+        let mut writer = BufWriter::new(crate::libs::io::writer(outfile)?);
         let mut stats_writer = init_stats_writer(args)?;
         cut::scan::run_count_scan(
             &tree,
@@ -80,6 +89,7 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
             // integer the row is labelled with.
             |val| Ok(cut::CutSpec::Standard(cut::Method::K(val))),
         )?;
+        writer.flush()?;
         return Ok(());
     }
 
@@ -96,7 +106,7 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
     }
 
     let params = cut::scan::ScanParams::new(start, end, range.step(), name);
-    let mut writer = crate::libs::io::writer("stdout")?;
+    let mut writer = BufWriter::new(crate::libs::io::writer(outfile)?);
     let mut stats_writer = init_stats_writer(args)?;
 
     cut::scan::run_scan(&tree, &mut writer, &mut stats_writer, &params, |val| {
@@ -104,6 +114,7 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
             .map(cut::CutSpec::Standard)
             .map_err(crate::libs::err::to_necom)
     })?;
+    writer.flush()?;
 
     Ok(())
 }

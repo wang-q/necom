@@ -1,8 +1,11 @@
 use anyhow::Result;
 use clap::{ArgMatches, Command};
 use necom::cut;
+use std::io::{BufWriter, Write};
 
-use crate::cmd_necom::cut::{init_stats_writer, load_tree, DispatchBuilder};
+use crate::cmd_necom::cut::{
+    ensure_distinct_outputs, init_stats_writer, load_tree, DispatchBuilder,
+};
 use crate::libs::args;
 
 /// Build the `cut scan-dynamic` subcommand.
@@ -14,6 +17,7 @@ pub fn make_subcommand() -> Command {
         .arg(args::range_arg().required(true))
         .arg(args::deep_split_arg())
         .arg(args::max_tree_height_arg())
+        .arg(args::outfile_arg())
         .arg(args::stats_out_arg())
         .arg(args::support_arg())
 }
@@ -21,6 +25,11 @@ pub fn make_subcommand() -> Command {
 /// Execute the `cut scan-dynamic` subcommand.
 pub fn execute(args: &ArgMatches) -> Result<()> {
     let tree = load_tree(args)?;
+    let outfile = args::get_outfile(args);
+    ensure_distinct_outputs(
+        outfile,
+        args.get_one::<String>("stats_out").map(String::as_str),
+    )?;
 
     let range_str = args.get_one::<String>("range").unwrap();
     let range = args::parse_scan_range_usize(range_str)?;
@@ -40,7 +49,7 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
         .max_tree_height(max_tree_height)
         .build()?;
 
-    let mut writer = crate::libs::io::writer("stdout")?;
+    let mut writer = BufWriter::new(crate::libs::io::writer(outfile)?);
     let mut stats_writer = init_stats_writer(args)?;
 
     cut::scan::run_count_scan(
@@ -57,6 +66,7 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
                 .map_err(crate::libs::err::to_necom)
         },
     )?;
+    writer.flush()?;
 
     Ok(())
 }

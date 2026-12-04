@@ -14,6 +14,52 @@ fn condensed_index_with_diag(i: usize, j: usize) -> usize {
     j * (j + 1) / 2 + i
 }
 
+/// Inverse of [`condensed_index_with_diag`]: `key -> (i, j)` with `i <= j`.
+///
+/// `j` is the largest integer whose row starts at or before `key`, i.e.
+/// `floor((sqrt(8k + 1) - 1) / 2)`. The square root is taken in `u128` with the
+/// integer `isqrt` so `8k + 1` cannot overflow at the top of `usize`, and so no
+/// float rounding can pick the wrong row.
+fn index_to_pair(key: usize) -> (usize, usize) {
+    // Both products overflow `usize` near the top of the range, so the
+    // arithmetic stays in `u128`; `isqrt` is exact, unlike a float square root
+    // that could land one row off.
+    let k = key as u128;
+    let root = (k * 8 + 1).isqrt();
+    let j = ((root - 1) / 2) as usize;
+    let i = (k - (j as u128) * (j as u128 + 1) / 2) as usize;
+    (i, j)
+}
+
+/// Reject a stored value that is not finite, naming the pair.
+///
+/// `data` is keyed by [`condensed_index_with_diag`]; only explicitly written
+/// cells can appear, because `ensure_finite_fill` has already rejected
+/// non-finite `same` / `missing` defaults. Keys are sorted before the check so
+/// the reported cell is deterministic when several are bad.
+fn ensure_scoring_cells_finite(
+    names: &[String],
+    data: &HashMap<usize, f32>,
+) -> Result<()> {
+    let mut keys: Vec<usize> = data.keys().copied().collect();
+    keys.sort_unstable();
+    for key in keys {
+        let value = data[&key];
+        if value.is_finite() {
+            continue;
+        }
+        let (i, j) = index_to_pair(key);
+        let name_at =
+            |idx: usize| names.get(idx).map(String::as_str).unwrap_or("<unnamed>");
+        return Err(Error::InvalidParameter(format!(
+            "matrix cell ('{}', '{}') is not finite: {value}",
+            name_at(i),
+            name_at(j)
+        )));
+    }
+    Ok(())
+}
+
 /// A symmetric scoring matrix parameterized over the value type `T`.
 ///
 /// Internally stores only the lower triangle (including the diagonal) using a
@@ -92,17 +138,6 @@ where
             size: Some(size),
             same: Some(same),
             missing: Some(missing),
-            data: HashMap::new(),
-            max_index: 0,
-        }
-    }
-
-    /// Creates a new matrix with a fixed size but no default `same`/`missing` values.
-    pub fn with_size(size: usize) -> Self {
-        ScoringMatrix {
-            size: Some(size),
-            same: None,
-            missing: None,
             data: HashMap::new(),
             max_index: 0,
         }
@@ -218,10 +253,13 @@ impl ScoringMatrix<f32> {
     ///
     /// # Errors
     ///
-    /// Returns an error if the reader fails, or if `same` / `missing` is not a
-    /// finite number (both are fill values for unset cells). Malformed rows,
-    /// duplicate pairs, and conflicting scores are skipped or resolved
-    /// last-value-wins with a warning rather than rejected.
+    /// Returns an error if the reader fails, if `same` / `missing` is not a
+    /// finite number (both are fill values for unset cells), or if a parsed
+    /// score is not finite. Malformed rows, duplicate pairs, and conflicting
+    /// scores are skipped or resolved last-value-wins with a warning rather
+    /// than rejected; a non-finite score is **not** treated as malformed — it
+    /// names the cell and fails, because skipping it would let `missing` stand
+    /// in for the broken value.
     pub fn from_pair_scores_reader<R: BufRead>(
         reader: R,
         same: f32,
@@ -237,9 +275,9 @@ impl ScoringMatrix<f32> {
             let (i, j) = if i1 <= i2 { (i1, i2) } else { (i2, i1) };
             let key = condensed_index_with_diag(i, j);
             if let Some(&existing) = matrix.data.get(&key) {
-                // Use total_cmp so NaN == NaN is treated as equal (no spurious
-                // conflict warning), while NaN vs finite still warns.
-                if existing.total_cmp(&score) != std::cmp::Ordering::Equal {
+                // `scores_conflict` uses `total_cmp`, so NaN == NaN does not
+                // warn while NaN vs finite does; see its unit test.
+                if super::scores_conflict(existing, score) {
                     let name1 = &names[i];
                     let name2 = &names[j];
                     log::warn!(
@@ -254,6 +292,7 @@ impl ScoringMatrix<f32> {
             matrix.set(i1, i2, score)?;
         }
 
+        ensure_scoring_cells_finite(&names, &matrix.data)?;
         Ok((matrix, names))
     }
 
@@ -264,7 +303,9 @@ impl ScoringMatrix<f32> {
     ///
     /// # Errors
     ///
-    /// Returns an error if the file cannot be opened or read.
+    /// Returns an error if the file cannot be opened or read, or for any reason
+    /// listed on [`ScoringMatrix::from_pair_scores_reader`] (including a
+    /// non-finite score).
     pub fn from_pair_scores<P: AsRef<std::path::Path>>(
         infile: P,
         same: f32,
@@ -277,7 +318,7 @@ impl ScoringMatrix<f32> {
 
 #[cfg(test)]
 mod tests {
-    use super::condensed_index_with_diag;
+    use super::{condensed_index_with_diag, index_to_pair};
 
     /// Alternative computation of the lower-triangular-with-diagonal index.
     ///
@@ -384,5 +425,36 @@ mod tests {
                 j
             );
         }
+    }
+    #[test]
+    fn test_index_to_pair_round_trip() {
+        // Every key must invert to the pair it was built from, including the
+        // first cell, each row boundary, and the last cell.
+        const N: usize = 64;
+        for j in 0..N {
+            for i in 0..=j {
+                let key = condensed_index_with_diag(i, j);
+                assert_eq!(index_to_pair(key), (i, j), "key {} should invert", key);
+            }
+        }
+        assert_eq!(index_to_pair(0), (0, 0));
+        let last = condensed_index_with_diag(N - 1, N - 1);
+        assert_eq!(index_to_pair(last), (N - 1, N - 1));
+    }
+
+    #[test]
+    fn test_index_to_pair_survives_large_keys() {
+        // `8k + 1` overflows `usize` near the top of the range, and
+        // `j * (j + 1)` does too, so both sides of the identity are computed in
+        // `u128`: the row must be the one whose span contains `key`.
+        let key = usize::MAX;
+        let (i, j) = index_to_pair(key);
+        let k = key as u128;
+        let start = (j as u128) * (j as u128 + 1) / 2;
+        let next = (j as u128 + 1) * (j as u128 + 2) / 2;
+
+        assert!(i <= j);
+        assert!(start <= k && k < next, "row {j} does not contain {key}");
+        assert_eq!(start + i as u128, k);
     }
 }

@@ -3,6 +3,7 @@ Cluster entries using DBSCAN.
 Input:
 
 * A pairwise distance TSV file (`name1\tname2\tdistance`). Lower distances indicate higher similarity.
+* Non-finite values (`NaN`, `inf`) are rejected with an error naming the cell, diagonal included.
 
 Output:
 

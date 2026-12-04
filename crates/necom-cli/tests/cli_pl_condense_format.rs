@@ -182,3 +182,103 @@ fn map_records_one_pair_per_leaf_and_rank() {
         "family pair missing: {map:?}"
     );
 }
+
+#[test]
+fn map_out_alone_writes_the_map() {
+    // `--map-out` implies `--map`: asking where to write the map is asking for
+    // the map, so neither flag has to be repeated.
+    let dir = tempdir().unwrap();
+    let tree = fixture(dir.path(), "t.nwk", TREE_ONE_CLADE);
+    let taxon = fixture(dir.path(), "t.tsv", TAXON_AB_SAME);
+    let map_out = dir.path().join("custom.map.tsv");
+    let map_arg = map_out.to_str().unwrap();
+
+    let out = condense(&tree, &taxon, dir.path(), &["--map-out", map_arg]);
+    assert!(
+        out.status.success(),
+        "pl condense failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+
+    assert!(
+        map_out.exists(),
+        "--map-out must write the map to the given path"
+    );
+    assert_eq!(
+        fs::read_to_string(&map_out).unwrap(),
+        "A\ts1||2\nB\ts1||2\n",
+        "map rows must be member<TAB>label in first-occurrence order"
+    );
+    assert!(
+        !dir.path().join("condensed.tsv").exists(),
+        "--map-out must not also write the default path"
+    );
+}
+
+#[test]
+fn map_out_equal_to_outfile_is_rejected() {
+    // Both would be File::create'd on the same path, so the map would silently
+    // destroy the trees (or the reverse).
+    let dir = tempdir().unwrap();
+    let tree = fixture(dir.path(), "t.nwk", TREE_ONE_CLADE);
+    let taxon = fixture(dir.path(), "t.tsv", TAXON_AB_SAME);
+    let shared = dir.path().join("out.nwk");
+    let shared_arg = shared.to_str().unwrap();
+
+    let out = condense(
+        &tree,
+        &taxon,
+        dir.path(),
+        &["--map-out", shared_arg, "-o", shared_arg],
+    );
+    assert!(
+        !out.status.success(),
+        "--map-out and --outfile on one path must fail"
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("conflicts with the --outfile"),
+        "error should name the conflict: {stderr}"
+    );
+}
+
+#[test]
+fn map_only_writes_the_default_path_like_an_explicit_map_out() {
+    // The default location is resolved in `execute`, not by a clap
+    // `default_value` (which would make `--map` alone look like an explicit
+    // `--map-out`). Pin both the path and the bytes.
+    let implicit_dir = tempdir().unwrap();
+    let tree = fixture(implicit_dir.path(), "t.nwk", TREE_ONE_CLADE);
+    let taxon = fixture(implicit_dir.path(), "t.tsv", TAXON_AB_SAME);
+
+    let out = condense(&tree, &taxon, implicit_dir.path(), &["--map"]);
+    assert!(
+        out.status.success(),
+        "pl condense failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let default_map = implicit_dir.path().join("condensed.tsv");
+    assert!(
+        default_map.exists(),
+        "--map alone must still write condensed.tsv in the working directory"
+    );
+    let default_content = fs::read_to_string(&default_map).unwrap();
+
+    let explicit_dir = tempdir().unwrap();
+    let tree = fixture(explicit_dir.path(), "t.nwk", TREE_ONE_CLADE);
+    let taxon = fixture(explicit_dir.path(), "t.tsv", TAXON_AB_SAME);
+    let explicit_map = explicit_dir.path().join("condensed.tsv");
+    let out = condense(
+        &tree,
+        &taxon,
+        explicit_dir.path(),
+        &["--map-out", explicit_map.to_str().unwrap()],
+    );
+    assert!(out.status.success());
+
+    assert_eq!(
+        fs::read_to_string(&explicit_map).unwrap(),
+        default_content,
+        "the default path must behave exactly like naming it"
+    );
+}

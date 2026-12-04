@@ -124,6 +124,46 @@ pub fn dist_lca<W: Write>(
     Ok(())
 }
 
+/// Map every selected node to a unique label, synthesizing `#<id>` for unnamed
+/// nodes.
+///
+/// Unlike [`phylip_id_map`] this does not reject whitespace: a `#<id>` label
+/// only has to be unique within the table, and only the Phylip writer splits on
+/// whitespace. Synthetic labels avoid every name already used by a node of
+/// `tree` (not just the selected ones, so a label can never shadow a real
+/// node), and a `_1`, `_2`, ... suffix breaks the tie.
+///
+/// # Errors
+///
+/// Returns [`Error::NodeNotFound`] when an id no longer resolves.
+pub fn label_id_map(
+    tree: &Tree,
+    ids: &BTreeSet<NodeId>,
+) -> Result<BTreeMap<String, NodeId>> {
+    // `name_id` covers exactly the live, named nodes: an unnamed node cannot
+    // collide with a `#<id>` label, and a deleted one is not part of the tree.
+    let existing: HashSet<String> = tree.name_id().into_keys().collect();
+
+    let mut map = BTreeMap::new();
+    for &id in ids {
+        let node = tree.node(id).ok_or(Error::NodeNotFound { id })?;
+        let label = match node.name() {
+            Some(name) => name.to_string(),
+            None => {
+                let mut label = format!("#{id}");
+                let mut suffix = 1usize;
+                while existing.contains(&label) || map.contains_key(&label) {
+                    label = format!("#{id}_{suffix}");
+                    suffix += 1;
+                }
+                label
+            }
+        };
+        map.insert(label, id);
+    }
+    Ok(map)
+}
+
 /// Map every selected node to a Phylip-safe name.
 ///
 /// Named nodes keep their name; an empty name or a name containing whitespace
@@ -140,38 +180,20 @@ pub fn phylip_id_map(
     tree: &Tree,
     ids: &BTreeSet<NodeId>,
 ) -> Result<BTreeMap<String, NodeId>> {
-    let existing: HashSet<&str> = tree
-        .nodes
-        .iter()
-        .filter(|node| !node.deleted)
-        .filter_map(|node| node.name.as_deref())
-        .collect();
-
-    let mut map = BTreeMap::new();
+    // The whitespace rule is Phylip's, not the naming scheme's, so it is
+    // checked here and the naming is delegated: `nwk distance --mode pairwise`
+    // needs the same labels without the restriction.
     for &id in ids {
         let node = tree.node(id).ok_or(Error::NodeNotFound { id })?;
-        let label = match node.name() {
-            Some(name) => {
-                if name.is_empty() || name.contains(char::is_whitespace) {
-                    return Err(Error::InvalidParameter(format!(
-                        "Phylip matrix requires node names without whitespace: '{name}'"
-                    )));
-                }
-                name.to_string()
+        if let Some(name) = node.name() {
+            if name.is_empty() || name.contains(char::is_whitespace) {
+                return Err(Error::InvalidParameter(format!(
+                    "Phylip matrix requires node names without whitespace: '{name}'"
+                )));
             }
-            None => {
-                let mut label = format!("#{id}");
-                let mut suffix = 1usize;
-                while existing.contains(label.as_str()) || map.contains_key(&label) {
-                    label = format!("#{id}_{suffix}");
-                    suffix += 1;
-                }
-                label
-            }
-        };
-        map.insert(label, id);
+        }
     }
-    Ok(map)
+    label_id_map(tree, ids)
 }
 
 /// Write a Phylip-formatted distance matrix.
@@ -338,6 +360,47 @@ mod phylip_id_map_tests {
             err.to_string().contains("without whitespace"),
             "unexpected error: {err}"
         );
+    }
+
+    #[test]
+    fn label_id_map_accepts_whitespace_where_phylip_does_not() {
+        // `nwk distance --mode pairwise` emits a tab-separated table, which
+        // tolerates spaces in a name; only the Phylip layout cannot.
+        let tree = Tree::from_newick("('A B',C);").unwrap();
+        let ids: BTreeSet<NodeId> =
+            [tree.node_by_name("A B").unwrap()].into_iter().collect();
+
+        let map = label_id_map(&tree, &ids).unwrap();
+        assert!(map.contains_key("A B"));
+        assert!(phylip_id_map(&tree, &ids).is_err());
+    }
+
+    #[test]
+    fn label_id_map_avoids_names_used_by_unselected_nodes() {
+        // A synthetic label must not shadow a real node, even one the caller
+        // did not select — this is what keeps `--mode root` labels stable.
+        let mut tree = Tree::from_newick("((A,B),C);").unwrap();
+        let unnamed: Vec<NodeId> = tree
+            .nodes
+            .iter()
+            .filter(|node| node.name.is_none())
+            .map(|node| node.id())
+            .collect();
+        // Give one node the exact label the synthesizer would produce for
+        // another, and leave the other unnamed.
+        let (unnamed_id, squatter) = (unnamed[0], unnamed[1]);
+        tree.node_mut(squatter)
+            .unwrap()
+            .set_name(format!("#{unnamed_id}"));
+        let ids: BTreeSet<NodeId> = [unnamed_id].into_iter().collect();
+
+        let map = label_id_map(&tree, &ids).unwrap();
+        let label = map.keys().next().unwrap();
+        assert!(
+            label != &format!("#{unnamed_id}"),
+            "#{unnamed_id} is already a node name, so the label must be suffixed: {label}"
+        );
+        assert!(label.starts_with(&format!("#{unnamed_id}_")));
     }
 
     #[test]

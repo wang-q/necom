@@ -2,7 +2,7 @@ use anyhow::Result;
 use clap::{ArgMatches, Command};
 use necom::clust::ClusterFormat;
 use necom::cut::{
-    self as cut, CutSpec, DynamicTreeOptions, HybridOptions, Method, RepMode,
+    self as cut, CutSpec, DynamicTreeOptions, HybridOptions, Method, MethodKind, RepMode,
 };
 use necom::pairmat::NamedMatrix;
 use necom::phylo::tree::Tree;
@@ -21,7 +21,8 @@ pub mod simple;
 /// `cut scan-simple` cannot drift apart. `--k` is not in the table: it takes an
 /// integer count instead of a threshold and has its own argument builder.
 pub struct MethodFlag {
-    /// clap argument key; also the name [`resolve_method`] accepts.
+    /// clap argument key; also the [`MethodKind`] name [`resolve_method`]
+    /// accepts, and the source of `flag` (`-` for `_`).
     pub key: &'static str,
     /// Long flag without the leading `--`.
     pub flag: &'static str,
@@ -36,9 +37,12 @@ pub struct MethodFlag {
 
 /// Static cut methods, in detection priority order.
 ///
-/// `max_edge` is a CLI-only name for `Method::SingleLinkage`; `leaf_dist_*`
-/// map to `Method::LeafDist*`. Neither form can be parsed from a bare name, so
-/// the mapping lives in [`resolve_method`]. Excludes `dynamic-tree` and
+/// This order is the CLI's own: flags are tried from most specific to least
+/// specific, which is unrelated to `Method`'s declaration order (`MethodKind`'s
+/// `ALL`) and to the CLI key list. `key` is [`MethodKind::name`] and `flag` is
+/// that name with `-` for `_` — both enforced by tests, so the table cannot
+/// drift from the library's spelling. `max_edge` therefore is
+/// `MethodKind::SingleLinkage`. Excludes `dynamic-tree` and
 /// `dynamic-hybrid`.
 pub const METHOD_FLAGS: &[MethodFlag] = &[
     MethodFlag {
@@ -152,24 +156,13 @@ pub fn load_tree(args: &ArgMatches) -> Result<Tree> {
         .get_one::<String>("infile")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
 
-    let mut trees = Tree::from_reader(crate::libs::io::reader(infile)?)?;
-    if trees.len() > 1 {
-        anyhow::bail!(
-            "Input file contains multiple trees. Only single tree input is supported."
-        );
-    }
-    if trees.is_empty() {
-        anyhow::bail!("Input file contains no tree");
-    }
+    let mut tree = crate::libs::io::read_single_tree(infile)?;
 
     if let Some(&support_threshold) = args.get_one::<f64>("support") {
-        cut::apply_support_filter(&mut trees[0], support_threshold)?;
+        cut::apply_support_filter(&mut tree, support_threshold)?;
     }
 
-    trees
-        .into_iter()
-        .next()
-        .ok_or_else(|| anyhow::anyhow!("expected single tree"))
+    Ok(tree)
 }
 
 /// Common output options for simple/dynamic/hybrid cuts.
@@ -205,6 +198,26 @@ pub fn write_clusters(clusters: &[cut::Cluster], opts: &OutputOptions) -> Result
     Ok(())
 }
 
+/// Reject `-o` and `--stats-out` that name the same file.
+///
+/// Two writers on one path truncate and overwrite each other's output: the
+/// second open resets the file and the interleaved writes leave neither table
+/// intact. Failing before either file is opened keeps the mistake visible.
+pub fn ensure_distinct_outputs(outfile: &str, stats_out: Option<&str>) -> Result<()> {
+    let Some(stats) = stats_out else {
+        return Ok(());
+    };
+    if outfile == "stdout" || stats == "stdout" {
+        return Ok(());
+    }
+    if crate::libs::absolute_path(outfile)? == crate::libs::absolute_path(stats)? {
+        anyhow::bail!(
+            "-o '{outfile}' and --stats-out '{stats}' name the same file; give one of them a different path"
+        );
+    }
+    Ok(())
+}
+
 /// Open the `--stats-out` writer for scan commands.
 pub fn init_stats_writer(args: &ArgMatches) -> Result<Option<Box<dyn Write>>> {
     if let Some(stats_file) = args.get_one::<String>("stats_out") {
@@ -215,33 +228,17 @@ pub fn init_stats_writer(args: &ArgMatches) -> Result<Option<Box<dyn Write>>> {
     }
 }
 
-/// Resolve a method name and threshold into a typed `Method`.
+/// Resolve a method name and payload into a typed `Method`.
 ///
-/// Only the name and the shape of `val` (a positive integer for `k`) are
-/// checked here. Scalar thresholds are validated by `cut::validate_method`;
-/// dynamic/hybrid options are validated by `DynamicTreeOptions::validate` /
-/// `HybridOptions::validate` inside the library entry points.
+/// The name table and the payload rules are the library's:
+/// [`MethodKind::from_name`] accepts the canonical underscored spellings, and
+/// [`MethodKind::with_value`] builds the variant, rejecting a `K` that is not a
+/// whole number `>= 1`. Threshold ranges are then validated by
+/// `cut::validate_method`; dynamic/hybrid options by
+/// `DynamicTreeOptions::validate` / `HybridOptions::validate` inside the
+/// library entry points.
 pub fn resolve_method(name: &str, val: f64, deep: usize) -> Result<Method> {
-    match name {
-        "k" => {
-            if val < 1.0 || val.fract() != 0.0 {
-                anyhow::bail!("k must be a positive integer, got {}", val);
-            }
-            Ok(Method::K(val as usize))
-        }
-        "height" => Ok(Method::Height(val)),
-        "root_dist" => Ok(Method::RootDist(val)),
-        "max_clade" => Ok(Method::MaxClade(val)),
-        "avg_clade" => Ok(Method::AvgClade(val)),
-        "med_clade" => Ok(Method::MedClade(val)),
-        "sum_branch" => Ok(Method::SumBranch(val)),
-        "leaf_dist_max" => Ok(Method::LeafDistMax(val)),
-        "leaf_dist_min" => Ok(Method::LeafDistMin(val)),
-        "leaf_dist_avg" => Ok(Method::LeafDistAvg(val)),
-        "max_edge" => Ok(Method::SingleLinkage(val)),
-        "inconsistent" => Ok(Method::Inconsistent(val, deep)),
-        other => anyhow::bail!("unknown method: {}", other),
-    }
+    Ok(MethodKind::from_name(name)?.with_value(val, deep)?)
 }
 
 /// Command-layer builder for `cut::CutSpec`.
@@ -363,7 +360,7 @@ impl DispatchBuilder {
 #[cfg(test)]
 mod tests {
     use super::{cut, resolve_method, DispatchBuilder, METHOD_FLAGS};
-    use necom::cut::Method;
+    use necom::cut::{Method, MethodKind};
     use necom::phylo::tree::Tree;
 
     fn tiny_tree() -> Tree {
@@ -386,8 +383,54 @@ mod tests {
 
     #[test]
     fn test_threshold_methods_match_flag_table() {
+        // Pins the *detection* order, which is the CLI's own priority list and
+        // deliberately differs from `MethodKind::ALL`.
         let from_table: Vec<&str> = METHOD_FLAGS.iter().map(|m| m.key).collect();
         assert_eq!(from_table, THRESHOLD_METHODS);
+    }
+
+    #[test]
+    fn test_method_flags_cover_every_kind() {
+        // Look up by name, never by position: `MethodKind::ALL` is in `Method`
+        // declaration order while `METHOD_FLAGS` is in detection priority, so a
+        // positional pairing would fail for reasons unrelated to coverage.
+        for kind in MethodKind::ALL {
+            if kind == MethodKind::K {
+                // `--k` takes a cluster count and has its own argument builder.
+                continue;
+            }
+            let hits = METHOD_FLAGS.iter().filter(|m| m.key == kind.name()).count();
+            assert_eq!(
+                hits,
+                1,
+                "{} must appear exactly once in METHOD_FLAGS",
+                kind.name()
+            );
+        }
+        // ...and the reverse: every row names a real kind, so no key can be a
+        // CLI-only invention that the library would reject.
+        for m in METHOD_FLAGS {
+            assert!(
+                MethodKind::from_name(m.key).is_ok(),
+                "{} is not a MethodKind name",
+                m.key
+            );
+        }
+    }
+
+    #[test]
+    fn test_method_flags_derive_flag_from_key() {
+        // The flag is the kind name with `-` for `_`; this is what keeps the
+        // two spellings in step without a second table.
+        for m in METHOD_FLAGS {
+            assert_eq!(m.flag, m.key.replace('_', "-"), "key {}", m.key);
+        }
+        let max_edge = METHOD_FLAGS
+            .iter()
+            .find(|m| m.key == "max_edge")
+            .expect("max_edge row");
+        assert_eq!(max_edge.flag, "max-edge");
+        assert_eq!(max_edge.alias, Some("single-linkage"));
     }
 
     #[test]
@@ -435,15 +478,15 @@ mod tests {
     }
 
     #[test]
-    fn test_resolve_method_k_requires_positive_integer() {
-        for bad in [0.0, -1.0, 1.5] {
-            assert!(
-                resolve_method("k", bad, 2).is_err(),
-                "k should reject {}",
-                bad
-            );
-        }
-        assert!(resolve_method("k", 2.0, 2).is_ok());
+    fn test_resolve_method_k_maps_to_payload() {
+        // `--k` is parsed as `usize` and then carried through the shared
+        // threshold path as `f64`, so `MethodKind::with_value` is the last place
+        // that still knows it was a count: `as usize` would floor `1.5` to `1`
+        // and turn `-1.0` into `0`.
+        assert_eq!(resolve_method("k", 2.0, 2).unwrap(), Method::K(2));
+        assert!(resolve_method("k", 1.5, 2).is_err());
+        assert!(resolve_method("k", 0.0, 2).is_err());
+        assert!(resolve_method("k", -1.0, 2).is_err());
     }
 
     #[test]

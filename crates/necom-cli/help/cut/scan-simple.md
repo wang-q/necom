@@ -6,8 +6,10 @@ Input:
 
 Output:
 
-* Always writes the long format table `Group\tClusterID\tSampleID`.
+* Always writes the long format table `Group\tClusterID\tSampleID` to `--outfile` (`-o`, default: stdout).
 * If `--stats-out` is given, also writes a summary table with `Group\tClusters\tSingletons\tNon-Singletons\tMaxSize`.
+* `-o` and `--stats-out` may be given together; they are separate files and neither overwrites the other.
+* Passing the same file path to both options is an error; the command fails before opening either file. Setting both to `stdout` is allowed, and the two tables share the stream.
 
 Notes:
 

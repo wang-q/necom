@@ -363,10 +363,12 @@ pub fn flat_rep_arg() -> Arg {
     Arg::new("flat_rep")
         .long("rep")
         .num_args(1)
-        .value_parser([
-            builder::PossibleValue::new("medoid"),
-            builder::PossibleValue::new("first"),
-        ])
+        .value_parser(
+            necom::clust::FlatRepMode::ALL
+                .iter()
+                .map(|m| builder::PossibleValue::new(m.name()))
+                .collect::<Vec<_>>(),
+        )
         .default_value("medoid")
         .help(
             "Representative of each flat cluster: medoid (smallest average \
@@ -520,7 +522,7 @@ pub fn mat_format_arg() -> Arg {
 }
 
 /// `--input-format` argument for distance matrices (`phylip` or `pair`);
-/// default `phylip`. Used by `mat transform`.
+/// default `phylip`. Used by `mat transform`, `compare`, `format`, and `subset`.
 pub fn matrix_input_format_arg() -> Arg {
     Arg::new("mat_input_format")
         .long("input-format")

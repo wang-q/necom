@@ -3,6 +3,7 @@ Cluster entries using Markov Clustering (MCL).
 Input:
 
 * A pairwise similarity TSV file (`name1\tname2\tsimilarity`). Higher scores indicate higher similarity.
+* Non-finite values (`NaN`, `inf`) are rejected with an error naming the cell, diagonal included.
 
 Output:
 

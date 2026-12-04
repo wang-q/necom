@@ -33,6 +33,12 @@ Each entry gives the new contract; the full surface is in `docs/library.md`.
     `max_iter`, or `runs` below 1.
 *   `MatrixFormat::Strict` no longer writes the sequence-count line, which a
     strict reader had been taking as a data row.
+*   `format_flat_clusters_with_rep` takes `clust::FlatRepMode` (`first` or
+    `medoid`) instead of a string, so the library has one spelling for the
+    representative mode. The CLI already restricted `--rep` to those values
+    through clap, so its parsing is unchanged.
+*   `Cluster`, `TreeSummary`, `MclOutcome`, and `ScanRow` are
+    `#[non_exhaustive]`, so fields can be added without another break.
 
 ### Changed
 
@@ -43,7 +49,11 @@ Each entry gives the new contract; the full surface is in `docs/library.md`.
     private submodules (`cut::scan` is the documented exception). Cut entry
     points share a prefix, and the linkage method is `Linkage`.
 *   Thresholds, depths, and scan ranges are validated in the library before any
-    output opens, so the CLI and a library call fail the same way.
+    output opens, so the CLI and a library call fail the same way. `clust
+    k-medoids` (`--k`, `--runs`, `--max-iter`), `clust mcl` (`--max-iter`), and
+    `clust dbscan` (`--min-points`) dropped their copies of the same bounds, so
+    the message is the library's (`k must be at least 1`) rather than the CLI's
+    (`--k must be greater than 0`).
 *   A tree uses one distance unit throughout — branch lengths when some
     non-root edge has one, edge count otherwise — so `nwk distance` and the
     `eval` metrics agree.
@@ -59,9 +69,19 @@ Each entry gives the new contract; the full surface is in `docs/library.md`.
     trip; `scan::MAX_SCAN_STEPS` caps every sweep, counting the appended `end`.
 *   `nwk distance --mode phylip` synthesizes `#<id>` labels for unnamed nodes
     instead of rejecting them, and rejects names containing whitespace.
+*   Loading a distance matrix rejects non-finite cells with an error naming the
+    pair (`matrix cell ('A', 'B') is not finite: NaN`) instead of failing later
+    inside a clustering algorithm. `mat transform` can still write `NaN` /
+    `Inf`; its output is terminal, since no `necom` reader accepts it.
 *   The pair loaders reject a non-finite `same` / `missing` default, which used
     to be copied into every unset cell. The cluster formatters return `String`,
     and SIMD kernels use `wide` instead of nightly `portable_simd`.
+*   `cut scan-simple` and `cut scan-dynamic` reject `-o` and `--stats-out`
+    pointing at the same file before either is created, so the partition table
+    cannot silently replace the statistics.
+*   `eval compare` reports leaf-set mismatches with labels from the library
+    (`tree 2 in first input file ...`), and `eval partition --tree` reports
+    `expected exactly one tree, found N`.
 
 ### Added
 
@@ -78,6 +98,16 @@ Each entry gives the new contract; the full surface is in `docs/library.md`.
     count_clades_checked}`.
 *   `scan::{ScanRange, CountRange, MAX_SCAN_STEPS}`, `cut::scan::run_count_scan`,
     and `pairmat::write_pair_scores` with `NonFiniteToken::{Na, Error}`.
+*   `cut::MethodKind` (`ALL`, `name`, `from_name`, `with_value`) and
+    `Method::{kind, name}`, so method names and their flag spelling have one
+    source.
+*   `pairmat::{format_score_table, write_pair_row, SCORE_TABLE_HEADER}`,
+    `eval::ensure_non_empty`, `phylo::tree::support::leaf_map_for_trees`, and
+    `phylo::tree::distance::label_id_map`.
+*   `mat compare`, `mat format`, and `mat subset` accept `--input-format pair`
+    with `--same` / `--missing`; `pl condense` gained `--map-out`, and `cut
+    scan-simple` / `cut scan-dynamic` gained `-o` for the partition table, which
+    used to be rejected as an unknown argument (it coexists with `--stats-out`).
 *   `CondensedMatrix` implements `MatrixView<f32>`; `EpsCriterion` gained
     `name`, `FromStr`, `Display`, and `ALL`; `TaxonomyTable` exposes `ranks`.
 *   Documentation as part of the contract: a runnable example per module,
