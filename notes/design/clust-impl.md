@@ -86,6 +86,10 @@
 2. **Ward 平方距离优化 (已完成)**:
     - `necom` 采用全程平方距离运算（Internal Squared Euclidean），仅在最终输出时开方。
       这避免了中间步骤的精度损失和 `sqrt` 开销，使得 Ward 方法的性能与 Average 方法完全持平。
+    - 平方仍是 f32 运算，所以入口按方法给上限（Ward `sqrt(MAX/2n)`、Centroid `sqrt(2·MAX)/n`、
+      Median `sqrt(MAX/2)`）。超限的距离平方后是 `inf`，`inf - inf` 随即被 `.max(0.0)` 吞成
+      `0.0`，症状是根高度消失或 `node 0 already has parent 4`——判据与传导链见
+      [`lessons.md`](../lessons.md) 的 item 37。
 3. **生态一致性**:
     - `necom cut` 的设计与 SciPy `fcluster` 的 `criterion='distance'|'maxclust'` 保持概念一致。
     - `necom mat compare` 已提供距离矩阵间相似度指标（Pearson/Spearman/MAE/Cosine/Jaccard/Euclid）。

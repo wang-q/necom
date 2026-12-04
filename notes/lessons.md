@@ -56,6 +56,10 @@
 | 34 | 同一个"缺失"有两种拼写，走两条完全不同的路径 | 文档与仓库 | 本项目 |
 | 35 | clap 的 `default_value` 让 `contains_id` 恒真 | 分层与契约 | 本项目 |
 | 36 | 读入入口变严格后，下游"空输入算成功"的分支成了死代码 | 分层与契约 | 本项目 |
+| 37 | 有限输入平方后溢出：`inf - inf` 被 `.max(0.0)` 吞成 0 | 错误与 API | 本项目 |
+| 38 | 多输入命令的 `stdin` 守卫，只修一个命令族会漏 | 分层与契约 | 本项目 |
+| 39 | 同一个"重复名的唯一匹配"，两条路径给了相反答案 | 分层与契约 | 本项目 |
+| 40 | 入口校验与 `debug_assert` 在同一个 profile 里互相顶 | 测试与验证 | 本项目 |
 
 ## A. 测试与验证
 
@@ -171,6 +175,23 @@ cp936/cp1252 + CRLF，而 Rust 的 `println!` 只写 `\n`。
 
 **出处**：dkrev `docs/LESSONS.md` item 41。
 
+### item 40 — 入口校验与 `debug_assert` 在同一个 profile 里互相顶
+
+**现象**：`clust hier` 的两条"永不与自身合并"测试，在 debug 下只能靠 `should_panic` 证明
+`debug_assert` 会响；"不自合并"这半段实际上只在 release 下跑过。默认 `cargo test` 里这条不变量
+没有覆盖，看起来却是绿的。
+
+**根因**：入口校验把 inf 拦在门外之后，要绕过它造出自合并，第一次 Lance–Williams 更新就必然是
+`inf - inf`，`debug_assert` 先响。两道防御守同一件事，谁在前谁把测试吃掉；而 `should_panic`
+只证明"断言会响"，不证明"结果对"。
+
+**修法**：认下这个取舍，在测试注释里写明"入口校验会先拒掉这类输入，这条测的是防御层"，
+别把断言响了当成不变量成立。想两个 profile 都覆盖只有两条路：把 `debug_assert` 挪成循环结束后
+检查"没有一步的两个 cluster 相同"，或者把这两条测试纳入 `cargo test --release` 的常规检查。
+本仓库选后者：`cargo test --release -p necom --lib -- clust::hier`。
+
+**回归**：需要 release 才生效的用例在注释里点名跑法；只写 `#[test]` 就以为覆盖了，是这类坑的起点。
+
 ## B. 错误与 API
 
 ### item 5 — `Display` 已含原因时不要覆盖 `source()`
@@ -276,6 +297,37 @@ debug 直接 panic，release **不回绕成 panic，而是回绕成一个小整�
 登记（CHANGELOG、`# Errors`）；只查中段的断言补一条整行断言，否则下次换变体照样无声。
 
 **回归**：CLI 侧断言 stderr 的用例读一遍"够不够整行"；库侧 doc 里写变体名的地方同步改。
+
+### item 37 — 有限输入平方后溢出：`inf - inf` 被 `.max(0.0)` 吞成 0
+
+**现象**：`clust hier --method ward` 喂一张带 `1e30` 哨兵的矩阵，退出码 0、输出
+`(C,(A:0.5,B:0.5));`——根边整根消失。换成 Centroid / Median，或把多格填成 `1e20`，报
+`Error: node 0 already has parent 4`。三种欧氏方法三种错法，全都"看起来跑通了"；而同一张
+1e20 矩阵在库层 `linkage()` 返回的三个 step 断言全过，端到端才炸。
+
+**根因**：入口只查"输入是否有限"（`linkage_core` 的 `ensure_finite`），Ward / Centroid / Median
+随后把整个矩阵平方（nn-chain 与 primitive 两条路各做一次）。有限不等于平方后有限：
+`1e20² = 1e40 > f32::MAX`。之后 `lance_williams` 里 `inf - inf = NaN`，被 `d_new.max(0.0)`
+吞成 `0.0`——`.max(0.0)` 本身是对的（浮点误差会产出 `-1e-7`），错在它同时吞掉 NaN。合并距离
+变成 0 又破坏 `sort_and_relabel` 的前提（可约方法的合并距离单调），重排后某步引用尚未创建的
+cluster id；`to_tree` 只查 `>= 2n`，四 taxa 时 `6 < 8` 照过，落到默认 `NodeId(0)`——叶子 A 被
+挂两次。**错误文案与真实原因毫无关系**，这是它比"算错数"更难查的地方。
+
+**修法**：校验留在入口、按方法给上限（Ward `sqrt(MAX/2n)`、Centroid `sqrt(2·MAX)/n`、
+Median `sqrt(MAX/2)`；Median 不需要带 `n`，它的更新式没有簇大小乘积，归到 Centroid 那档会
+无谓拒绝合法输入）。比较必须写 `value.abs() > limit`——平方取绝对值，只比 `>` 会让负值整类
+绕过。然后在 `let d_new` 与 `.max(0.0)` **之间**各加一个 `debug_assert!(d_new.is_finite())`，
+加在 `lance_williams` 的返回值上无效，那时 NaN 已经被吞掉了。primitive 路径把 `u`/`v` 改成
+`Option<usize>`（nn-chain 早就这么写），否则 `min_dist` 初始化为 `INFINITY` 而 `inf < inf`
+永不成立，合并步退化成"0 与 0 合并"。
+
+边界要写清：这只保证"已填的格子不溢出"。`CondensedMatrix` 把未设置的格子读回 `0.0`，"漏设"
+与"距离 0"在数据上不可区分，那种输入仍会安静地按 0 合并——所以 CLI 侧必须靠 `--missing`
+把缺格显式填成有限值，而不是指望入口校验发现它。
+
+**回归**：三条按方法参数化的"超限即报错"（断言文案含方法、cell、值与上限），一条"阈值以内
+（1e9）仍能 `linkage` → `to_tree` 且边长有限"；两条"不自合并"的防御测试改成直调私有
+`linkage_nn_chain` / `linkage_primitive`，因为入口会先把那类输入拒掉（见 item 40）。
 
 ## C. 发布与打包
 
@@ -617,3 +669,41 @@ epsilon（`step` 的倍数）判断，宁可把最后一点替换成 `end`，也
 
 **回归**：空文件用例断言非 0 退出——锁的是入口行为，不是分支；`io.rs` 的 doc 首行写明每个入口
 对空输入的处置。
+
+### item 38 — 多输入命令的 `stdin` 守卫，只修一个命令族会漏
+
+**现象**：`ensure_single_stdin` 只被 `eval` 的三个命令调用。其余 11 个命令的 12 组双输入都能
+同时写 `stdin`，其中 8 组 exit 0 且输出是"空的"或"没动过的"：`nwk prune stdin -l stdin` 原样
+输出、`nwk order stdin -l stdin` 不重排、`nwk distance stdin -l stdin` 一行不打、
+`mat from-vector` 吐 0 字节。用户会以为本来就没东西可做，不会想到是少读了一个输入。
+
+**根因**：`libs::io::reader` 对 `"stdin"` 每次都返回同一个 `io::stdin()`，谁先读谁读走；
+第二个读取者看到什么取决于第一个读到哪（`nwk replace` 先读映射表，`nwk order` 先读树），
+所以不存在"总是 EOF"这种通用机理。更要紧的是判据本身跨参数，而加载器一次只看到一个路径——
+把它塞进 `read_names` 之类的地方天然装不下，只给"当时有多个输入的那一族"加，就漏了其余。
+
+**修法**：守卫留在命令入口，在打开任何输入之前调一次，参数是这条命令所有可能来自路径的输入
+（含 `-l`、`--olo`、位置参数）。判据与 `reader` 共用同一条精确比较，不要 `eq_ignore_ascii_case`
+——`reader` 不认大写，会去开一个叫 `STDIN` 的文件，判成"两个 stdin"反而拒了合法调用。
+
+**回归**：参数化 CLI 测试表逐行覆盖（15 组 / 14 条命令），断言退出非零且 stderr 含同一句话。
+表里要写全必填参数，否则会先在 clap 的用法错误（exit 2）上失败，而不是断言的那句话。
+新增多输入命令时，先数一遍"这条命令能同时读几个 `stdin`"。
+
+### item 39 — 同一个"重复名的唯一匹配"，两条路径给了相反答案
+
+**现象**：`((A:1,A:2):1,B:3);` 上 `nwk rename --node A --rename X` 改的是第二个 A，
+`nwk replace` 改的是第一个。两条命令各打一句 `using one match` / `replacing only the first
+match` 的警告，用户无法预知命中哪个。
+
+**根因**：`stat::name_id()` 是 `BTreeMap` 的 `.collect()`，重名后者胜；`node_by_name()` 顺序扫描
+取第一个。冻结的设计笔记写的是"以第一次出现为准"，所以这不是"两套口径并存"，是实现漂移——
+文档早已定了，代码没跟上，测试也没锁。
+
+**修法**：`name_id()` 改 `entry().or_insert(id)`（首胜），与 `node_by_name` 和设计笔记对齐；
+只在重名输入上改变行为。凡"按名建一次索引"的新代码一律复用 `name_id`，别就地再写一个
+`.collect()` 或全表扫描——`replace_annotations` 当初每条映射键都调一次 `node_by_name`，
+既是 O(n·m)，也正好绕开了这条判据。
+
+**回归**：CLI 测试同跑 `rename --node` 与 `replace`，断言命中同一个（第一个）节点；
+`design/phylo.md` 那句"以第一次出现为准"就是契约，改 `name_id` 前先读它。

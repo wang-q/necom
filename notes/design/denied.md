@@ -35,6 +35,19 @@
   （布局用），后者是距离高度，不是同一个函数。
 - **`nwk` 的节点选择器下沉到库** —— 输入是 `ArgMatches`，五个命令对"没给选择器"有五种策略；
   触发条件写在 `AGENTS.md` 的分层原则里。
+- **`set_root` 保持宽松语义，把 `validate_tree_integrity` 的可达性检查降级成 `debug_assert`**
+  —— 那等于在 release 里删掉 `reroot_at` 唯一的事后检查，而 reroot 就地改写父链，正是"只在
+  release 的大树上才暴露问题"的那类操作。已改成要求无父、否则 `TreeInvariant`。它仍不构成
+  "合法树"保证：`detach_node` 之后对分离出来的节点设根，其余节点照样活着且从新根不可达，
+  收口是 `remove_node`（`compact()` 只丢软删除的槽，不管这一批）。
+- **`TreeSummary` 的表头、TSV 行、KV 行三处字段表合一** —— 合一就得让 `tsv_header()` 从
+  `&'static str` 变成 `String`，是公开 API 变更；要保持签名又想单一来源，只能用 `concat!` /
+  宏在编译期拼表头。三处重复相邻、加字段时漏一处会被输出测试抓到，先留着。
+- **CLI 那 5 种 `to_newick` 写法合成一个 helper** —— 前两种写 `String`、后三种写 `io::Write`，
+  而 `String` 不实现 `io::Write`，一个泛型 `W: Write` 盖不住两边，得两个入口
+  （`push_newick_line` / `write_newick_line`）。这是两次改动，不是一次清理。
+- **`FeatureVector::from` 改名 `new`** —— 它读起来像 `From::from`，但改名是破坏性变更，
+  留到下一个大版本。
 - **版本号、tag、发布流程、crates.io 文案** —— 由 `cargo release` 与用户统一处理，代码整改不碰。
 
 ## necom mat
@@ -51,6 +64,9 @@
 - **统一的 `--method` 开关** —— 方法就是各自的长 flag（`--root-dist`、`--max-clade`、
   `--max-edge`…），`--k` 是整数载荷、不进名称表。`cut scan-*` 输出的 `Group` 列用下划线、
   flag 用连字符，是有意的两套拼写：前者是 `MethodKind` 的名字，后者是 clap 的参数名。
+- **`cut::dynamic` 的 `cutere_static` 换 `Vec`** —— 返回值按叶子 id 随机读，且"缺失"与 `0`
+  是两种含义，换 `Vec` 要加哨兵；收益不抵可读性。其余 `HashMap<NodeId, _>` 已按 arena 下标
+  改成 `Vec<Option<_>>`（数组按 `slot_count()` 开，不是 `len()`：软删的尾部 slot 会越界）。
 
 ## necom clust
 
@@ -59,11 +75,20 @@
 - **删掉 `clust dbscan` / `clust scan-dbscan` 的 `--eps` 有限性检查** —— 库的 `Dbscan<T: PartialOrd>`
   能比较零，但表达不了 `is_finite`，`--eps inf` 会通过库校验并匹配所有点。这条 CLI 检查是
   库签名装不下的收紧，不是重复校验（另一条同类例外见 `AGENTS.md` 的分层原则）。
+- **欧氏平方溢出只 warn、或把中间量升到 f64** —— 平方是就地写回 f32 矩阵的，f64 只让中间量
+  不溢出，cast 回 f32 仍是 `inf`，症状一模一样（0 高度 / 边长消失 / 自合并）；warn 之后也没有
+  正确的继续方式，那三种症状都不是"精度差一点"。改为入口按方法拒绝，判据与代价见
+  `lessons.md` 的 item 37。
 
 ## necom eval
 
 - **`eval partition --tree` 支持多树** —— 多树评估需要新的输出格式（每棵树独立一张表？），
   没有需求前维持单树；多棵树用 `eval replicate` 或 `eval compare`。
+- **`eval partition` 的手写互斥换 `ArgGroup`** —— clap 4.6.2 的 `help_template.rs` 没有 group
+  段落，`usage.rs` 只渲染 `required` 的组，非 required 的组在 `--help` 里一个字都不会多
+  （"`ArgGroup` 能让互斥出现在帮助里"是个常见误解）。手写文案一次给全四个选项与冲突数量，
+  比 clap 的"两个参数不能一起用"信息量大；换实现还要动 `Targets` 的构造假设。保留手写，
+  补一条断言文案的测试（`cli_eval_partition.rs`）。
 
 ## necom nwk
 
@@ -74,3 +99,9 @@
 - **`generate_random_tree`** —— Yule/Coalescent 模型随机树生成，优先级较低。
 - **`nwk comment` / `nwk rename` 的批量选择器** —— 功能缺口而非质量债；加一层要连带 help、docs
   与测试面，等实际需求。替代：现有选择器（`--node` / `-l` / `-x` / `--internal` / `--leaf`）配合管道。
+- **重排 `optimal_leaf_order` 的三份 n² 稠密表** —— n=5000 实测 3 分钟 / 250 MB，瓶颈是时间
+  而不是内存，只省内存不会让它可用；而 OLO 是全仓最难验证的一段（DP + 回溯 + swap 编码）。
+  量级已写进 `--olo` 帮助与 `docs/nwk.md`，真要动就先照那张表定基线。
+- **`nwk distance --mode pairwise` 预计算根路径** —— 收益是每对 4 个 `BTreeSet` + 2 个 `Vec`
+  的常数项，不是复杂度（仍是 `O(m²·depth)`）；真正的 O(1) LCA 要 Euler tour + 稀疏表，属另一个
+  决定。单步的 `dist_root` 已降到 `O(n)`。
