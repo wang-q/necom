@@ -22,7 +22,6 @@
 //! Pass `true` for the second argument to binarize every value to `0.0`/`1.0`.
 
 use crate::error::{Error, Result};
-use std::fs::File;
 use std::io::{BufRead, BufReader};
 
 //----------------------------
@@ -182,7 +181,7 @@ pub fn load_feature_vectors<P: AsRef<std::path::Path>>(
     infile: P,
     is_bin: bool,
 ) -> Result<Vec<FeatureVector>> {
-    let reader = BufReader::new(File::open(infile)?);
+    let reader = BufReader::new(crate::error::open(infile.as_ref())?);
     load_feature_vectors_from_reader(reader, is_bin)
 }
 

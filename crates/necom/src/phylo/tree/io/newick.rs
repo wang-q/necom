@@ -6,7 +6,6 @@ use crate::phylo::node::NodeId;
 use crate::phylo::parser::is_newick_reserved;
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::fs::File;
 use std::io::{BufReader, Read};
 use std::path::Path;
 
@@ -53,10 +52,7 @@ pub fn from_reader<R: Read>(mut reader: R) -> Result<Vec<Tree>> {
 /// ```
 pub fn from_file<P: AsRef<Path>>(infile: P) -> Result<Vec<Tree>> {
     let infile = infile.as_ref();
-    let reader = BufReader::new(File::open(infile).map_err(|source| Error::Io {
-        path: Some(infile.to_path_buf()),
-        source,
-    })?);
+    let reader = BufReader::new(crate::error::open(infile)?);
     from_reader(reader).map_err(|err| match err {
         // Keep parse failures as they are; only I/O gets the path attached.
         Error::Io { source, .. } => Error::Io {

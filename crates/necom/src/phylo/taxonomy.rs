@@ -26,7 +26,6 @@
 //! ```
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
@@ -140,10 +139,7 @@ pub fn read_taxonomy_from_path<P: AsRef<Path>>(
     leaf_names: &BTreeSet<String>,
 ) -> Result<TaxonomyTable> {
     let infile = infile.as_ref();
-    let reader = BufReader::new(File::open(infile).map_err(|source| Error::Io {
-        path: Some(infile.to_path_buf()),
-        source,
-    })?);
+    let reader = BufReader::new(crate::error::open(infile)?);
     read_taxonomy(reader, ranks, leaf_names)
 }
 

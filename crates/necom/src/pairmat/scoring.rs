@@ -1,5 +1,4 @@
 use std::collections::HashMap;
-use std::fs::File;
 use std::io::{BufRead, BufReader};
 
 use super::MatrixView;
@@ -311,7 +310,7 @@ impl ScoringMatrix<f32> {
         same: f32,
         missing: f32,
     ) -> Result<(Self, Vec<String>)> {
-        let reader = BufReader::new(File::open(infile)?);
+        let reader = BufReader::new(crate::error::open(infile.as_ref())?);
         Self::from_pair_scores_reader(reader, same, missing)
     }
 }

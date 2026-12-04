@@ -1,7 +1,8 @@
 //! The crate's error type and [`Result`] alias.
 
 use std::fmt;
-use std::path::PathBuf;
+use std::fs::File;
+use std::path::{Path, PathBuf};
 
 use crate::phylo::{NodeId, TreeError};
 
@@ -153,6 +154,22 @@ impl From<std::io::Error> for Error {
     fn from(source: std::io::Error) -> Self {
         Error::Io { path: None, source }
     }
+}
+
+/// Opens `path` for reading, attaching it to a failed open.
+///
+/// `?` on a bare `File::open` goes through `From<std::io::Error>`, which cannot
+/// know the path and reports only the OS message; every `from_file`-style
+/// entry point should call this instead so the report names the file.
+///
+/// # Errors
+///
+/// Returns [`Error::Io`] with `path` set to `path`.
+pub(crate) fn open(path: &Path) -> Result<File> {
+    File::open(path).map_err(|source| Error::Io {
+        path: Some(path.to_path_buf()),
+        source,
+    })
 }
 
 /// Result alias used by every fallible entry point of this crate.

@@ -1,5 +1,4 @@
 use std::collections::HashSet;
-use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
@@ -428,7 +427,7 @@ impl NamedMatrix {
         same: f32,
         missing: f32,
     ) -> Result<Self> {
-        let reader = BufReader::new(File::open(infile)?);
+        let reader = BufReader::new(crate::error::open(infile.as_ref())?);
         Self::from_pair_scores_reader(reader, same, missing)
     }
 
@@ -650,7 +649,7 @@ impl NamedMatrix {
     /// Returns an error if the file cannot be opened or read, or for any reason
     /// listed on [`NamedMatrix::from_relaxed_phylip_reader`].
     pub fn from_relaxed_phylip<P: AsRef<Path>>(infile: P) -> Result<Self> {
-        let reader = BufReader::new(File::open(infile)?);
+        let reader = BufReader::new(crate::error::open(infile.as_ref())?);
         Self::from_relaxed_phylip_reader(reader)
     }
 

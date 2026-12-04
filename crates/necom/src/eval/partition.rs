@@ -1,7 +1,6 @@
 use super::LabelMap;
 use crate::error::{Error, Result};
 use std::collections::HashMap;
-use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
@@ -130,10 +129,7 @@ pub fn load_partition<P: AsRef<Path>>(
     format: PartitionFormat,
 ) -> Result<LabelMap> {
     let path = path.as_ref();
-    let file = File::open(path).map_err(|source| Error::Io {
-        path: Some(path.to_path_buf()),
-        source,
-    })?;
+    let file = crate::error::open(path)?;
     load_partition_from_reader(BufReader::new(file), format)
 }
 
@@ -275,7 +271,8 @@ pub fn load_batch_partitions_from_reader<R: BufRead>(
 pub fn load_batch_partitions<P: AsRef<Path>>(
     path: P,
 ) -> Result<Vec<(String, LabelMap)>> {
-    let reader = BufReader::new(File::open(path)?);
+    let path = path.as_ref();
+    let reader = BufReader::new(crate::error::open(path)?);
     load_batch_partitions_from_reader(reader)
 }
 
@@ -508,6 +505,20 @@ mod path_loader_tests {
     fn load_partition_reports_the_path_on_open_failure() {
         let missing = std::env::temp_dir().join("necom-missing-partition-8a1d.tsv");
         let err = load_partition(&missing, PartitionFormat::Cluster).unwrap_err();
+        match err {
+            Error::Io { path, .. } => {
+                assert_eq!(path.as_deref(), Some(missing.as_path()));
+            }
+            other => panic!("expected Error::Io, got {other:?}"),
+        }
+    }
+
+    /// `load_batch_partitions` used to open the file with a bare `?`, so the
+    /// error carried no path and read as a bare OS message.
+    #[test]
+    fn load_batch_partitions_reports_the_path_on_open_failure() {
+        let missing = std::env::temp_dir().join("necom-missing-batch-2c47.tsv");
+        let err = load_batch_partitions(&missing).unwrap_err();
         match err {
             Error::Io { path, .. } => {
                 assert_eq!(path.as_deref(), Some(missing.as_path()));
