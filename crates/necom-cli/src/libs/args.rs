@@ -11,12 +11,12 @@ pub fn outfile_arg() -> Arg {
         .short('o')
         .num_args(1)
         .default_value("stdout")
-        .help("Output filename. [stdout] for screen")
+        .help("Output filename. [stdout] or [-] for screen")
 }
 
 /// Required positional `infile` argument (caller must provide, may pass "stdin").
 pub fn infile_arg_required() -> Arg {
-    infile_arg_required_with_help("Input filename. [stdin] for standard input")
+    infile_arg_required_with_help("Input filename. [stdin] or [-] for standard input")
 }
 
 /// Required positional `infile` argument with a custom help text.
@@ -114,28 +114,31 @@ pub fn descendants_arg() -> Arg {
         .help("Include all descendants of selected internal nodes")
 }
 
-/// Standard `--internal` (`-I`) exclusion flag for nwk subcommands.
+/// Standard `--no-internal` (`-I`) exclusion flag for nwk subcommands.
 ///
-/// Each command defines what "skipping" means: excluded from a selection
-/// (`label`, `distance`), from replacement (`replace`), or omitted from the
-/// output labels (`topo`).
-pub fn internal_arg() -> Arg {
-    Arg::new("internal")
-        .long("internal")
+/// Each command defines what "excluding" means: dropped from a selection
+/// (`label`, `distance`), from replacement (`replace`), or from the output
+/// (`topo`). The negation is in the name, not only in the help text: `-I`
+/// alone reads as "internal", which is the opposite of what the flag does.
+/// The letter comes from `internal` (the word that carries the meaning), not
+/// from `no`.
+pub fn no_internal_arg() -> Arg {
+    Arg::new("no_internal")
+        .long("no-internal")
         .short('I')
         .action(ArgAction::SetTrue)
-        .help("Skip internal nodes (or their labels)")
+        .help("Exclude internal nodes (or their labels)")
 }
 
-/// Standard `--leaf` (`-L`) exclusion flag for nwk subcommands.
+/// Standard `--no-leaf` (`-L`) exclusion flag for nwk subcommands.
 ///
-/// See [`internal_arg`] for the per-command meaning of "skip".
-pub fn leaf_arg() -> Arg {
-    Arg::new("leaf")
-        .long("leaf")
+/// See [`no_internal_arg`] for the per-command meaning of "exclude".
+pub fn no_leaf_arg() -> Arg {
+    Arg::new("no_leaf")
+        .long("no-leaf")
         .short('L')
         .action(ArgAction::SetTrue)
-        .help("Skip leaf nodes (or their labels)")
+        .help("Exclude leaf nodes (or their labels)")
 }
 
 /// `-M/--monophyly` flag with a custom help text.
@@ -156,11 +159,13 @@ pub fn bl_arg() -> Arg {
         .help("Keep branch lengths")
 }
 
-/// Standard `-l/--lca` argument for nwk subcommands (lowest common ancestor).
+/// Standard `--lca` argument for nwk subcommands (lowest common ancestor).
+///
+/// Long-only: `-l` means [`name_list_arg`] everywhere, so a name list typed
+/// where an LCA was meant fails on the flag instead of opening `A,B` as a path.
 pub fn lca_arg() -> Arg {
     Arg::new("lca")
         .long("lca")
-        .short('l')
         .num_args(1)
         .action(ArgAction::Append)
         .help("Lowest common ancestor of two or more nodes")
@@ -180,7 +185,9 @@ pub fn matrix_arg() -> Arg {
 
 /// `--format` argument for flat partition output (`cluster` or `pair`).
 ///
-/// Used by `clust` and `cut`; default `cluster`.
+/// Used by `clust` and `cut`; default `cluster`. Matrix output uses
+/// [`mat_format_arg`] (`--matrix-format`), a different domain under a
+/// different name.
 pub fn output_format_arg() -> Arg {
     Arg::new("clust_format")
         .long("format")
@@ -192,7 +199,7 @@ pub fn output_format_arg() -> Arg {
                 .collect::<Vec<_>>(),
         )
         .default_value("cluster")
-        .help("Output format for clustering results")
+        .help("Row layout of the flat result: cluster or pair")
 }
 
 /// Read `--format` as a [`ClusterFormat`](necom::clust::ClusterFormat).
@@ -237,15 +244,20 @@ pub fn max_iter_arg() -> Arg {
 pub fn clust_method_arg() -> Arg {
     Arg::new("clust_method")
         .long("method")
+        .short('m')
         .default_value("ward")
         .help("Clustering method (single, complete, average, weighted, centroid, median, ward)")
 }
 
-/// `--input-format` argument for reading flat partition files
+/// `--partition-format` argument for reading flat partition files
 /// (`cluster`, `pair`, or `long`); default `pair`. Used by `eval partition`.
-pub fn partition_input_format_arg() -> Arg {
-    Arg::new("clust_input_format")
-        .long("input-format")
+///
+/// `--input-format` is reserved for distance matrices ([`matrix_input_format_arg`]).
+/// The same word `pair` means a different layout in each, so the two readers do
+/// not share a flag name.
+pub fn partition_format_arg() -> Arg {
+    Arg::new("partition_format")
+        .long("partition-format")
         .value_parser(
             PartitionFormat::ALL
                 .iter()
@@ -253,12 +265,15 @@ pub fn partition_input_format_arg() -> Arg {
                 .collect::<Vec<_>>(),
         )
         .default_value("pair")
-        .help("Input format for partition files")
+        .help(
+            "Format of the partition file: pair (representative<TAB>member), \
+             cluster (one cluster per line), or long (batch output of cut scan-*)",
+        )
 }
 
-/// `--other-format` argument for the `--other` partition file (default: same as `--input-format`).
+/// `--other-format` argument for the `--other` partition file (default: same as `--partition-format`).
 ///
-/// In batch mode (`--input-format long`), p1 is the Long multi-partition file
+/// In batch mode (`--partition-format long`), p1 is the Long multi-partition file
 /// while `--other` is a single truth partition; this option lets the user
 /// independently select `cluster` or `pair` for the truth file.
 pub fn other_format_arg() -> Arg {
@@ -273,7 +288,7 @@ pub fn other_format_arg() -> Arg {
                 .map(|f| builder::PossibleValue::new(f.name()))
                 .collect::<Vec<_>>(),
         )
-        .help("Format for the `--other` file (default: same as --input-format, or `cluster` in batch mode)")
+        .help("Format for the `--other` file (default: same as --partition-format, or `cluster` in batch mode)")
 }
 
 /// `--eps` argument for DBSCAN (default: 0.05).
@@ -307,6 +322,10 @@ pub fn min_pct_arg() -> Arg {
 }
 
 /// `--inflation` argument for MCL (default: 2.0).
+///
+/// Long-only: `-I` is `--no-internal` (an exclusion filter) everywhere else,
+/// and a clustering kernel parameter is not worth a letter shared with a
+/// filter.
 pub fn mcl_inflation_arg() -> Arg {
     Arg::new("inflation")
         .long("inflation")
@@ -354,7 +373,7 @@ pub fn rep_arg() -> Arg {
         .default_value("root")
         .help(
             "Representative of each tree-cut cluster: root (cluster root), \
-             first (first leaf), or medoid (default: root)",
+             first (first leaf), or medoid",
         )
 }
 
@@ -372,7 +391,7 @@ pub fn flat_rep_arg() -> Arg {
         .default_value("medoid")
         .help(
             "Representative of each flat cluster: medoid (smallest average \
-             distance to members) or first (default: medoid)",
+             distance to members) or first",
         )
 }
 
@@ -389,19 +408,24 @@ pub fn stats_out_arg() -> Arg {
     Arg::new("stats_out")
         .long("stats-out")
         .num_args(1)
-        .help("Output statistics to a separate file (useful when format is 'long')")
+        .help("Write a summary table to a separate file (scan output is always the long table)")
 }
 
 /// `--support` argument for branch support threshold.
+///
+/// The library masks low-support edges with a finite sentinel (`1e20`), not
+/// infinity, and the filtering is not a uniform contract across methods; see
+/// `cut::apply_support_filter`. The per-command help carries the caveats.
 pub fn support_arg() -> Arg {
     Arg::new("support")
         .long("support")
         .num_args(1)
         .value_parser(clap::value_parser!(f64))
         .help(
-            "Branch support threshold (edges with support < S will be treated as infinite length). \
-             Internal node names that cannot be parsed as numbers are treated as support = 100.0. \
-             S must be a non-negative finite number.",
+            "Branch support threshold: edges with support below S have their length set to a \
+             finite sentinel (1e20), not to infinity. Internal node names that cannot be parsed \
+             as numbers count as support = 100.0. S must be a non-negative finite number; see \
+             the command help for method-specific caveats.",
         )
 }
 
@@ -421,7 +445,7 @@ pub fn deep_arg() -> Arg {
         .num_args(1)
         .default_value("2")
         .value_parser(clap::value_parser!(usize))
-        .help("Depth for inconsistent coefficient calculation (default: 2)")
+        .help("Depth for inconsistent coefficient calculation")
 }
 
 /// `--max-pam-dist` argument for hybrid cut PAM reassignment.
@@ -502,15 +526,21 @@ pub fn no_singletons_arg() -> Arg {
 pub fn mat_method_arg(help: String) -> Arg {
     Arg::new("mat_method")
         .long("method")
+        .short('m')
         .action(ArgAction::Set)
         .default_value("pearson")
         .help(help)
 }
 
-/// `--format` argument for matrix output (default: full).
+/// `--matrix-format` argument for matrix output (default: full).
+///
+/// Named `--matrix-format`, not `--format`: `--format` everywhere else selects
+/// the flat cluster layout (`cluster` / `pair`). Both describe a row layout, but
+/// of different objects, and a value from the wrong domain only produces a
+/// clap "invalid value" far from the cause.
 pub fn mat_format_arg() -> Arg {
     Arg::new("mat_format")
-        .long("format")
+        .long("matrix-format")
         .action(ArgAction::Set)
         .value_parser([
             builder::PossibleValue::new("full"),
@@ -518,7 +548,7 @@ pub fn mat_format_arg() -> Arg {
             builder::PossibleValue::new("strict"),
         ])
         .default_value("full")
-        .help("Output format")
+        .help("Matrix output format: full, lower, or strict")
 }
 
 /// `--input-format` argument for distance matrices (`phylip` or `pair`);
@@ -531,7 +561,7 @@ pub fn matrix_input_format_arg() -> Arg {
             builder::PossibleValue::new("phylip"),
             builder::PossibleValue::new("pair"),
         ])
-        .help("Input format")
+        .help("Input matrix format: phylip, or pair (name1<TAB>name2<TAB>score)")
 }
 
 // ============================================================================
@@ -547,8 +577,13 @@ pub fn replace_tsv_arg() -> Arg {
         .help("TSV file of original_name and replacement_name(s)")
 }
 
-/// `--mode` argument with possible values, a default, and a custom help text.
-pub fn mode_arg(
+/// `--method` argument with possible values, a default, and a custom help text.
+///
+/// One name for "which algorithm/comparison/placement to run" across the CLI;
+/// `nwk distance`, `nwk replace`, `mat from-vector` and `mat transform` used to
+/// spell it `--mode` / `--op`. Long-only: `nwk distance` was the only `-m`, and
+/// the other `--method` options (`clust hier`, `mat compare`) never had one.
+pub fn method_arg(
     default: &'static str,
     possible: &'static [&'static str],
     help: &'static str,
@@ -557,8 +592,9 @@ pub fn mode_arg(
         .iter()
         .map(|v| builder::PossibleValue::new(*v))
         .collect();
-    Arg::new("mode")
-        .long("mode")
+    Arg::new("method")
+        .long("method")
+        .short('m')
         .num_args(1)
         .action(ArgAction::Set)
         .default_value(default)

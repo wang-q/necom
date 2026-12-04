@@ -364,3 +364,106 @@ fn command_order_alias_conflict() {
         stderr
     );
 }
+
+#[test]
+fn command_order_conflicting_sorts_warn() {
+    // Both flags are accepted, but `--num-descendants` runs last and replaces
+    // the alphanumeric order.
+    let (_, stderr) = NecomCmd::new()
+        .args(&["nwk", "order", "tests/newick/abc.nwk", "--nd", "--an"])
+        .run();
+
+    assert!(
+        stderr.contains("--alphanumeric is overridden by --num-descendants"),
+        "expected an override warning, got stderr: {}",
+        stderr
+    );
+}
+
+#[test]
+fn command_order_olo_options_without_olo_warn() {
+    let (_, stderr) = NecomCmd::new()
+        .args(&["nwk", "order", "tests/newick/abc.nwk", "--same", "0.5"])
+        .run();
+
+    assert!(
+        stderr.contains("--same only applies to --olo"),
+        "expected an --olo-only warning, got stderr: {}",
+        stderr
+    );
+}
+
+#[test]
+fn command_order_names_the_reverse_flag_it_overrides() {
+    // `--anr` / `--ndr` are flags in their own right, so the warning must name
+    // what was typed rather than the ascending variant.
+    let (_, stderr) = NecomCmd::new()
+        .args(&["nwk", "order", "tests/newick/abc.nwk", "--ndr", "--anr"])
+        .run();
+
+    assert!(
+        stderr.contains("--alphanumeric-rev is overridden by --num-descendants-rev"),
+        "expected the flags as typed, got stderr: {}",
+        stderr
+    );
+}
+
+#[test]
+fn command_order_deladderize_override_warns() {
+    use std::io::Write;
+    use tempfile::NamedTempFile;
+
+    let mut list_file = NamedTempFile::new().unwrap();
+    writeln!(list_file, "C").unwrap();
+    writeln!(list_file, "A").unwrap();
+    writeln!(list_file, "B").unwrap();
+
+    let (_, stderr) = NecomCmd::new()
+        .args(&[
+            "nwk",
+            "order",
+            "tests/newick/abc.nwk",
+            "--name-list",
+            list_file.path().to_str().unwrap(),
+            "--dl",
+        ])
+        .run();
+
+    assert!(
+        stderr.contains("--deladderize reorders the tree after --name-list"),
+        "expected a --deladderize warning, got stderr: {}",
+        stderr
+    );
+}
+
+#[test]
+fn command_order_same_ignored_for_phylip_olo_warns() {
+    use std::io::Write;
+    use tempfile::NamedTempFile;
+
+    // `--same` / `--missing` only feed the `pair` reader; with the default
+    // `--olo-format phylip` they were accepted and ignored.
+    let mut matrix = NamedTempFile::new().unwrap();
+    writeln!(matrix, "3").unwrap();
+    writeln!(matrix, "A 0 1 1").unwrap();
+    writeln!(matrix, "B 1 0 1").unwrap();
+    writeln!(matrix, "C 1 1 0").unwrap();
+
+    let (_, stderr) = NecomCmd::new()
+        .args(&[
+            "nwk",
+            "order",
+            "tests/newick/abc.nwk",
+            "--olo",
+            matrix.path().to_str().unwrap(),
+            "--same",
+            "0.5",
+        ])
+        .run();
+
+    assert!(
+        stderr.contains("--same only applies to --olo with --olo-format pair"),
+        "expected an --olo-format warning, got stderr: {}",
+        stderr
+    );
+}

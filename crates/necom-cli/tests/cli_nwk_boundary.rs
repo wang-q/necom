@@ -217,7 +217,7 @@ fn command_deep_tree_to_svg_no_panic() {
 fn command_distance_phylip_unnamed_nodes_get_synthetic_labels() {
     // Unnamed nodes are given `#<id>` labels; the matrix is still valid Phylip.
     let (stdout, _) = NecomCmd::new()
-        .args(&["nwk", "distance", "stdin", "--mode", "phylip"])
+        .args(&["nwk", "distance", "stdin", "--phylip"])
         .stdin("(,);")
         .run();
 
@@ -226,4 +226,48 @@ fn command_distance_phylip_unnamed_nodes_get_synthetic_labels() {
         "expected synthetic labels, got stdout: {}",
         stdout
     );
+}
+
+#[test]
+fn command_exclusion_flags_are_named_no_something() {
+    // `--no-internal` and `-I` are the same switch, and the long name is the
+    // one that tells the truth: the flag removes a node class, it does not
+    // select it.
+    let (long_out, _) = NecomCmd::new()
+        .args(&[
+            "nwk",
+            "label",
+            "tests/newick/catarrhini.nwk",
+            "--no-internal",
+        ])
+        .run();
+    let (short_out, _) = NecomCmd::new()
+        .args(&["nwk", "label", "tests/newick/catarrhini.nwk", "-I"])
+        .run();
+
+    assert_eq!(long_out, short_out);
+    assert!(
+        !long_out.contains("Hominini"),
+        "--no-internal must drop internal labels, got: {}",
+        long_out
+    );
+}
+
+#[test]
+fn command_old_exclusion_flag_names_are_rejected() {
+    // The rename is a clean break: `--internal` / `--leaf` read as the
+    // opposite of what they did, so a stale script must stop here instead of
+    // filtering the wrong node class in silence.
+    for flag in ["--internal", "--leaf"] {
+        let (_, stderr) = NecomCmd::new()
+            .args(&["nwk", "label", "tests/newick/catarrhini.nwk", flag])
+            .run_fail();
+
+        assert!(
+            stderr.contains("unexpected argument"),
+            "{} must be rejected, got: {}",
+            flag,
+            stderr
+        );
+    }
 }

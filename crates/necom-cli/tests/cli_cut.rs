@@ -996,3 +996,26 @@ fn test_cut_scan_dynamic_invalid_max_tree_height_no_stats_header() {
         "stats file must be left untouched on validation failure"
     );
 }
+
+#[test]
+fn command_cut_simple_deep_without_inconsistent_warns() {
+    // `--deep` has a default, so it is always present; only an explicit value
+    // next to a method that ignores it is worth reporting.
+    let (_, stderr) = NecomCmd::new()
+        .args(&[
+            "cut",
+            "simple",
+            "tests/newick/abcde.nwk",
+            "--height",
+            "0.5",
+            "--deep",
+            "3",
+        ])
+        .run();
+
+    assert!(
+        stderr.contains("--deep only applies to --inconsistent"),
+        "expected a --deep warning, got stderr: {}",
+        stderr
+    );
+}

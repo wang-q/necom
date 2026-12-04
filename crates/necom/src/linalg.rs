@@ -465,7 +465,7 @@ pub fn to_dissimilarity(sim: f32) -> f32 {
 
 /// Raw scoring mode for [`vector_score`].
 ///
-/// The string form is the value accepted by `necom mat from-vector --mode`,
+/// The string form is the value accepted by `necom mat from-vector --method`,
 /// so `FromStr` and `Display` round-trip exactly. Parsing ignores case, like
 /// every other `FromStr` in the library.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -10,7 +10,7 @@ pub fn make_subcommand() -> Command {
         .arg(
             Arg::new("text")
                 .long("text")
-                .short('t')
+                .short('T')
                 .num_args(1)
                 .default_value("  ")
                 .help("Use this text instead of the default two spaces"),
@@ -19,7 +19,7 @@ pub fn make_subcommand() -> Command {
         .arg(
             Arg::new("compact")
                 .long("compact")
-                .short('c')
+                .short('k')
                 .action(ArgAction::SetTrue)
                 .help("Compact output (remove indentation)"),
         )

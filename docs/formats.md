@@ -8,10 +8,19 @@ command-specific details where applicable.
 - For Newick tree conventions (label quoting, branch-length handling), see [`docs/nwk.md`](nwk.md).
 - For scan-mode partition output, see [`docs/cut.md`](cut.md#output-format-in-scan-mode).
 
+## Standard Streams
+
+Any input path may be the literal word `stdin` or `-`, and any output path the literal word
+`stdout` or `-`. Both spellings mean the same stream; only one input per invocation may be the
+standard input, and `stdin` next to `-` counts as two. A real file named `stdin`, `stdout` or `-`
+is unreachable by that bare name; write `./stdin`, `./stdout` or `./-` to address it.
+
 ## Partition Files
 
-Used to represent clustering results (sample-to-cluster mapping). Three formats are supported via
-the `--format` option.
+Used to represent clustering results (sample-to-cluster mapping). `--format` selects `cluster`
+(the default) or `pair` when writing; `--partition-format` selects `pair` (the default), `cluster`,
+or `long` when reading. The input side has its own flag because `--input-format` means a distance
+matrix (`phylip` / `pair`) in `mat`, where `pair` is a three-column score list.
 
 ### Pair Format (`--format pair`)
 
@@ -25,6 +34,9 @@ The most general long-table format; each line is a `(representative, member)` pa
 - **Default format**: The default output format for flat clustering commands is `cluster`; use
   `--format pair` to emit this long-table representation.
 - **Characteristics**: Easy to parse; supports streaming.
+- **Reading**: A `cluster` line with two or more members is also a legal pair line, so reading such
+  a file as `pair` keeps the first two columns and drops the rest. `eval partition` warns when it
+  sees more than two columns; pass `--partition-format cluster` to read the file as written.
 - **Example**:
   ```text
   GeneA	GeneA
@@ -50,7 +62,7 @@ Wide-table format; each line represents a cluster containing all its members.
 
 A dedicated TSV format (`Group\tClusterID\tSampleID`) for batch evaluation,
 auto-emitted by `necom cut scan-simple` and `necom cut scan-dynamic` and consumed by
-`necom eval partition --input-format long`. See [`docs/cut.md`](cut.md#output-format-in-scan-mode)
+`necom eval partition --partition-format long`. See [`docs/cut.md`](cut.md#output-format-in-scan-mode)
 for the full specification.
 
 ## Distance Matrix

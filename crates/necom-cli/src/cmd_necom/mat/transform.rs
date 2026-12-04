@@ -9,11 +9,12 @@ pub fn make_subcommand() -> Command {
         .about("Applies mathematical transformations to a matrix")
         .after_help(include_str!("../../../help/mat/transform.md"))
         .arg(crate::libs::args::infile_arg_required_with_help(
-            "Input PHYLIP matrix or pairwise TSV file",
+            "Input matrix: PHYLIP (default) or pairwise TSV with --input-format pair",
         ))
         .arg(
-            Arg::new("op")
-                .long("op")
+            Arg::new("method")
+                .long("method")
+                .short('m')
                 .default_value("linear")
                 .value_parser(
                     necom::pairmat::TransformMethod::ALL
@@ -21,7 +22,14 @@ pub fn make_subcommand() -> Command {
                         .map(|m| PossibleValue::new(m.name()))
                         .collect::<Vec<_>>(),
                 )
-                .help("Transformation operation"),
+                .help(format!(
+                    "Transformation method: {}",
+                    necom::pairmat::TransformMethod::ALL
+                        .iter()
+                        .map(|m| m.name())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                )),
         )
         .arg(
             Arg::new("max_val")
@@ -60,9 +68,9 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let infile = args
         .get_one::<String>("infile")
         .context("missing required argument: infile")?;
-    let op = args
-        .get_one::<String>("op")
-        .context("missing required argument: op")?
+    let method = args
+        .get_one::<String>("method")
+        .context("missing required argument: method")?
         .parse::<necom::pairmat::TransformMethod>()?;
     let max_val = *args
         .get_one::<f32>("max_val")
@@ -76,7 +84,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let normalize = args.get_flag("normalize");
 
     // Warn when --max-val / --scale / --offset are explicitly provided but the
-    // selected --op does not use them, mirroring the --same / --missing warning
+    // selected --method does not use them, mirroring the --same / --missing warning
     // behavior so the silent ignore does not surprise the user.
     let max_val_cli = args
         .value_source("max_val")
@@ -90,22 +98,22 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .value_source("offset")
         .map(|s| s == ValueSource::CommandLine)
         .unwrap_or(false);
-    if max_val_cli && !op.uses_max_val() {
+    if max_val_cli && !method.uses_max_val() {
         log::warn!(
-            "--max-val is ignored with --op {} (only used by --op inv-linear)",
-            op
+            "--max-val is ignored with --method {} (only used by --method inv-linear)",
+            method
         );
     }
-    if scale_cli && !op.uses_affine() {
+    if scale_cli && !method.uses_affine() {
         log::warn!(
-            "--scale is ignored with --op {} (only used by --op linear)",
-            op
+            "--scale is ignored with --method {} (only used by --method linear)",
+            method
         );
     }
-    if offset_cli && !op.uses_affine() {
+    if offset_cli && !method.uses_affine() {
         log::warn!(
-            "--offset is ignored with --op {} (only used by --op linear)",
-            op
+            "--offset is ignored with --method {} (only used by --method linear)",
+            method
         );
     }
 
@@ -113,7 +121,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     // transform) failures do not truncate an existing outfile.
     let matrix = crate::libs::matrix::read_named_matrix(args, infile)?;
 
-    let spec = necom::pairmat::TransformSpec::new(op)
+    let spec = necom::pairmat::TransformSpec::new(method)
         .with_max_val(max_val)
         .with_scale(scale)
         .with_offset(offset)

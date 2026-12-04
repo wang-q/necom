@@ -38,6 +38,63 @@ Each entry gives the new contract; the full surface is in `docs/library.md`.
     otherwise. Setting an inner node as root used to leave the rest of the tree
     unreachable, a state `validate_tree_integrity` rejects. `detach_node` then
     `set_root` keeps one subtree; `reroot_at` re-roots without losing the rest.
+*   `-l` is `--name-list` only: `nwk rename` and `nwk comment` lost their
+    `-l` for `--lca`, and `nwk reroot` lost its `-l` for `--lax`. Both options
+    stay available by long name. A name list typed where an LCA was meant used
+    to be opened as a path (`cannot open A,B`) instead of being rejected.
+*   A short flag may be reused by different first-level subcommands, but not
+    twice inside one: `nwk` and `mat` are separate tools and never share a
+    command line. `nwk` is where letters compete, and every option there keeps a
+    letter. Word-initial lowercase first, the same letter uppercase for the next
+    option, a free letter after that:
+
+    | New | Was | Command |
+    | --- | --- | --- |
+    | `-s` | `-s` | `nwk comment --string` (was `nwk stat --style`) |
+    | `-S` | `--support-as-labels` | `nwk reroot --support-as-labels` |
+    | `-T` | `--text` | `nwk indent --text` |
+    | `-k` | `--compact` | `nwk indent --compact` |
+    | `-K` | `--comment` | `nwk topo --comment` |
+    | `-e` | `--extra-column` | `nwk label --extra-column` |
+    | `-R` | `--remove` | `nwk comment --remove` |
+    | `-N` | `--no-default-style` | `nwk to-tex --no-default-style` |
+
+    `-c` / `-C` stay `nwk subtree --context` / `--condense`, `-t` stays
+    `nwk label --tab`, `-r` stays `nwk rename --rename`. `nwk stat --style` is
+    the only long-only option left in the family; it has two values and a
+    default. `mat`, `clust`, `cut` and `eval` keep their letters: `-m` is
+    `--method` everywhere, `-p` is `--parallel` in `mat` and `--percent` in
+    `eval`, `-I` is `--no-internal` in `nwk` and `--inflation` in `clust mcl`. A
+    test in `necom.rs` walks each family and fails when one of its letters
+    carries two meanings.
+*   Option names that meant different things under one spelling are split, and
+    the algorithm selector has one name. No hidden aliases: old spellings are
+    rejected, not silently accepted.
+
+    | Old | New | Commands |
+    | --- | --- | --- |
+    | `--format full\|lower\|strict` | `--matrix-format` | `mat format` |
+    | `--input-format pair\|cluster\|long` | `--partition-format` | `eval partition` |
+    | `--mode` (`-m`) | `--method` | `nwk distance`, `nwk replace`, `mat from-vector` |
+    | `--op` | `--method` | `mat transform` |
+    | `--mode phylip` | `--phylip` | `nwk distance` |
+    | `--scan` | `--range` | `clust scan-dbscan` |
+    | `--internal` / `--leaf` | `--no-internal` / `--no-leaf` | `nwk label`, `nwk distance`, `nwk replace`, `nwk topo` |
+    | `--style` (alias of `--no-default-style`) | — | `nwk to-tex` |
+    | `--comment` (alias of `--comment-text`) | — | `nwk comment` |
+
+    `--format` now only selects the flat cluster layout (`cluster` / `pair`) and
+    `--input-format` only the matrix reader (`phylip` / `pair`); the same word
+    `pair` meant a three-column score list there and a two-column member list in
+    `eval partition`. `nwk distance --phylip` is an output switch, not a
+    distance: it no longer appears in `--method`'s value list. Passing `--method`
+    together with `--phylip` warns instead of being silently ignored.
+
+    The two node-class filters say what they do. `--internal` and `--leaf` were
+    exclusion switches with inclusion names: `nwk label --internal` prints the
+    leaves. They are now `--no-internal` / `--no-leaf`, and the letters `-I` /
+    `-L` come from `internal` / `leaf`, the words that carry the meaning, not
+    from `no`.
 
 ### Changed
 
@@ -46,6 +103,9 @@ Each entry gives the new contract; the full surface is in `docs/library.md`.
     the same way. `clust k-medoids` (`--k`, `--runs`, `--max-iter`), `clust mcl`
     (`--max-iter`) and `clust dbscan` (`--min-points`) dropped their copies of
     the same bounds, so the message is the library's (`k must be at least 1`).
+*   `eval partition` in batch mode says which layout `--other` is read with
+    (`reading --other as cluster (batch-mode default)`) instead of leaving a
+    default that differs from single mode implicit.
 *   Non-finite data is rejected where it enters: loading a matrix names the pair
     (`matrix cell ('A', 'B') is not finite: NaN`), and the pair loaders reject a
     non-finite `same` / `missing` instead of copying it into unset cells.
@@ -78,11 +138,35 @@ Each entry gives the new contract; the full surface is in `docs/library.md`.
     `run_count_scan`, with integer labels and no `usize -> f64 -> usize` round
     trip; `scan::MAX_SCAN_STEPS` caps every sweep, counting the appended `end`.
     `-o` and `--stats-out` naming one file is rejected before either is created.
-*   `nwk distance --mode phylip` synthesizes `#<id>` labels for unnamed nodes
+*   `nwk distance --phylip` synthesizes `#<id>` labels for unnamed nodes
     instead of rejecting them, and rejects names containing whitespace.
+*   Options that a command would ignore now say so instead of doing nothing:
+    `cut simple --deep` next to a method other than `--inconsistent`,
+    `nwk order --same` / `--missing` / `--olo-format` without `--olo` (and
+    `--same` / `--missing` with `--olo-format phylip`), a sort that a later pass
+    replaces (`--an` with `--nd`, either with `--name-list`, and
+    `--deladderize` after any of them, naming the flag actually typed rather
+    than its ascending variant), `nwk label --root` with selectors, `nwk comment`
+    with no selector, and `nwk comment --remove` with a selection. `nwk distance`
+    with an empty selection writes nothing for the table modes and now fails for
+    `--phylip`, which used to emit a `0`-taxon header. Reading a partition
+    in `pair` format when a line has more than two columns also warns, and names
+    `--partition-format cluster` as the fix.
+*   CLI help now matches the code: `--internal` / `--leaf` say "exclude"
+    (`nwk distance` no longer claims `-I` only drops unnamed internal nodes),
+    `--support` describes the finite `1e20` sentinel instead of "infinite" and
+    the method-specific caveats, `--stats-out` no longer mentions a `--format`
+    option that scan commands do not have, `mat` inputs name the
+    `--input-format pair` requirement, `nwk topo` says it strips lengths and
+    comments by default, and `eval partition` documents what each
+    `--partition-format` value expects.
 *   Smaller cleanups: cluster formatters return `String`, SIMD kernels use
     `wide` instead of nightly `portable_simd`, and `eval` reports leaf-set and
     tree-count mismatches with library labels.
+*   `docs/cli.md` lists every flag whose value domain or default depends on the
+    command (`--format` / `--matrix-format`, `--input-format` /
+    `--partition-format`, `--method`, `--rep`, `--same` / `--missing`,
+    `--min-size` / `--min-points`) next to the short-flag allocation.
 
 ### Added
 
@@ -107,6 +191,11 @@ Each entry gives the new contract; the full surface is in `docs/library.md`.
     / `--missing`, `pl condense --map-out`, and `cut scan-*` `-o` for the
     partition table (previously rejected as unknown; it coexists with
     `--stats-out`).
+*   `clust {nj,upgma,hier}` and `cut hybrid --matrix` take `--input-format pair`
+    with `--same` / `--missing`, like the `mat` readers. A pairwise list from
+    `mat from-vector` no longer needs a `mat to-phylip` step first.
+*   `-` is accepted wherever `stdin` / `stdout` is (`nwk label - -o -`), and it
+    counts as the standard input for the two-input guard.
 *   Assorted: `CondensedMatrix` implements `MatrixView<f32>`, `EpsCriterion`
     gained `name` / `FromStr` / `Display` / `ALL`, and `TaxonomyTable::ranks`.
 *   Documentation as contract: a runnable example per module, `# Errors` on
@@ -131,6 +220,13 @@ Each entry gives the new contract; the full surface is in `docs/library.md`.
 *   `linalg::{euclidean_distance, dot_product}` and `cut::apply_support_filter`
     document their sharp edges: mismatched lengths give a meaningless result,
     and two cut methods treat a sentinel support as finite.
+*   `nwk to-dot` writes one graph. A multi-tree file used to produce a second
+    `digraph` in the same stream — invalid DOT that Graphviz truncates or
+    rejects; it now takes the first tree and warns, like `to-svg` / `to-tex`.
+*   `eval partition --partition-format pair` reports a duplicated sample as a
+    format mistake when the file also has more than two columns per line: a
+    three-column score list read as pairs repeats column 2, and the old
+    `duplicate sample: C` pointed at the data instead of the layout.
 
 ## 0.4.3 - 2026-07-29
 

@@ -87,7 +87,13 @@ fn command_mat_format_full() {
 #[test]
 fn command_mat_format_lower() {
     let (stdout, _) = NecomCmd::new()
-        .args(&["mat", "format", "tests/mat/IBPA.phy", "--format", "lower"])
+        .args(&[
+            "mat",
+            "format",
+            "tests/mat/IBPA.phy",
+            "--matrix-format",
+            "lower",
+        ])
         .run();
 
     assert_eq!(stdout.lines().count(), 11);
@@ -99,7 +105,7 @@ fn command_mat_format_lower() {
 fn command_mat_format_strict() {
     // Distinct 10-byte names round-trip through strict output.
     let (stdout, _) = NecomCmd::new()
-        .args(&["mat", "format", "stdin", "--format", "strict"])
+        .args(&["mat", "format", "stdin", "--matrix-format", "strict"])
         .stdin("2\nAAAAAAAAAA 0 0.5\nBBBBBBBBBB 0.5 0\n")
         .run();
 
@@ -117,7 +123,13 @@ fn command_mat_format_strict_name_collision_errors() {
     // `IBPA_ECOLI` and `IBPA_ECOLI_GA` both truncate to `IBPA_ECOLI`; writing
     // strict output would make the two taxa indistinguishable.
     let (_, stderr) = NecomCmd::new()
-        .args(&["mat", "format", "tests/mat/IBPA.phy", "--format", "strict"])
+        .args(&[
+            "mat",
+            "format",
+            "tests/mat/IBPA.phy",
+            "--matrix-format",
+            "strict",
+        ])
         .run_fail();
 
     assert!(
@@ -210,7 +222,7 @@ fn command_mat_transform_linear() {
             "mat",
             "transform",
             "tests/mat/IBPA.phy",
-            "--op",
+            "--method",
             "linear",
             "--scale",
             "2.0",
@@ -234,7 +246,7 @@ fn command_mat_transform_inv_linear() {
             "mat",
             "transform",
             "tests/mat/IBPA.phy",
-            "--op",
+            "--method",
             "inv-linear",
             "--max-val",
             "1.0",
@@ -252,12 +264,18 @@ fn command_mat_transform_log() {
     // Log: -ln(x)
     // Output: -ln(0.1) = 2.302585
     let (stdout, _) = NecomCmd::new()
-        .args(&["mat", "transform", "tests/mat/IBPA.phy", "--op", "log"])
+        .args(&["mat", "transform", "tests/mat/IBPA.phy", "--method", "log"])
         .run();
 
     // Original: IBPA_ECOLI vs IBPA_ECOLI_GA is 0.058394
     // Transformed: -ln(0.058394) = 2.8405
     assert_row_value(&stdout, "IBPA_ECOLI\t", 2, 2.8405, 1e-4);
+
+    // `-m` is short for `--method`, the same letter in every command that has one.
+    let (stdout_short, _) = NecomCmd::new()
+        .args(&["mat", "transform", "tests/mat/IBPA.phy", "-m", "log"])
+        .run();
+    assert_eq!(stdout, stdout_short);
 }
 
 #[test]
@@ -301,7 +319,7 @@ fn command_mat_transform_normalize_inv() {
             "transform",
             "stdin",
             "--normalize",
-            "--op",
+            "--method",
             "inv-linear",
         ])
         .stdin(input)
@@ -327,7 +345,7 @@ fn command_mat_transform_pairwise_stdin() {
             "stdin",
             "--input-format",
             "pair",
-            "--op",
+            "--method",
             "linear",
             "--scale",
             "2.0",
@@ -924,7 +942,13 @@ fn command_mat_format_strict_collision_does_not_truncate_outfile() {
     let existing = sentinel_outfile("preserve me");
     let out_path = existing.path().to_str().unwrap();
     let (success, _, stderr) = run_with_outfile(
-        &["mat", "format", "tests/mat/IBPA.phy", "--format", "strict"],
+        &[
+            "mat",
+            "format",
+            "tests/mat/IBPA.phy",
+            "--matrix-format",
+            "strict",
+        ],
         out_path,
     );
     assert!(!success, "expected failure for colliding strict names");
@@ -1085,7 +1109,7 @@ fn command_mat_from_vector_bad_infile_does_not_truncate_outfile() {
             "mat",
             "from-vector",
             "/nonexistent/path/to/vectors.tsv",
-            "--mode",
+            "--method",
             "euclid",
         ],
         out_path,
@@ -1257,8 +1281,10 @@ fn command_mat_from_vector_length_mismatch_does_not_truncate_outfile() {
 
     let existing = sentinel_outfile("preserve me");
     let out_path = existing.path().to_str().unwrap();
-    let (success, _, stderr) =
-        run_with_outfile(&["mat", "from-vector", &path, "--mode", "euclid"], out_path);
+    let (success, _, stderr) = run_with_outfile(
+        &["mat", "from-vector", &path, "--method", "euclid"],
+        out_path,
+    );
     assert!(!success, "expected failure for length mismatch");
     assert!(
         stderr.contains("vector length mismatch"),
@@ -1275,14 +1301,14 @@ fn command_mat_from_vector_length_mismatch_does_not_truncate_outfile() {
 
 #[test]
 fn command_mat_transform_warns_max_val_with_non_inv_linear_op() {
-    // --max-val is only used by --op inv-linear; warn when explicitly
+    // --max-val is only used by --method inv-linear; warn when explicitly
     // provided with a different op.
     let (_, stderr) = NecomCmd::new()
         .args(&[
             "mat",
             "transform",
             "tests/mat/IBPA.phy",
-            "--op",
+            "--method",
             "log",
             "--max-val",
             "2.0",
@@ -1290,7 +1316,7 @@ fn command_mat_transform_warns_max_val_with_non_inv_linear_op() {
         .run();
 
     assert!(
-        stderr.contains("--max-val is ignored with --op log"),
+        stderr.contains("--max-val is ignored with --method log"),
         "expected --max-val warning in stderr, got: {}",
         stderr
     );
@@ -1298,14 +1324,14 @@ fn command_mat_transform_warns_max_val_with_non_inv_linear_op() {
 
 #[test]
 fn command_mat_transform_warns_scale_with_non_linear_op() {
-    // --scale is only used by --op linear; warn when explicitly provided
+    // --scale is only used by --method linear; warn when explicitly provided
     // with a different op.
     let (_, stderr) = NecomCmd::new()
         .args(&[
             "mat",
             "transform",
             "tests/mat/IBPA.phy",
-            "--op",
+            "--method",
             "sqrt",
             "--scale",
             "2.0",
@@ -1313,7 +1339,7 @@ fn command_mat_transform_warns_scale_with_non_linear_op() {
         .run();
 
     assert!(
-        stderr.contains("--scale is ignored with --op sqrt"),
+        stderr.contains("--scale is ignored with --method sqrt"),
         "expected --scale warning in stderr, got: {}",
         stderr
     );
@@ -1321,14 +1347,14 @@ fn command_mat_transform_warns_scale_with_non_linear_op() {
 
 #[test]
 fn command_mat_transform_warns_offset_with_non_linear_op() {
-    // --offset is only used by --op linear; warn when explicitly provided
+    // --offset is only used by --method linear; warn when explicitly provided
     // with a different op.
     let (_, stderr) = NecomCmd::new()
         .args(&[
             "mat",
             "transform",
             "tests/mat/IBPA.phy",
-            "--op",
+            "--method",
             "exp",
             "--offset",
             "1.0",
@@ -1336,7 +1362,7 @@ fn command_mat_transform_warns_offset_with_non_linear_op() {
         .run();
 
     assert!(
-        stderr.contains("--offset is ignored with --op exp"),
+        stderr.contains("--offset is ignored with --method exp"),
         "expected --offset warning in stderr, got: {}",
         stderr
     );
@@ -1344,15 +1370,15 @@ fn command_mat_transform_warns_offset_with_non_linear_op() {
 
 #[test]
 fn command_mat_transform_no_warning_when_params_match_op() {
-    // When --max-val is used with --op inv-linear, no warning should be
+    // When --max-val is used with --method inv-linear, no warning should be
     // emitted (the param is used). Similarly for --scale/--offset with
-    // --op linear.
+    // --method linear.
     let (_, stderr) = NecomCmd::new()
         .args(&[
             "mat",
             "transform",
             "tests/mat/IBPA.phy",
-            "--op",
+            "--method",
             "inv-linear",
             "--max-val",
             "2.0",
@@ -1370,7 +1396,7 @@ fn command_mat_transform_no_warning_when_params_match_op() {
             "mat",
             "transform",
             "tests/mat/IBPA.phy",
-            "--op",
+            "--method",
             "linear",
             "--scale",
             "2.0",
@@ -1396,7 +1422,7 @@ fn command_mat_transform_no_warning_for_default_max_val_scale_offset() {
     // Default --max-val / --scale / --offset values should NOT trigger
     // warnings with non-matching ops.
     let (_, stderr) = NecomCmd::new()
-        .args(&["mat", "transform", "tests/mat/IBPA.phy", "--op", "log"])
+        .args(&["mat", "transform", "tests/mat/IBPA.phy", "--method", "log"])
         .run();
 
     assert!(
@@ -1439,7 +1465,7 @@ fn command_mat_transform_sqrt_negative_emits_nan() {
             "mat",
             "transform",
             tmp.path().to_str().unwrap(),
-            "--op",
+            "--method",
             "sqrt",
         ])
         .run();

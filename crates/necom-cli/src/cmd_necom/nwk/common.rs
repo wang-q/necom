@@ -197,8 +197,8 @@ pub(crate) fn match_positions(
     tree: &Tree,
     args: &ArgMatches,
 ) -> anyhow::Result<BTreeSet<NodeId>> {
-    let skip_internal = flag(args, "internal");
-    let skip_leaf = flag(args, "leaf");
+    let skip_internal = flag(args, "no_internal");
+    let skip_leaf = flag(args, "no_leaf");
 
     // all matched IDs
     let mut ids = BTreeSet::new();

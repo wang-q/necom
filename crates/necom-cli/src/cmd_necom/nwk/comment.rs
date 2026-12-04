@@ -27,7 +27,6 @@ pub fn make_subcommand() -> Command {
         .arg(
             Arg::new("comment_text")
                 .long("comment-text")
-                .visible_alias("comment")
                 .num_args(1)
                 .help("Comment text after names"),
         )
@@ -64,7 +63,7 @@ pub fn make_subcommand() -> Command {
         .arg(
             Arg::new("remove")
                 .long("remove")
-                .short('r')
+                .short('R')
                 .num_args(1)
                 .help("Scan all nodes and remove parts of comments matching the regex"),
         )
@@ -88,6 +87,15 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .get_one::<String>("infile")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
     let mut trees = crate::libs::io::read_trees(infile)?;
+
+    let has_selection = args.contains_id("node") || args.contains_id("lca");
+    let has_remove = args.contains_id("remove");
+    if !has_selection && !has_remove {
+        log::warn!("no --node/--lca provided; leaving tree unchanged");
+    }
+    if has_remove && has_selection {
+        log::warn!("--remove applies to all nodes; the node selection is ignored");
+    }
 
     let mut output = String::new();
 

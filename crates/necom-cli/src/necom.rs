@@ -188,4 +188,91 @@ mod tests {
         let help = app.get_after_help().expect("after_help is not set");
         assert_eq!(help.to_string(), group_list_help());
     }
+
+    /// `-l` means one thing across the CLI: `--name-list`.
+    ///
+    /// `--lca` and `reroot --lax` also took `-l`, so a comma-separated name list
+    /// typed where an LCA was meant was opened as a path (`cannot open A,B`).
+    /// Both are long-only now; this walks every registered subcommand so a new
+    /// builder cannot take the letter back.
+    #[test]
+    fn short_l_is_reserved_for_name_list() {
+        fn walk(cmd: &Command, path: &str, offenders: &mut Vec<String>) {
+            for arg in cmd.get_arguments() {
+                if arg.get_short() == Some('l') && arg.get_id().as_str() != "name_list" {
+                    offenders.push(format!("{path}: --{}", arg.get_id()));
+                }
+            }
+            for sub in cmd.get_subcommands() {
+                walk(sub, &format!("{path} {}", sub.get_name()), offenders);
+            }
+        }
+
+        let mut offenders = Vec::new();
+        walk(&build_cli(), "necom", &mut offenders);
+        assert!(
+            offenders.is_empty(),
+            "-l is reserved for --name-list, but it is also bound to {offenders:?}"
+        );
+    }
+
+    /// One letter per first-level subcommand family.
+    ///
+    /// `nwk stat -s` and `mat compare -s` live in different families (`nwk` and
+    /// `mat` are separate tools, and a family is the unit a user keeps in their
+    /// head), so the letter may carry a different meaning in each. Inside one
+    /// family it may not: `-s` in `nwk` is `--style`, so `nwk comment --string`
+    /// and `nwk to-tex --no-default-style` are long-only, and
+    /// `nwk reroot --support-as-labels` takes `-S`.
+    #[test]
+    fn short_flags_are_unique_within_each_command_family() {
+        use std::collections::BTreeMap;
+
+        fn collect(
+            cmd: &Command,
+            path: &str,
+            seen: &mut BTreeMap<char, BTreeMap<String, Vec<String>>>,
+        ) {
+            for arg in cmd.get_arguments() {
+                let Some(short) = arg.get_short() else {
+                    continue;
+                };
+                let long = arg
+                    .get_long()
+                    .map(str::to_string)
+                    .unwrap_or_else(|| arg.get_id().to_string());
+                seen.entry(short)
+                    .or_default()
+                    .entry(long)
+                    .or_default()
+                    .push(path.to_string());
+            }
+            for sub in cmd.get_subcommands() {
+                collect(sub, &format!("{path} {}", sub.get_name()), seen);
+            }
+        }
+
+        let mut offenders: Vec<String> = Vec::new();
+        for family in build_cli().get_subcommands() {
+            let mut seen = BTreeMap::new();
+            collect(family, &format!("necom {}", family.get_name()), &mut seen);
+            for (short, longs) in &seen {
+                if longs.len() > 1 {
+                    offenders.push(format!(
+                        "necom {}: -{short} is {}",
+                        family.get_name(),
+                        longs
+                            .keys()
+                            .map(|l| format!("--{l}"))
+                            .collect::<Vec<_>>()
+                            .join(" and ")
+                    ));
+                }
+            }
+        }
+        assert!(
+            offenders.is_empty(),
+            "inside one first-level subcommand a letter must mean one thing: {offenders:?}"
+        );
+    }
 }

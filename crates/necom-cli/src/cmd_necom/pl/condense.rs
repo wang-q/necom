@@ -68,7 +68,10 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     // `stdout` is a sentinel on both sides, not a path: when either output goes
     // to the stream the two are appended in order, which every other command
     // with a second output already does. Only two real paths can clobber.
-    if write_map && outfile != "stdout" && map_out != "stdout" {
+    if write_map
+        && !crate::libs::io::is_stdout_arg(outfile)
+        && !crate::libs::io::is_stdout_arg(map_out)
+    {
         anyhow::ensure!(
             absolute_path(map_out)? != absolute_path(outfile)?,
             "--map writes '{}', which conflicts with the --outfile '{}'; \

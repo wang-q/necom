@@ -162,7 +162,7 @@ fn test_clust_pipeline_full() {
             &cut_file, // Prediction (pair format)
             "--other",
             &truth_file, // Ground Truth (cluster format)
-            "--input-format",
+            "--partition-format",
             "pair",
             "--other-format",
             "cluster",

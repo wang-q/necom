@@ -3,6 +3,7 @@ Convert Newick trees to Graphviz DOT format for visualization.
 Input:
 
 * A Newick tree file.
+* If the file contains multiple trees, only the first is processed (one DOT file holds one graph); a warning names the count.
 
 Output:
 

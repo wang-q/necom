@@ -321,8 +321,8 @@ const SUPPORT_FILTER_SENTINEL: f64 = 1e20;
 /// guarantee that filtering only removes one split.
 ///
 /// An internal node whose name does not parse as a support value counts as
-/// `100.0` and is never masked; the root is skipped because it has no parent
-/// edge to mask.
+/// `100.0`, so it is masked only when `threshold` exceeds `100.0`; the root is
+/// skipped because it has no parent edge to mask.
 ///
 /// Uses a finite sentinel (`SUPPORT_FILTER_SENTINEL`) rather than `f64::INFINITY`
 /// because `Node::finite_length()` — used by `stat::compute_node_heights`,

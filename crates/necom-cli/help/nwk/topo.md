@@ -8,9 +8,9 @@ Notes:
 
 * By default, branch lengths and comments are removed.
 * Use `--bl` to keep branch lengths.
-* Use `--comment` / `-c` to keep comments.
-* Use `-I` to remove internal labels.
-* Use `-L` to remove leaf labels.
+* Use `--comment` / `-K` to keep comments.
+* Use `--no-internal` / `-I` to remove internal labels.
+* Use `--no-leaf` / `-L` to remove leaf labels.
 
 Examples:
 

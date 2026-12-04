@@ -1,5 +1,7 @@
 use anyhow::Context;
-use clap::{builder, Arg, ArgAction, ArgGroup, ArgMatches, Command, Id};
+use clap::{
+    builder, parser::ValueSource, Arg, ArgAction, ArgGroup, ArgMatches, Command, Id,
+};
 use necom::phylo::tree::{algo, SortOrder};
 use std::collections::HashSet;
 use std::io::Write;
@@ -110,6 +112,72 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     let is_deladderize = args.get_flag("deladderize");
     let olo_file = args.get_one::<String>("olo");
+    let olo_format = args
+        .get_one::<String>("olo_format")
+        .map(String::as_str)
+        .unwrap_or("phylip");
+
+    // These three only feed the `--olo` branch, and `--same` / `--missing` only
+    // its `pair` reader; elsewhere they are accepted and do nothing. All have
+    // defaults, so ask clap who supplied the value.
+    match olo_file {
+        None => {
+            for id in ["same", "missing", "olo_format"] {
+                if args.value_source(id) == Some(ValueSource::CommandLine) {
+                    log::warn!(
+                        "--{} only applies to --olo; ignoring it",
+                        id.replace('_', "-")
+                    );
+                }
+            }
+        }
+        Some(_) if olo_format != "pair" => {
+            for id in ["same", "missing"] {
+                if args.value_source(id) == Some(ValueSource::CommandLine) {
+                    log::warn!(
+                        "--{} only applies to --olo with --olo-format pair; ignoring it",
+                        id
+                    );
+                }
+            }
+        }
+        Some(_) => {}
+    }
+
+    // The sort passes run in a fixed order (name list, alphanumeric,
+    // num-descendants, deladderize), so a later pass silently replaces what an
+    // earlier one produced. Name the flag the user actually typed: `--anr` is a
+    // different flag from `--an`, and so on for `--ndr`.
+    let nd_flag =
+        (!opt_nd.is_empty()).then(|| format!("--{}", opt_nd.replace('_', "-")));
+    let an_flag =
+        (!opt_an.is_empty()).then(|| format!("--{}", opt_an.replace('_', "-")));
+    if let (Some(nd), Some(an)) = (&nd_flag, &an_flag) {
+        log::warn!("{an} is overridden by {nd}");
+    }
+    if !names.is_empty() {
+        if let Some(nd) = &nd_flag {
+            log::warn!("{nd} overrides the order given by --name-list");
+        } else if let Some(an) = &an_flag {
+            log::warn!("{an} overrides the order given by --name-list");
+        }
+    }
+    if is_deladderize {
+        let overridden =
+            nd_flag
+                .as_deref()
+                .or(an_flag.as_deref())
+                .or(if names.is_empty() {
+                    None
+                } else {
+                    Some("--name-list")
+                });
+        if let Some(flag) = overridden {
+            log::warn!(
+                "--deladderize reorders the tree after {flag}; that order is not preserved"
+            );
+        }
+    }
 
     // Default behavior: if no specific sort order is requested, use alphanumeric
     let default_an = names.is_empty()
@@ -119,11 +187,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         && olo_file.is_none();
 
     let olo_matrix = if let Some(path) = olo_file {
-        let format = args
-            .get_one::<String>("olo_format")
-            .map(|s| s.as_str())
-            .unwrap_or("phylip");
-        if format == "pair" {
+        if olo_format == "pair" {
             let same = *args
                 .get_one::<f32>("same")
                 .context("missing required argument: same")?;

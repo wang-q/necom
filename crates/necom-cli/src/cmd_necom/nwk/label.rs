@@ -1,5 +1,7 @@
 use anyhow::Context;
-use clap::{builder::PossibleValue, Arg, ArgAction, ArgMatches, Command};
+use clap::{
+    builder::PossibleValue, parser::ValueSource, Arg, ArgAction, ArgMatches, Command,
+};
 use necom::phylo::NodeId;
 use std::collections::BTreeSet;
 use std::io::Write;
@@ -10,8 +12,8 @@ pub fn make_subcommand() -> Command {
         .about("Extracts labels from a Newick file")
         .after_help(include_str!("../../../help/nwk/label.md"))
         .arg(crate::libs::args::infile_arg_required())
-        .arg(crate::libs::args::internal_arg())
-        .arg(crate::libs::args::leaf_arg())
+        .arg(crate::libs::args::no_internal_arg())
+        .arg(crate::libs::args::no_leaf_arg())
         .arg(crate::libs::args::node_arg())
         .arg(crate::libs::args::name_list_arg())
         .arg(crate::libs::args::regex_arg())
@@ -35,8 +37,8 @@ pub fn make_subcommand() -> Command {
         .arg(
             Arg::new("extra_column")
                 .long("extra-column")
+                .short('e')
                 .visible_alias("column")
-                .short('c')
                 .action(ArgAction::Append)
                 .value_parser([
                     PossibleValue::new("dup"),
@@ -72,6 +74,32 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     }
 
     let tab_sep = args.get_flag("tab");
+
+    // `--root` prints one label and skips the rest of the per-tree work, so
+    // every selector in the same invocation is dead. Say so instead of
+    // silently producing a one-line output.
+    if args.get_flag("root") {
+        let mut ignored = Vec::new();
+        for id in [
+            "node",
+            "name_list",
+            "regex",
+            "descendants",
+            "no_internal",
+            "no_leaf",
+            "monophyly",
+        ] {
+            if args.value_source(id) == Some(ValueSource::CommandLine) {
+                ignored.push(format!("--{}", id.replace('_', "-")));
+            }
+        }
+        if !ignored.is_empty() {
+            log::warn!(
+                "--root prints only the root label; ignoring {}",
+                ignored.join(", ")
+            );
+        }
+    }
 
     let mut output = String::new();
 

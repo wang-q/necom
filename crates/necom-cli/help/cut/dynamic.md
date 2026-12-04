@@ -16,7 +16,11 @@ Notes:
 * `--deep-split` enables more aggressive splitting (default: off).
 * `--max-tree-height` sets the maximum joining height; if omitted, 99% of the tree height is used.
 * `--rep` selects the cluster representative: `root` (default), `first`, or `medoid`.
-* `--support <S>` treats edges with support `< S` as effectively infinite length, forcing a cut at low-support positions.
+* `--support <S>` masks edges whose support is below `S` by setting their length to a finite
+  sentinel (`1e20`, not infinity). It is not a uniform filter here: the default cut height is 99%
+  of the maximum tree height, and the sentinel raises that maximum too, so the result may be
+  identical to the unfiltered one. Pass `--max-tree-height` to cut against a fixed height instead.
+  Nodes without a numeric support count as `100.0`.
 * Leaves that fall below the minimum cluster size are labeled as unassigned (cluster `0`) and are still emitted.
 
 Examples:

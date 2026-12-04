@@ -36,7 +36,7 @@ fn test_eval_replicate() {
             "replicate",
             target_file.path().to_str().unwrap(),
             replicates_file.path().to_str().unwrap(),
-            "--percent",
+            "-p",
         ])
         .run();
 
@@ -103,7 +103,7 @@ fn test_eval_replicate_override_root_label() {
             "replicate",
             target_file.path().to_str().unwrap(),
             replicates_file.path().to_str().unwrap(),
-            "--override-root",
+            "-r",
         ])
         .run();
 

@@ -143,13 +143,7 @@ fn command_clust_kmedoids_pair() {
 #[test]
 fn command_clust_mcl() {
     let (stdout, _) = NecomCmd::new()
-        .args(&[
-            "clust",
-            "mcl",
-            "tests/clust/mcl_test.tsv",
-            "--inflation",
-            "2.0",
-        ])
+        .args(&["clust", "mcl", "tests/clust/mcl_test.tsv", "-I", "2.0"])
         .run();
 
     assert_eq!(stdout.lines().count(), 2);
@@ -160,13 +154,7 @@ fn command_clust_mcl() {
 #[test]
 fn command_clust_mcl_complex() {
     let (stdout, _) = NecomCmd::new()
-        .args(&[
-            "clust",
-            "mcl",
-            "tests/clust/mcl_complex.tsv",
-            "--inflation",
-            "2.0",
-        ])
+        .args(&["clust", "mcl", "tests/clust/mcl_complex.tsv", "-I", "2.0"])
         .run();
 
     assert_eq!(stdout.lines().count(), 2);
@@ -598,13 +586,7 @@ fn command_clust_mcl_invalid_inflation() {
     std::fs::write(&input, "A\tB\t1.0\n").unwrap();
 
     let (_, stderr) = NecomCmd::new()
-        .args(&[
-            "clust",
-            "mcl",
-            input.to_str().unwrap(),
-            "--inflation",
-            "1.0",
-        ])
+        .args(&["clust", "mcl", input.to_str().unwrap(), "-I", "1.0"])
         .run_fail();
 
     assert!(
@@ -915,13 +897,7 @@ fn command_clust_mcl_inflation_nan() {
     std::fs::write(&input, "A\tB\t1.0\n").unwrap();
 
     let (_, stderr) = NecomCmd::new()
-        .args(&[
-            "clust",
-            "mcl",
-            input.to_str().unwrap(),
-            "--inflation",
-            "nan",
-        ])
+        .args(&["clust", "mcl", input.to_str().unwrap(), "-I", "nan"])
         .run_fail();
 
     assert!(
@@ -938,13 +914,7 @@ fn command_clust_mcl_inflation_inf() {
     std::fs::write(&input, "A\tB\t1.0\n").unwrap();
 
     let (_, stderr) = NecomCmd::new()
-        .args(&[
-            "clust",
-            "mcl",
-            input.to_str().unwrap(),
-            "--inflation",
-            "inf",
-        ])
+        .args(&["clust", "mcl", input.to_str().unwrap(), "-I", "inf"])
         .run_fail();
 
     assert!(
@@ -1067,7 +1037,7 @@ fn command_clust_mcl_bad_infile_does_not_truncate_outfile() {
             "clust",
             "mcl",
             "/nonexistent/path/to/similarities.tsv",
-            "--inflation",
+            "-I",
             "2.0",
         ],
         out_path,

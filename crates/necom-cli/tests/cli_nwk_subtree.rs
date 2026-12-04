@@ -216,7 +216,7 @@ fn command_subtree_condense_basic() {
             "-n",
             "Homo",
             "-M",
-            "--condense",
+            "-C",
             "Homininae",
         ])
         .run();
@@ -245,16 +245,7 @@ fn command_subtree_single_node_monophyly() {
 fn command_subtree_condense_named_member_count() {
     // member=<count> should count only named nodes in the selected subtree.
     let (stdout, _) = NecomCmd::new()
-        .args(&[
-            "nwk",
-            "subtree",
-            "stdin",
-            "-n",
-            "Root",
-            "-D",
-            "--condense",
-            "Z",
-        ])
+        .args(&["nwk", "subtree", "stdin", "-n", "Root", "-D", "-C", "Z"])
         .stdin("((A,B)X,(C,D)Y)Root;")
         .run();
 

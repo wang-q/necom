@@ -10,13 +10,13 @@ Notes:
 * By default, prints all non-empty labels in Newick order, one per line.
 * Use `--root` to print only the root label.
 * Use `--tab` / `-t` to print labels on a single line separated by tabs.
-* Use `-I` to exclude internal nodes and `-L` to exclude leaf nodes.
+* Use `--no-internal` / `-I` to exclude internal nodes and `--no-leaf` / `-L` to exclude leaf nodes.
 * Selection options (`-n`, `-l`, `-x`) can be combined.
 * With `-D`, descendants of selected internal nodes are also included.
 * `-M` verifies that the selected nodes form a clade with at least two nodes. When the selection
   is not a clade, a warning is printed and no labels are written for that tree.
 * Duplicate node names may affect selection and clade checks.
-* Extra columns (`-c` / `--column`):
+* Extra columns (`-e` / `--extra-column` / `--column`):
     * `dup`: duplicate the node name.
     * `taxid`: `:T=` field from the comment.
     * `species`: `:S=` field from the comment.

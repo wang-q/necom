@@ -81,7 +81,7 @@ fn command_rename_mixed() {
 
     let (stdout, _) = NecomCmd::new()
         .args(&[
-            "nwk", "rename", "stdin", "-n", "A", "--rename", "A1", "-l", "A,B",
+            "nwk", "rename", "stdin", "-n", "A", "--rename", "A1", "--lca", "A,B",
             "--rename", "AB",
         ])
         .stdin("((A,B),C);")
@@ -115,7 +115,7 @@ fn command_rename_missing_lca_warns() {
             "nwk",
             "rename",
             "stdin",
-            "-l",
+            "--lca",
             "MissingA,MissingB",
             "--rename",
             "X",
@@ -174,7 +174,7 @@ fn command_replace() {
             "replace",
             "tests/newick/abc.nwk",
             "tests/newick/abc.replace.tsv",
-            "--mode",
+            "--method",
             "species",
         ])
         .run();
@@ -187,7 +187,7 @@ fn command_replace() {
             "replace",
             "tests/newick/abc.nwk",
             "tests/newick/abc.replace.tsv",
-            "--mode",
+            "--method",
             "asis",
         ])
         .run();
@@ -203,7 +203,7 @@ fn command_replace_comments() {
             "replace",
             "tests/newick/abc.nwk",
             "tests/newick/mixed_comments.replace.tsv",
-            "--mode",
+            "--method",
             "species",
         ])
         .run();
@@ -252,7 +252,7 @@ fn command_replace_asis_empty() {
             "replace",
             "tests/newick/abc.nwk",
             replace_tsv,
-            "--mode",
+            "--method",
             "asis",
         ])
         .run();
@@ -275,7 +275,7 @@ fn command_replace_filter() {
             "replace",
             "tests/newick/abc.nwk",
             "tests/newick/abc.replace.tsv",
-            "--leaf", // Skip leaves
+            "--no-leaf", // Skip leaves
         ])
         .run();
 
@@ -289,7 +289,7 @@ fn command_replace_filter() {
             "replace",
             "tests/newick/abc.nwk",
             "tests/newick/abc.replace.tsv",
-            "--internal", // Skip internal
+            "--no-internal", // Skip internal
         ])
         .run();
 
@@ -359,8 +359,9 @@ fn command_reroot_support() {
             "--support-as-labels",
         ])
         .run();
+    // `-S`, not `-s`: inside `nwk`, `-s` is `nwk stat --style`.
     let (stdout_short, _) = NecomCmd::new()
-        .args(&["nwk", "reroot", "tests/newick/bs.nwk", "-n", "C", "-s"])
+        .args(&["nwk", "reroot", "tests/newick/bs.nwk", "-n", "C", "-S"])
         .run();
     assert_eq!(stdout_long, stdout_short);
     assert!(stdout_short.contains("(C,"));
@@ -373,7 +374,7 @@ fn command_reroot_ingroup() {
         .args(&[
             "nwk",
             "reroot",
-            "-l",
+            "--lax",
             "tests/newick/tetrapoda.nwk",
             "-n",
             "Bombina",
@@ -405,7 +406,7 @@ fn command_reroot_nolbl_ingrp() {
         .args(&[
             "nwk",
             "reroot",
-            "-l",
+            "--lax",
             "tests/newick/nolbl_ingrp.nwk",
             "-n",
             "a",
@@ -448,7 +449,7 @@ fn command_reroot_lax() {
             "A",
             "-n",
             "C",
-            "-l",
+            "--lax",
         ])
         .run();
 

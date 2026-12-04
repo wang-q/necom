@@ -7,7 +7,7 @@ pub fn make_subcommand() -> Command {
         .about("Extracts a submatrix from a PHYLIP matrix using a list of names")
         .after_help(include_str!("../../../help/mat/subset.md"))
         .arg(crate::libs::args::infile_arg_required_with_help(
-            "Input PHYLIP matrix or pairwise TSV file",
+            "Input matrix: PHYLIP (default) or pairwise TSV with --input-format pair",
         ))
         .arg(crate::libs::args::mat_name_list_arg(true))
         .arg(crate::libs::args::matrix_input_format_arg())

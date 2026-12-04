@@ -186,6 +186,7 @@ Extended documentation for each command is available in `docs/`:
 - [`docs/nwk-viz.md`](nwk-viz.md) — tree visualization (LaTeX Forest / SVG)
 - [`docs/pl.md`](pl.md) — integrated pipelines
 - [`docs/formats.md`](formats.md) — shared file format conventions
+- [`docs/cli.md`](cli.md) — flags whose meaning depends on the command
 - [`docs/library.md`](library.md) — using `necom` as a Rust library
 
 Per-subcommand help text ships inside the `necom-cli` crate under

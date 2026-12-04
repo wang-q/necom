@@ -1,5 +1,5 @@
 use anyhow::Result;
-use clap::{ArgGroup, ArgMatches, Command};
+use clap::{parser::ValueSource, ArgGroup, ArgMatches, Command};
 use necom::cut;
 
 use crate::cmd_necom::cut::{
@@ -46,6 +46,16 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
     let tree = load_tree(args)?;
 
     let (name, val) = detect_method_and_threshold(args)?;
+    // `--deep` has a default value, so `contains_id` is always true; only an
+    // explicit flag is worth reporting.
+    if name != "inconsistent"
+        && args.value_source("deep") == Some(ValueSource::CommandLine)
+    {
+        log::warn!(
+            "--deep only applies to --inconsistent; ignoring it for --{}",
+            name.replace('_', "-")
+        );
+    }
     // `cut_k` silently degrades to one cluster per leaf when k exceeds the leaf
     // count; warn here (not in the library) so `cut scan-simple` does not spam
     // one warning per scanned value.

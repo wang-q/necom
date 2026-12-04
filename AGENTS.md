@@ -90,7 +90,7 @@
 
 判断标准：涉及算法、数据结构、复杂流程控制的代码属 `crates/necom/src/`；只是 `clap` 参数 → 调用 → 打印的代码属 `cmd_necom/`。
 
-**已知的边界例外：`nwk` 的节点选择器留在 CLI**（`src/cmd_necom/nwk/common.rs` 的 `match_names` / `match_positions` / `match_nodes_and_lca`）。理由是选择器的输入是 `ArgMatches`，语义是「用户给的 `--node` / `-l` / `-x` / `--internal` / `--leaf` 如何解释成节点集合」，五个命令对「没给选择器」已有五种策略；库若接管，得先把这些歧义裁决成一条契约，会改变 CLI 输出。**触发条件**：出现第一个非 CLI 消费者（GUI、绑定、脚本库），或 `nwk` 之外出现同类选择需求时，再抽 clap-free 的 `Selector` 到 `phylo::tree::select`。
+**已知的边界例外：`nwk` 的节点选择器留在 CLI**（`src/cmd_necom/nwk/common.rs` 的 `match_names` / `match_positions` / `match_nodes_and_lca`）。理由是选择器的输入是 `ArgMatches`，语义是「用户给的 `--node` / `-l` / `-x` / `--no-internal` / `--no-leaf` 如何解释成节点集合」，五个命令对「没给选择器」已有五种策略；库若接管，得先把这些歧义裁决成一条契约，会改变 CLI 输出。**触发条件**：出现第一个非 CLI 消费者（GUI、绑定、脚本库），或 `nwk` 之外出现同类选择需求时，再抽 clap-free 的 `Selector` 到 `phylo::tree::select`。
 
 反例：在 `cmd_necom/foo.rs` 里实现距离计算函数 → 应迁到库的模块里。
 正例：`cmd_necom/foo.rs` 只做 `let args = parse(matches); let result = necom::foo::run(args); println!("{result}")`。
@@ -204,6 +204,19 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 - **CLI（`crates/necom-cli`）**：`clap`（`cargo` feature）、`env_logger`、`rayon` + `crossbeam-channel`（`src/libs/par.rs` 的写线程与线程池）、`log`、`regex`、`anyhow`。
 - **测试/基准**：`assert_cmd`、`rand`（dev）、`criterion`、`tempfile`（dev）。
 
+## 参数命名 (Option Naming)
+
+规则全文与理由见 `notes/design/cli-args.md`，这里只列改代码时要守的条目：
+
+- **一个概念一个名字**：`--format` 只指扁平布局，方阵是 `--matrix-format`，分区读取是 `--partition-format`；选算法/口径一律 `--method`。
+- **长名与行为同向**：删除、排除、关闭写进名字（`--no-internal` / `--no-leaf`），不靠 help 首句补救。
+- **短标志的单位是一级子命令**（`nwk`、`mat`…），不是二级命令，也不是整个 CLI；跨族可复用字母。
+- **每个选项都要有短标志**：族内顺序为词首小写 → 词首大写 → 空闲字母；`no-` 前缀不算词首。唯一例外 `nwk stat --style`，新增例外先改 `cli-args.md`。
+- **`-l` 全族留给 `--name-list`**，`--lca` / `--lax` 不加字母。
+- **不留隐藏别名**：改名即断，旧名报 `unexpected argument`，迁移靠 `CHANGELOG.md` 的「旧 → 新」表。
+- **无效组合要么 warn 要么 bail**：结果仍可用就 warn（`--same` 配 PHYLIP、`--root` 配选择器），写不出合法输出就 bail 且不创建/截断输出文件。
+- 加选项或改名后：跑 `short_flags_are_unique_within_each_command_family`（`crates/necom-cli/src/necom.rs`），同步 `docs/cli.md`、`CHANGELOG.md` 与相关 `help/*.md`，并加一条断言旧名被拒的测试。
+
 ## 帮助文本规范 (Help Text Style Guide)
 
 ### Rust 实现规范
@@ -270,7 +283,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
   - **`dependencies.md`**：依赖与 `Cargo.lock` 策略（为什么提交 lock、升级节奏、何时改回不入库）。
   - **`lessons.md`**：踩过的坑与量出来的判据，按 `item N` 追加不重排，带"来源"标注区分本项目与兄弟项目。改到相关模块前扫一遍索引。
   - **`RELEASING.md`**：发版手册（中文，命令与输出保持原文），放在 `notes/` 顶层、不进 mdBook。
-  - **已冻结**：`phylo.md`（`phylo` 架构规范）、`clust-impl.md`（`clust` 内存布局与算法）、`denied.md`（已决策不实现的功能、不引入的统一开关，以及特意保留的重复实现）。
+  - **已冻结**：`phylo.md`（`phylo` 架构规范）、`cli-args.md`（CLI 参数命名规范）、`clust-impl.md`（`clust` 内存布局与算法）、`denied.md`（已决策不实现的功能、不引入的统一开关，以及特意保留的重复实现）。
   - **草稿**：`eval-planned.md`（尚未实现的 `eval tree` / `eval quartet` 设计稿；`partition` / `compare` / `replicate` 已实现）、`eval-boot.md`（bootstrap p-value 设计稿）。
 - 提新功能前先看 `notes/design/denied.md`，避免重复讨论已否决的方案。
 - `notes/design/` 下新增笔记要登记到 `notes/design/README.md` 的对应分区。

@@ -4,7 +4,7 @@ mod common;
 
 use common::NecomCmd;
 
-const GUARD: &str = "only one input file may be \"stdin\" per invocation";
+const GUARD: &str = "only one input file may be the standard input";
 
 /// Every command that reads two inputs must reject `stdin` on both: the second
 /// reader would otherwise see EOF and report an empty file, or silently process
@@ -60,4 +60,26 @@ fn one_stdin_and_an_unrelated_name_are_not_rejected_by_the_guard() {
         !stderr.contains(GUARD),
         "a single stdin must not trip the guard: {stderr}"
     );
+}
+
+/// `-` is the conventional spelling of the same stream: it reads stdin, writes
+/// stdout, and counts as stdin for the guard (including next to `stdin`).
+#[test]
+fn dash_names_the_standard_streams() {
+    let (stdout, _) = NecomCmd::new()
+        .args(&["nwk", "label", "-", "-o", "-"])
+        .stdin("(A,B);")
+        .run();
+    assert_eq!(stdout, "A\nB\n", "dash must read stdin and write stdout");
+
+    for args in [
+        &["cut", "hybrid", "-", "--matrix", "-", "--min-size", "2"][..],
+        &["cut", "hybrid", "stdin", "--matrix", "-", "--min-size", "2"][..],
+    ] {
+        let (_, stderr) = NecomCmd::new().args(args).run_fail();
+        assert!(
+            stderr.contains(GUARD),
+            "- and stdin are the same stream for {args:?}, got: {stderr}"
+        );
+    }
 }

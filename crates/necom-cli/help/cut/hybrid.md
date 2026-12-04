@@ -3,7 +3,7 @@ Cut a tree using Dynamic Hybrid Cut.
 Input:
 
 * A Newick file containing a single tree.
-* A distance matrix file in relaxed PHYLIP format (`--matrix`).
+* A distance matrix in relaxed PHYLIP format (`--matrix`), or a pairwise score list (`name1<TAB>name2<TAB>score`) with `--input-format pair`; `--same` / `--missing` fill the diagonal and absent pairs for `pair` input.
 
 Output:
 
@@ -19,7 +19,11 @@ Notes:
 * `--deep-split` enables more aggressive splitting (default: off).
 * `--max-tree-height` sets the maximum joining height; if omitted, defaults to `ref_height + 0.99 * (max_height - ref_height)`, where `ref_height` is the 5th percentile of merge heights and `max_height` is the maximum merge height.
 * `--rep` selects the cluster representative: `root` (default), `first`, or `medoid`.
-* `--support <S>` treats edges with support `< S` as effectively infinite length, forcing a cut at low-support positions.
+* `--support <S>` masks edges whose support is below `S` by setting their length to a finite
+  sentinel (`1e20`, not infinity). It is not a uniform filter here: the default cut height is
+  derived from `max_height`, and the sentinel raises `max_height` too, so the result may be
+  identical to the unfiltered one. Pass `--max-tree-height` to cut against a fixed height instead.
+  Nodes without a numeric support count as `100.0`.
 
 Examples:
 

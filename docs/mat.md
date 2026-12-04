@@ -158,9 +158,9 @@ Convert a PHYLIP matrix into another PHYLIP variant while preserving all distanc
 and absent pairs); the output is still PHYLIP, with diagonal values taken from `--same` (default
 `0`).
 
-- `--format full` (default): full square matrix with original names.
-- `--format lower`: lower-triangular matrix without diagonal values.
-- `--format strict`: 10-character names and fixed-width values for compatibility with the original
+- `--matrix-format full` (default): full square matrix with original names.
+- `--matrix-format lower`: lower-triangular matrix without diagonal values.
+- `--matrix-format strict`: 10-character names and fixed-width values for compatibility with the original
   PHYLIP toolkit.
 
 ### Operations and Analysis
@@ -191,7 +191,7 @@ larger values indicate higher similarity.
 
 **Key options**:
 
-- `--op`: `linear`, `inv-linear`, `log`, `exp`, `square`, `sqrt`.
+- `--method`: `linear`, `inv-linear`, `log`, `exp`, `square`, `sqrt`.
 - `--max-val <V>`: maximum value for `inv-linear` (default: `1.0`).
 - `--scale <V>`: scale factor for `linear` (default: `1.0`).
 - `--offset <V>`: offset value for `linear` (default: `0.0`).
@@ -205,7 +205,7 @@ Calculate pairwise similarity/distance between vectors in input file(s). Reads t
 TSV (`name1<tab>name2<tab>score`) suitable for piping into `necom mat to-phylip` or directly into
 clustering commands.
 
-- `--mode`: `euclid`, `cosine`, `jaccard`.
+- `--method`: `euclid`, `cosine`, `jaccard`.
 - `--binary`: treat values as 0/1 before computing.
 - `--sim` / `--dis`: convert between distance and (dis) similarity.
 - Accepts one file (self-comparison) or two files (cross-comparison).
@@ -265,7 +265,7 @@ sequence identity probability to evolutionary distance.
 
 The following conversions are not yet implemented:
 
-- **Reciprocal**: $D = 1/S - 1/Max$ (cannot be approximated with `--op linear`, which is an affine
+- **Reciprocal**: $D = 1/S - 1/Max$ (cannot be approximated with `--method linear`, which is an affine
   transform).
 - **Matrix-level Cosine Similarity conversion**: $D = 1 - \cos(\theta)$.
 - **Matrix-level Correlation conversion**: $D = \sqrt{2(1 - r)}$ or $D = 1 - r$.
@@ -273,7 +273,7 @@ The following conversions are not yet implemented:
 For Cosine/Correlation distances, the workflow depends on the input form:
 
 - **Vector-level** (one row per sequence with a feature vector): use
-  `necom mat from-vector --mode cosine` to produce a pairwise TSV directly.
+  `necom mat from-vector --method cosine` to produce a pairwise TSV directly.
 - **Matrix-level** (already assembled PHYLIP similarity matrix): no built-in conversion is provided;
   compute in Python (SciPy) and export as a PHYLIP matrix.
 
@@ -330,7 +330,7 @@ spearman	0.971234
 
 ```bash
 # Convert a long-name matrix to strict Phylip format
-necom mat format modern.phy --format strict -o input.infile
+necom mat format modern.phy --matrix-format strict -o input.infile
 
 # Then run neighbor (the original Phylip program)
 neighbor < input.infile

@@ -1,4 +1,4 @@
-use anyhow::{Context, Result};
+use anyhow::Result;
 use clap::{ArgMatches, Command};
 use necom::cut;
 
@@ -11,7 +11,12 @@ pub fn make_subcommand() -> Command {
         .about("Cuts a tree using dynamic hybrid cut")
         .after_help(include_str!("../../../help/cut/hybrid.md"))
         .arg(args::infile_arg_required_with_help("Input Newick file"))
-        .arg(args::matrix_arg().required(true))
+        .arg(args::matrix_arg().required(true).help(
+            "Distance matrix: PHYLIP (default) or pairwise TSV with --input-format pair",
+        ))
+        .arg(args::matrix_input_format_arg())
+        .arg(args::same_arg("0.0"))
+        .arg(args::missing_arg("1.0"))
         .arg(args::min_size_arg().required(true))
         .arg(args::max_pam_dist_arg())
         .arg(args::no_pam_dendro_arg())
@@ -38,10 +43,7 @@ pub fn execute(args: &ArgMatches) -> Result<()> {
 
     let min_size = *args.get_one::<usize>("min_size").unwrap();
 
-    let matrix = necom::pairmat::NamedMatrix::from_relaxed_phylip_reader(
-        crate::libs::io::reader(matrix_file)?,
-    )
-    .with_context(|| format!("Failed to load matrix from {}", matrix_file))?;
+    let matrix = crate::libs::matrix::read_named_matrix(args, matrix_file)?;
 
     let max_pam_dist = args.get_one::<f64>("max_pam_dist").copied();
     let no_pam_dendro = args.get_flag("no_pam_dendro");

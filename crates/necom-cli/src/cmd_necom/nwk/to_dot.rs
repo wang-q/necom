@@ -15,15 +15,16 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let infile = args
         .get_one::<String>("infile")
         .ok_or_else(|| anyhow::anyhow!("missing required argument: infile"))?;
-    let trees = crate::libs::io::read_trees(infile)?;
+    // One DOT file holds one graph, so a second tree would be written as a
+    // second `digraph` in the same stream — invalid DOT that Graphviz either
+    // rejects or silently truncates. `to-svg` / `to-tex` take the first tree
+    // and warn; do the same instead of emitting a file no renderer can use.
+    let tree = crate::libs::io::read_first_tree(infile)?;
 
     let outfile = crate::libs::args::get_outfile(args);
     let mut writer = crate::libs::io::writer(outfile)?;
 
-    for tree in trees {
-        let out_string = tree.to_dot();
-        writer.write_fmt(format_args!("{}\n", out_string))?;
-    }
+    writer.write_fmt(format_args!("{}\n", tree.to_dot()))?;
 
     writer.flush()?;
     Ok(())

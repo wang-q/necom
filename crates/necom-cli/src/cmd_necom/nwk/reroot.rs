@@ -13,7 +13,7 @@ pub fn make_subcommand() -> Command {
         .arg(
             Arg::new("support_as_labels")
                 .long("support-as-labels")
-                .short('s')
+                .short('S')
                 .action(ArgAction::SetTrue)
                 .help("Treat internal node labels as support values and shift them when rerooting"),
         )
@@ -25,9 +25,9 @@ pub fn make_subcommand() -> Command {
                 .help("Deroot the tree (create a multifurcating root) (see Notes)"),
         )
         .arg(
+            // Long-only: `-l` is `--name-list` for every other nwk subcommand.
             Arg::new("lax")
                 .long("lax")
-                .short('l')
                 .action(ArgAction::SetTrue)
                 .help("Lax mode: Use the complement if the specified nodes form the root (see Notes)"),
         )

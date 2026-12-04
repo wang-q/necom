@@ -160,7 +160,7 @@ pub fn make_subcommand() -> Command {
         .arg(crate::libs::args::matrix_arg())
         .arg(crate::libs::args::tree_arg())
         .arg(crate::libs::args::coords_arg())
-        .arg(crate::libs::args::partition_input_format_arg())
+        .arg(crate::libs::args::partition_format_arg())
         .arg(crate::libs::args::other_format_arg())
         .arg(crate::libs::args::outfile_arg())
         .arg(crate::libs::args::no_singletons_arg())
@@ -172,11 +172,11 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("missing required argument: p1"))?;
     let outfile = crate::libs::args::get_outfile(args);
 
-    // clust_input_format has a clap default value, so unwrap is safe.
-    let format_str = args.get_one::<String>("clust_input_format").unwrap();
+    // partition_format has a clap default value, so unwrap is safe.
+    let format_str = args.get_one::<String>("partition_format").unwrap();
     let format: PartitionFormat = match format_str.parse() {
         Ok(f) => f,
-        Err(e) => anyhow::bail!("Invalid format: {}", e),
+        Err(e) => anyhow::bail!("Invalid --partition-format: {}", e),
     };
 
     let remove_singletons_flag = args.get_flag("no_singletons");
@@ -227,7 +227,17 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
         // In batch mode p1 is Long (multi-partition), so the truth file cannot
         // also be Long: `--other-format` overrides, otherwise `cluster`.
+        // The default differs from single mode (which follows p1), so name it
+        // once — a wrong `--other` layout otherwise only shows up as a
+        // membership mismatch far from the cause.
         let other_format = resolve_other_format(args, PartitionFormat::Cluster)?;
+        if args.get_one::<String>("other_format").is_none()
+            && args.get_one::<String>("other").is_some()
+        {
+            log::info!(
+                "reading --other as `cluster` (batch-mode default); pass --other-format to change it"
+            );
+        }
 
         // Prepare resources (I/O stays in cmd layer) and validate that every
         // batch group is covered by the distance source.

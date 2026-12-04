@@ -50,11 +50,32 @@
   留到下一个大版本。
 - **版本号、tag、发布流程、crates.io 文案** —— 由 `cargo release` 与用户统一处理，代码整改不碰。
 
+- **旧 flag 名做隐藏别名（`--mode` / `--op` / `--scan` / eval 的 `--input-format` /
+  `to-tex --style` / `comment --comment`）** —— 一律 clean break：`--method`、`--range`、
+  `--partition-format` 是唯一拼写，旧名由 clap 报 `unexpected argument`，CHANGELOG 的 Unreleased
+  段列"旧 → 新"表。保留别名会让"一个概念一个名字"重新失效（`--scan` 与 `--range` 曾是同一个
+  解析器的两套拼写，`--comment` 在 comment 加注释、在 topo 保注释）。长名的同名异义靠这条规则
+  与 `docs/cli.md` 的对照表。规则本体见 `cli-args.md` 的 R6。
+- **短标志全局一字母一义** —— 不做。约束单位是**一个一级子命令**（`nwk`、`mat`、`clust`、
+  `cut`、`eval`）：族内一个字母一个含义，跨族可复用——`nwk` 与 `mat` 是两件工具，不会出现在同一条
+  命令行里。族内分配顺序：词首小写 → 词首大写 → 其余空闲字母，**不把任何选项留成长名**（长名再
+  让用户手打是另一种代价）。`nwk` 现状：`-s` 给 `--string`，`-S` `--support-as-labels`，
+  `-T` `--text`，`-k` `--compact`，`-K` `--comment`（topo），`-e` `--extra-column`，
+  `-R` `--remove`，`-N` `--no-default-style`；唯一长名是 `nwk stat --style`（两个取值、有默认）。
+  `-l` 单独处理，见上一条。结构性测试 `short_flags_are_unique_within_each_command_family` 按族
+  遍历，族内一个字母两个含义即失败。规则本体见 `cli-args.md` 的 R3 / R4 / R5。
+- **给 `--rep` / `--same` / `--missing` 加运行时一致性检查** —— 不做。`--rep` 的 `root` 与
+  `medoid` 是两个取值域（前者只对带根的层级聚类有意义，后者只对 `k-medoids`），各命令的合法
+  组合写进 `docs/cli.md` 的对照表就够了；硬套一条运行期规则会在其它命令上误报。`--same` /
+  `--missing` 配 PHYLIP 输入已经由 `libs/matrix.rs::read_named_matrix` 统一 warn（R8），不需要
+  每个命令再查一遍。
+
 ## necom mat
 
 - **`mat format` 吸收 `to-phylip` / `to-pair`** —— 转换命令的输入端固定才有一对一语义，
-  两者各有独立的文档、帮助与测试；真实需求是输入格式覆盖不全，已由
-  `mat {compare,format,subset}` 的 `--input-format pair` 解决。
+  两者各有独立的文档、帮助与测试；真实需求是输入格式覆盖不全，已由 `--input-format pair`
+  解决（`mat {compare,format,subset,transform}`、`clust {nj,upgma,hier}`、`cut hybrid` 共用
+  `libs/matrix.rs` 的 `read_named_matrix`）。
 - **`mat compare` 增加 `--input-format-2`** —— 保持一个全局 `--input-format`，两侧按同一格式解析。
   "一个 PHYLIP 对一个 pair 文件"不是常见场景，第二个开关会显著加宽命令面；真需要时再加。
 - **`mat to-pair` / `mat to-phylip` 支持反向输入** —— 同上：转换命令只保留一个方向。
@@ -98,10 +119,14 @@
 - **`inorder` 遍历** —— 仅适用二叉树，`necom` 支持多叉树故不实现。替代：`preorder` / `postorder` / `levelorder`
 - **`generate_random_tree`** —— Yule/Coalescent 模型随机树生成，优先级较低。
 - **`nwk comment` / `nwk rename` 的批量选择器** —— 功能缺口而非质量债；加一层要连带 help、docs
-  与测试面，等实际需求。替代：现有选择器（`--node` / `-l` / `-x` / `--internal` / `--leaf`）配合管道。
+  与测试面，等实际需求。替代：现有选择器（`--node` / `--lca`）配合管道；`-l` / `-x` /
+  `--no-internal` / `--no-leaf` 只有 `nwk` 的其他命令具备，comment 与 rename 没有。
+- **`--internal` 作为"选择内部节点"的正向开关** —— 与 `--no-internal` 配成一对看着对称，实际把
+  "过滤"和"选择"混进同一组 flag，四种组合里两种无意义。选内部节点已有 `--node` / `-l` / `-x`
+  加 `--descendants` 三条路径；`--no-internal` 只做减法，不做加法。
 - **重排 `optimal_leaf_order` 的三份 n² 稠密表** —— n=5000 实测 3 分钟 / 250 MB，瓶颈是时间
   而不是内存，只省内存不会让它可用；而 OLO 是全仓最难验证的一段（DP + 回溯 + swap 编码）。
   量级已写进 `--olo` 帮助与 `docs/nwk.md`，真要动就先照那张表定基线。
-- **`nwk distance --mode pairwise` 预计算根路径** —— 收益是每对 4 个 `BTreeSet` + 2 个 `Vec`
+- **`nwk distance --method pairwise` 预计算根路径** —— 收益是每对 4 个 `BTreeSet` + 2 个 `Vec`
   的常数项，不是复杂度（仍是 `O(m²·depth)`）；真正的 O(1) LCA 要 Euler tour + 稀疏表，属另一个
   决定。单步的 `dist_root` 已降到 `O(n)`。

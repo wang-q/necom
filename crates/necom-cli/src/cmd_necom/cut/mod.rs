@@ -207,7 +207,7 @@ pub fn ensure_distinct_outputs(outfile: &str, stats_out: Option<&str>) -> Result
     let Some(stats) = stats_out else {
         return Ok(());
     };
-    if outfile == "stdout" || stats == "stdout" {
+    if crate::libs::io::is_stdout_arg(outfile) || crate::libs::io::is_stdout_arg(stats) {
         return Ok(());
     }
     if crate::libs::absolute_path(outfile)? == crate::libs::absolute_path(stats)? {

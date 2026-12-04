@@ -66,8 +66,10 @@ fn command_stat_style_line() {
 }
 
 #[test]
-fn command_stat_style_short_flag() {
-    let (stdout_long, _) = NecomCmd::new()
+fn command_stat_style_is_long_only() {
+    // `--style` has two values and a sensible default; `-s` went to
+    // `nwk comment --string`, which is typed far more often.
+    let (stdout, _) = NecomCmd::new()
         .args(&[
             "nwk",
             "stat",
@@ -76,11 +78,15 @@ fn command_stat_style_short_flag() {
             "line",
         ])
         .run();
-    let (stdout_short, _) = NecomCmd::new()
+    assert!(stdout.contains("phylogram\t19\t10\tYes\t9\t10\t6\t18\t0"));
+
+    let (_, stderr) = NecomCmd::new()
         .args(&["nwk", "stat", "tests/newick/catarrhini.nwk", "-s", "line"])
-        .run();
-    assert_eq!(stdout_long, stdout_short);
-    assert!(stdout_short.contains("phylogram\t19\t10\tYes\t9\t10\t6\t18\t0"));
+        .run_fail();
+    assert!(
+        stderr.contains("unexpected argument '-s'"),
+        "expected `-s` to be rejected in `nwk stat`, got: {stderr}"
+    );
 }
 
 #[test]
@@ -328,7 +334,7 @@ fn command_label_columns() {
             "nwk",
             "label",
             "tests/newick/catarrhini.comment.nwk",
-            "-c",
+            "-e",
             "species",
         ])
         .run();
@@ -347,7 +353,7 @@ fn command_label_columns_full() {
             "nwk",
             "label",
             "tests/newick/catarrhini.comment.nwk",
-            "-c",
+            "--extra-column",
             "full",
         ])
         .run();
@@ -461,7 +467,7 @@ fn command_distance_root() {
             "distance",
             "tests/newick/catarrhini.nwk",
             "-I",
-            "--mode",
+            "--method",
             "root",
         ])
         .run();
@@ -478,7 +484,7 @@ fn command_distance_parent() {
             "distance",
             "tests/newick/catarrhini.nwk",
             "-I",
-            "--mode",
+            "--method",
             "parent",
         ])
         .run();
@@ -495,7 +501,7 @@ fn command_distance_pairwise() {
             "distance",
             "tests/newick/catarrhini.nwk",
             "-I",
-            "--mode",
+            "--method",
             "pairwise",
         ])
         .run();
@@ -513,7 +519,7 @@ fn command_distance_lca() {
             "distance",
             "tests/newick/catarrhini.nwk",
             "-I",
-            "--mode",
+            "--method",
             "lca",
         ])
         .run();
@@ -531,8 +537,7 @@ fn command_distance_phylip() {
             "distance",
             "tests/newick/catarrhini.nwk",
             "-I",
-            "--mode",
-            "phylip",
+            "--phylip",
         ])
         .run();
 
@@ -543,14 +548,40 @@ fn command_distance_phylip() {
 }
 
 #[test]
-fn command_distance_mode_short_flag() {
+fn command_distance_method_with_phylip_warns() {
+    // `--phylip` is an output switch, so a `--method` given next to it selects
+    // nothing. Warn instead of pretending the two combine.
+    let (stdout, stderr) = NecomCmd::new()
+        .args(&[
+            "nwk",
+            "distance",
+            "tests/newick/catarrhini.nwk",
+            "-I",
+            "--phylip",
+            "--method",
+            "pairwise",
+        ])
+        .run();
+
+    assert!(stdout.trim().starts_with("10"));
+    assert!(
+        stderr.contains("--method pairwise is ignored with --phylip"),
+        "expected a --phylip override warning, got: {stderr}"
+    );
+}
+
+#[test]
+fn command_distance_method_short_flag() {
+    // `-m` belongs to `--method`, the same option name in all six commands that
+    // have one; it was only ever dropped from `nwk distance` when the letter was
+    // being reserved globally.
     let (stdout_long, _) = NecomCmd::new()
         .args(&[
             "nwk",
             "distance",
             "tests/newick/catarrhini.nwk",
             "-I",
-            "--mode",
+            "--method",
             "root",
         ])
         .run();
@@ -575,7 +606,7 @@ fn command_distance_node_selection() {
             "nwk",
             "distance",
             "tests/newick/catarrhini.nwk",
-            "--mode",
+            "--method",
             "root",
             "-n",
             "Homo",
@@ -593,7 +624,7 @@ fn command_distance_node_selection_multiple() {
             "nwk",
             "distance",
             "tests/newick/catarrhini.nwk",
-            "--mode",
+            "--method",
             "root",
             "-n",
             "Homo",
@@ -619,7 +650,7 @@ fn command_distance_name_list_selection() {
             "nwk",
             "distance",
             "tests/newick/catarrhini.nwk",
-            "--mode",
+            "--method",
             "root",
             "-l",
             list_file,
@@ -638,7 +669,7 @@ fn command_distance_regex_selection() {
             "nwk",
             "distance",
             "tests/newick/catarrhini.nwk",
-            "--mode",
+            "--method",
             "root",
             "-x",
             "^Homo$",
@@ -658,7 +689,7 @@ fn command_distance_selection_with_internal_filter() {
             "nwk",
             "distance",
             "tests/newick/catarrhini.nwk",
-            "--mode",
+            "--method",
             "root",
             "-n",
             "Hominidae",
@@ -674,7 +705,7 @@ fn command_distance_stdin() {
     // Topological distance (stdin input)
     let input = "((A,B)C,D)E;";
     let (stdout, _) = NecomCmd::new()
-        .args(&["nwk", "distance", "stdin", "--mode", "root"])
+        .args(&["nwk", "distance", "stdin", "--method", "root"])
         .stdin(input)
         .run();
 
@@ -688,7 +719,13 @@ fn command_distance_stdin() {
 #[test]
 fn command_distance_reference_dist_root() {
     let (stdout, _) = NecomCmd::new()
-        .args(&["nwk", "distance", "tests/newick/dist.nwk", "--mode", "root"])
+        .args(&[
+            "nwk",
+            "distance",
+            "tests/newick/dist.nwk",
+            "--method",
+            "root",
+        ])
         .run();
 
     // Verified against newick_utils test_nw_distance_rh.exp
@@ -707,7 +744,7 @@ fn command_distance_reference_unnamed() {
             "nwk",
             "distance",
             "tests/newick/dist_meth_xpl.nwk",
-            "--mode",
+            "--method",
             "root",
         ])
         .run();
@@ -723,7 +760,13 @@ fn command_distance_reference_unnamed() {
 #[test]
 fn command_distance_reference_lca() {
     let (stdout, _) = NecomCmd::new()
-        .args(&["nwk", "distance", "tests/newick/dist.nwk", "--mode", "lca"])
+        .args(&[
+            "nwk",
+            "distance",
+            "tests/newick/dist.nwk",
+            "--method",
+            "lca",
+        ])
         .run();
 
     // Verified against newick_utils test_nw_distance_an_2.exp (D F -> 4 2)
@@ -738,7 +781,7 @@ fn command_distance_reference_pairwise() {
             "nwk",
             "distance",
             "tests/newick/dist.nwk",
-            "--mode",
+            "--method",
             "pairwise",
         ])
         .run();
@@ -755,13 +798,7 @@ fn command_distance_reference_pairwise() {
 #[test]
 fn command_distance_reference_phylip() {
     let (stdout, _) = NecomCmd::new()
-        .args(&[
-            "nwk",
-            "distance",
-            "tests/newick/dist.nwk",
-            "--mode",
-            "phylip",
-        ])
+        .args(&["nwk", "distance", "tests/newick/dist.nwk", "--phylip"])
         .run();
 
     // Verified against newick_utils test_nw_distance_m.exp
@@ -784,7 +821,7 @@ fn command_distance_float_noise() {
             "nwk",
             "distance",
             "tests/newick/noise.nwk",
-            "--mode",
+            "--method",
             "pairwise",
         ])
         .run();
@@ -803,7 +840,7 @@ fn command_distance_reference_parent() {
             "nwk",
             "distance",
             "tests/newick/dist.nwk",
-            "--mode",
+            "--method",
             "parent",
         ])
         .run();
@@ -832,13 +869,7 @@ fn command_distance_phylip_synthesizes_labels_for_unnamed_nodes() {
     writeln!(file, "((A,B),(C,D))Root;").unwrap();
 
     let (stdout, _) = NecomCmd::new()
-        .args(&[
-            "nwk",
-            "distance",
-            file.path().to_str().unwrap(),
-            "--mode",
-            "phylip",
-        ])
+        .args(&["nwk", "distance", file.path().to_str().unwrap(), "--phylip"])
         .run();
 
     // Unnamed internal nodes get `#<id>` labels instead of failing the whole
@@ -865,8 +896,7 @@ fn command_distance_phylip_rejects_whitespace_in_names() {
             "nwk",
             "distance",
             file.path().to_str().unwrap(),
-            "--mode",
-            "phylip",
+            "--phylip",
             "-n",
             "A B",
         ])
@@ -927,17 +957,22 @@ fn command_indent_zero_length_omitted() {
 
 #[test]
 fn command_indent_text_short_flag() {
+    // `-T`, not `-t`: `-t` is `nwk label --tab` inside the same family.
     let input = "(A,B)Root;";
-    let (stdout_long, _) = NecomCmd::new()
-        .args(&["nwk", "indent", "stdin", "--text", "."])
+    let (stdout, _) = NecomCmd::new()
+        .args(&["nwk", "indent", "stdin", "-T", "."])
         .stdin(input)
         .run();
-    let (stdout_short, _) = NecomCmd::new()
+    assert!(stdout.contains("\n."));
+
+    let (_, stderr) = NecomCmd::new()
         .args(&["nwk", "indent", "stdin", "-t", "."])
         .stdin(input)
-        .run();
-    assert_eq!(stdout_long, stdout_short);
-    assert!(stdout_short.contains("\n."));
+        .run_fail();
+    assert!(
+        stderr.contains("unexpected argument '-t'"),
+        "expected `-t` to be rejected in `nwk indent`, got: {stderr}"
+    );
 }
 
 #[test]
@@ -953,5 +988,65 @@ fn command_stat_col_multiple_trees_separated_by_blank_line() {
         1,
         "expected exactly one blank line between tree blocks, got: {}",
         stdout
+    );
+}
+
+#[test]
+fn command_distance_empty_selection_warns() {
+    // `-I -L` excludes both classes, so nothing is left to report. An empty
+    // file with exit 0 used to look like a successful run.
+    let (stdout, stderr) = NecomCmd::new()
+        .args(&["nwk", "distance", "tests/newick/catarrhini.nwk", "-I", "-L"])
+        .run();
+
+    assert_eq!(stdout, "");
+    assert!(
+        stderr.contains("no nodes selected"),
+        "expected an empty-selection warning, got stderr: {}",
+        stderr
+    );
+}
+
+#[test]
+fn command_label_root_with_selector_warns() {
+    let (stdout, stderr) = NecomCmd::new()
+        .args(&[
+            "nwk",
+            "label",
+            "tests/newick/catarrhini.nwk",
+            "--root",
+            "-n",
+            "Homo",
+        ])
+        .run();
+
+    assert!(!stdout.contains("Homo\n"));
+    assert!(
+        stderr.contains("--root prints only the root label; ignoring --node"),
+        "expected a --root override warning, got stderr: {}",
+        stderr
+    );
+}
+
+#[test]
+fn command_distance_empty_selection_phylip_fails() {
+    // A PHYLIP header of `0` is not a valid matrix, so an empty selection is an
+    // error here rather than an empty file.
+    let (stdout, stderr) = NecomCmd::new()
+        .args(&[
+            "nwk",
+            "distance",
+            "tests/newick/catarrhini.nwk",
+            "-I",
+            "-L",
+            "--phylip",
+        ])
+        .run_fail();
+
+    assert_eq!(stdout, "");
+    assert!(
+        stderr.contains("cannot write an empty PHYLIP matrix"),
+        "expected a PHYLIP-specific error, got stderr: {}",
+        stderr
     );
 }

@@ -8,14 +8,14 @@ Input:
 Notes:
 
 * At most one input may be `stdin`; a second read of standard input starts at EOF.
-* The behavior of the 2nd column (`<replacement>`) depends on `--mode`:
+* The behavior of the 2nd column (`<replacement>`) depends on `--method`:
     * `label` (default): replaces the node name. An empty string removes the name.
     * `taxid`: appends as NCBI TaxID (`:T=<replacement>`) in NHX.
     * `species`: appends as species name (`:S=<replacement>`) in NHX.
     * `asis`: appends as comments/properties. Values containing `=` are parsed as `key=value` pairs; bare values are stored as keys with empty values.
 * Columns 3+ are always appended to the node's comments/properties. Key-value pairs (e.g., `color=red`) are stored as properties; simple tags (e.g., `highlight`) are stored as keys with empty values.
-* `-I, --internal`: skip internal nodes (don't replace/annotate them).
-* `-L, --leaf`: skip leaf nodes (don't replace/annotate them).
+* `-I, --no-internal`: skip internal nodes (don't replace/annotate them).
+* `-L, --no-leaf`: skip leaf nodes (don't replace/annotate them).
 
 Examples:
 
@@ -23,7 +23,7 @@ Examples:
    `necom nwk replace input.nwk names.tsv > output.nwk`
 
 2. Add species and color annotations
-   `necom nwk replace input.nwk annotations.tsv --mode species`
+   `necom nwk replace input.nwk annotations.tsv --method species`
 
 3. Remove node names (2nd column is empty)
    `necom nwk replace input.nwk remove.tsv`

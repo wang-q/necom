@@ -67,7 +67,8 @@ impl std::fmt::Display for PartitionFormat {
 ///    - First column: Cluster label (string).
 ///    - Second column: Item name.
 ///
-///    Additional columns are ignored.
+///    Additional columns are ignored with a warning: a cluster-format line read
+///    as pair keeps only its first two members.
 /// 3. Long: Returns an error — Long format contains multiple partitions and
 ///    must be loaded via [`load_batch_partitions_from_reader`] instead.
 ///
@@ -138,6 +139,7 @@ fn parse_pair_format(lines: &[String]) -> Result<LabelMap> {
     // We need to map string labels to u32 IDs
     let mut label_map: HashMap<String, u32> = HashMap::new();
     let mut next_id = 0;
+    let mut warned_extra_columns = false;
 
     for line in lines {
         let parts: Vec<&str> = line.split_whitespace().collect();
@@ -146,6 +148,20 @@ fn parse_pair_format(lines: &[String]) -> Result<LabelMap> {
                 kind: "pair format line",
                 message: format!("expected 2 columns: {line}"),
             });
+        }
+        // `clust`/`cut --format cluster` writes `rep<TAB>member<TAB>member…`.
+        // Read as pair, the tail is dropped without a trace, so the resulting
+        // partition looks valid but keeps only the first two members per
+        // cluster. Warn once per file rather than once per line.
+        if parts.len() > 2 && !warned_extra_columns {
+            log::warn!(
+                "pair format takes 2 columns (representative, member), but a line has {}; \
+                 extra columns are ignored -- a cluster-format line read as pair keeps only \
+                 its first two members. If this file is `clust` / `cut --format cluster` \
+                 output, pass --partition-format cluster",
+                parts.len()
+            );
+            warned_extra_columns = true;
         }
         let label_str = parts[0];
         let item = parts[1];
@@ -156,6 +172,20 @@ fn parse_pair_format(lines: &[String]) -> Result<LabelMap> {
         });
 
         if partition.insert(item.to_string(), label_id).is_some() {
+            // A matrix pair file (`name1<TAB>name2<TAB>score`) read as
+            // partition pairs repeats column 2 for every pair, so the second
+            // pair about the same member lands here. That is a format
+            // mistake, not duplicated data, and the extra-column warning above
+            // already saw the evidence.
+            if warned_extra_columns {
+                return Err(Error::InputMismatch(format!(
+                    "duplicate sample: {item} -- this file has more than two columns per \
+                     line, so it is probably a matrix pair file (name1<TAB>name2<TAB>score) \
+                     read as a partition; --partition-format pair expects \
+                     representative<TAB>member, and `clust` / `cut --format cluster` output \
+                     needs --partition-format cluster"
+                )));
+            }
             return Err(Error::DuplicateName {
                 kind: "sample",
                 name: item.to_string(),
@@ -338,6 +368,26 @@ mod tests {
     }
 
     #[test]
+    fn test_load_partition_pair_truncates_extra_columns() -> Result<()> {
+        // A cluster-format line is a legal pair line after its first two
+        // columns; the parser keeps them (and warns) rather than failing.
+        //
+        // This pins current behavior, not a contract: if `> 2` columns ever
+        // become an error, replace this test and the `parse_pair_format` doc
+        // note together.
+        let mut file = tempfile::NamedTempFile::new()?;
+        writeln!(file, "A\tB\tC")?;
+        writeln!(file, "D\tE")?;
+
+        let partition = load_partition(file.path(), PartitionFormat::Pair)?;
+        assert_eq!(partition.get("B"), Some(&1));
+        assert_eq!(partition.get("E"), Some(&2));
+        assert_eq!(partition.get("C"), None);
+        assert_eq!(partition.get("A"), None);
+        Ok(())
+    }
+
+    #[test]
     fn test_load_partition_pair_malformed() -> Result<()> {
         let mut file = tempfile::NamedTempFile::new()?;
         writeln!(file, "A")?;
@@ -476,6 +526,28 @@ mod tests {
             "unexpected error: {}",
             err
         );
+        Ok(())
+    }
+
+    #[test]
+    fn test_load_partition_pair_duplicate_from_extra_columns_names_the_format(
+    ) -> Result<()> {
+        // A matrix pair file (`A<TAB>B<TAB>0.1`) read as partition pairs keeps
+        // columns 1 and 2, so column 2 repeats and looks like duplicated data.
+        // The message has to point at the format instead.
+        let mut file = tempfile::NamedTempFile::new()?;
+        writeln!(file, "A\tB\t0.1")?;
+        writeln!(file, "A\tC\t0.2")?;
+        writeln!(file, "B\tC\t0.3")?;
+
+        let err = load_partition(file.path(), PartitionFormat::Pair)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("duplicate sample: C"),
+            "unexpected error: {err}"
+        );
+        assert!(err.contains("matrix pair file"), "unexpected error: {err}");
         Ok(())
     }
 

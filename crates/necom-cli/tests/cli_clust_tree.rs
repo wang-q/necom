@@ -193,6 +193,61 @@ D 14 9 7 0
 }
 
 #[test]
+fn command_tree_builders_read_pair_lists() {
+    // `mat from-vector | clust nj` used to fail: nj / upgma / hier only read
+    // PHYLIP, so the most natural pipeline needed an explicit `mat to-phylip`.
+    // The same matrix in both layouts must give the same tree.
+    let phylip = "4
+A 0 7 11 14
+B 7 0 6 9
+C 11 6 0 7
+D 14 9 7 0
+";
+    let pairs = "A\tB\t7
+A\tC\t11
+A\tD\t14
+B\tC\t6
+B\tD\t9
+C\tD\t7
+";
+
+    for cmd in ["nj", "upgma", "hier"] {
+        let (from_phylip, _) = NecomCmd::new()
+            .args(&["clust", cmd, "stdin"])
+            .stdin(phylip)
+            .run();
+        let (from_pairs, _) = NecomCmd::new()
+            .args(&["clust", cmd, "stdin", "--input-format", "pair"])
+            .stdin(pairs)
+            .run();
+
+        assert_eq!(
+            from_phylip, from_pairs,
+            "clust {cmd}: pair and PHYLIP input disagree"
+        );
+    }
+}
+
+#[test]
+fn command_tree_builder_warns_that_fill_values_need_pair_input() {
+    // `--same` / `--missing` only fill gaps in a pairwise list; with the
+    // default PHYLIP reader they do nothing, so say so instead of dropping them.
+    let phylip = "2
+A 0 7
+B 7 0
+";
+    let (_, stderr) = NecomCmd::new()
+        .args(&["clust", "nj", "stdin", "--same", "0.5"])
+        .stdin(phylip)
+        .run();
+
+    assert!(
+        stderr.contains("--same is ignored"),
+        "expected a fill-value warning, got: {stderr}"
+    );
+}
+
+#[test]
 fn test_clust_hier_empty_matrix() {
     let temp = tempfile::TempDir::new().unwrap();
     let input = temp.path().join("empty.phy");

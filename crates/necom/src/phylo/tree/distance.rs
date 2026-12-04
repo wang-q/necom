@@ -248,7 +248,7 @@ pub fn phylip_id_map(
     ids: &BTreeSet<NodeId>,
 ) -> Result<BTreeMap<String, NodeId>> {
     // The whitespace rule is Phylip's, not the naming scheme's, so it is
-    // checked here and the naming is delegated: `nwk distance --mode pairwise`
+    // checked here and the naming is delegated: `nwk distance --method pairwise`
     // needs the same labels without the restriction.
     for &id in ids {
         let node = tree.node(id).ok_or(Error::NodeNotFound { id })?;
@@ -480,7 +480,7 @@ mod phylip_id_map_tests {
 
     #[test]
     fn label_id_map_accepts_whitespace_where_phylip_does_not() {
-        // `nwk distance --mode pairwise` emits a tab-separated table, which
+        // `nwk distance --method pairwise` emits a tab-separated table, which
         // tolerates spaces in a name; only the Phylip layout cannot.
         let tree = Tree::from_newick("('A B',C);").unwrap();
         let ids: BTreeSet<NodeId> =
@@ -494,7 +494,7 @@ mod phylip_id_map_tests {
     #[test]
     fn label_id_map_avoids_names_used_by_unselected_nodes() {
         // A synthetic label must not shadow a real node, even one the caller
-        // did not select — this is what keeps `--mode root` labels stable.
+        // did not select — this is what keeps `--method root` labels stable.
         let mut tree = Tree::from_newick("((A,B),C);").unwrap();
         let unnamed: Vec<NodeId> = tree
             .nodes

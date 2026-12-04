@@ -18,7 +18,10 @@ Notes:
 * `--k --range` requires integer values and the start must be at least `1`.
 * `--deep` controls the depth for the `inconsistent` method (default: `2`). It matches SciPy's `d`, so the node itself counts as the first level; values below `2` are rejected.
 * Distance/height thresholds must be non-negative finite numbers.
-* `--support <S>` treats edges with support `< S` as effectively infinite length.
+* `--support <S>` masks edges whose support is below `S` by setting their length to a finite
+  sentinel (`1e20`, not infinity), so absolute thresholds cut there. Under `--root-dist` the masked
+  side collapses into one cluster instead of the edge merely staying uncut. Nodes without a numeric
+  support count as `100.0`.
 * The `--format` and `--rep` options are not available in scan mode.
 
 Examples:

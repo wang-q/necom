@@ -20,9 +20,7 @@ pub fn make_subcommand() -> Command {
         .arg(crate::libs::args::min_pct_arg())
         .arg(crate::libs::args::outfile_arg())
         .arg(
-            Arg::new("scan")
-                .long("scan")
-                .num_args(1)
+            crate::libs::args::range_arg()
                 .required(true)
                 .help("Scan range for eps (format: start,end,step)"),
         )
@@ -56,11 +54,11 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let opt_missing = *args.get_one::<f32>("missing").unwrap();
     let opt_eps = args.get_one::<String>("opt_eps").map(|s| s.as_str());
 
-    let scan_range = args.get_one::<String>("scan").unwrap();
-    let range = crate::libs::args::parse_scan_range_named(scan_range, "--scan")?;
+    let scan_range = args.get_one::<String>("range").unwrap();
+    let range = crate::libs::args::parse_scan_range(scan_range)?;
     if range.start() <= 0.0 {
         anyhow::bail!(
-            "--scan start must be a positive number, got {}",
+            "--range start must be a positive number, got {}",
             range.start()
         );
     }

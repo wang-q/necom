@@ -31,12 +31,13 @@ Subcommands are grouped into three categories:
 
 ### distance
 
-Compute distances between nodes or generate a distance matrix. Use `--mode` to select root, parent,
-pairwise, lca, or phylip output. All modes use one unit per tree: if the tree has any positive
+Compute distances between nodes or generate a distance matrix. `--method` selects which distance to
+report (`root`, `parent`, `pairwise`, `lca`); `--phylip` switches the output to a PHYLIP matrix and
+is not a distance of its own. All methods use one unit per tree: if the tree has any positive
 non-root branch length, distances are sums of branch lengths; otherwise they are edge counts. A
-length attached to the root is ignored, so `(A,B)Root:100;` is treated as a cladogram. In `phylip`
-mode, unnamed nodes are labelled `#<id>` (with `_1`, `_2`, … on collision) and named nodes must not
-contain whitespace.
+length attached to the root is ignored, so `(A,B)Root:100;` is treated as a cladogram. With
+`--phylip`, unnamed nodes are labelled `#<id>` (with `_1`, `_2`, … on collision) and named nodes
+must not contain whitespace.
 
 ### label
 
@@ -69,8 +70,8 @@ Rename specified nodes.
 
 ### replace
 
-Batch replace node names or append annotations from a TSV file. Use `--mode` to choose label, taxid,
-species, or asis replacement.
+Batch replace node names or append annotations from a TSV file. Use `--method` to choose label,
+taxid, species, or asis replacement.
 
 ### reroot
 
@@ -119,9 +120,14 @@ Wrap a Newick tree in a complete LaTeX document.
   round-trip correctly.
 - Single quotes inside single-quoted labels are escaped by doubling (`''`), and double quotes
   inside double-quoted labels are escaped by doubling (`""`).
+- `-I` / `--no-internal` and `-L` / `--no-leaf` are **exclusion** switches: `-I` removes internal
+  nodes (named ones included), `-L` removes leaves. The negation is in the long name, so the flag
+  cannot be read as "select internals". In `topo` the same flags strip the corresponding labels; in
+  `replace` they skip them.
 - Name-based selection filters (`-n`, `-l`, `-x`, `--lca`) generally log a warning and continue
   when a requested name is not found, rather than abort. This applies to commands such as `distance`,
-  `label`, `rename`, `subtree`, `comment`, and `prune`.
+  `label`, `rename`, `subtree`, `comment`, and `prune`. Of these, `-l` always means `--name-list`;
+  `--lca` (and `reroot --lax`) are long-only, so a selector cannot be confused with a file path.
 - `order --name-list` is an exception: entries in the name list that are not found among the leaf
   names cause the command to fail with an error listing the missing names.
 - `reroot` is also an exception: if none of the names specified with `--node` are found, it reports

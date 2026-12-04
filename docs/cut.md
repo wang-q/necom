@@ -233,7 +233,9 @@ below. All static methods are invoked through `necom cut simple <infile> --<METH
 - **Input**: Requires both tree structure and the original distance matrix (`--matrix`).
 - **Options**:
     - `--min-size <N>`: Minimum cluster size (required).
-    - `--matrix <FILE>`: Distance matrix file (PHYLIP format).
+    - `--matrix <FILE>`: Distance matrix file: PHYLIP format by default, or a pairwise distance
+      list (`name1\tname2\tdist`) with `--input-format pair` (`--same` / `--missing` fill the
+      diagonal and absent pairs).
     - `--max-pam-dist <D>`: Maximum distance threshold for PAM assignment (default equals the cut
       height `cutHeight`). If an unassigned point's distance to the nearest medoid exceeds this
       value, it remains unassigned.
@@ -297,8 +299,11 @@ tools:
 - `--deep <N>`: Depth used by the `inconsistent` method. Default: `2`. Must be at least `2`;
   the node itself counts as the first level, so `1` would leave every inconsistency
   coefficient at zero and is rejected rather than treated as "never split".
-- `--support <S>`: Treat edges with support `< S` as effectively infinite length, forcing a cut.
-  Default behavior treats unlabeled internal nodes as support `100.0`.
+- `--support <S>`: Mask edges with support below `S` by setting their length to a finite sentinel
+  (`1e20`, not infinity), so an absolute threshold cuts there. Not a uniform filter: `dynamic` and
+  `hybrid` derive their default cut height from the tree height, which the sentinel also raises, so
+  the result can be unchanged; under `root-dist` the masked side collapses into one cluster.
+  Internal node names that are not numbers count as support `100.0`.
 
 ## Workflow and Toolchain Collaboration
 
@@ -409,7 +414,7 @@ Scan subcommands always emit long format:
       internal underscore form, so `--max-edge` and `--root-dist` appear as `max_edge=` and
       `root_dist=`; this differs from the flag spelling on purpose (the flag names come from
       clap, the labels from the method key).
-    - This format can be directly used as input for `necom eval partition --input-format long` for
+    - This format can be directly used as input for `necom eval partition --partition-format long` for
       batch evaluation after removing rows whose `ClusterID` is `0` (unassigned samples), e.g.
       `awk '$2 != 0' partitions.tsv > assigned.tsv`.
 2. **Statistics output (`--stats-out`)**: If specified, writes the summary statistics
@@ -436,7 +441,7 @@ necom cut scan-simple tree.nwk --max-clade --range 0,0.5,0.01 --stats-out stats.
 `necom cut` and `necom eval partition` work together through the Long format, supporting two
 evaluation modes:
 
-- **Batch internal evaluation**: pipe scan output to `necom eval partition --input-format long`
+- **Batch internal evaluation**: pipe scan output to `necom eval partition --partition-format long`
   with `--matrix`, `--tree`, or `--coords` to score every threshold without Ground Truth.
 - **Targeted external evaluation**: first use `scan-simple` to locate promising threshold ranges,
   then generate partitions for selected thresholds and compare them to Ground Truth with
@@ -487,7 +492,7 @@ metrics.
   # Generate detailed list of all candidate partitions
   necom cut scan-simple tree.nwk --height --range ... > partitions.tsv
   # Batch evaluation
-  necom eval partition partitions.tsv --input-format long --matrix dist.phy
+  necom eval partition partitions.tsv --partition-format long --matrix dist.phy
   ```
 
 ## Existing Tool References

@@ -408,3 +408,45 @@ I 0.7 0.7 0.7 0.7 0.7 0.7 0.7 0.7 0.0
         );
     }
 }
+
+#[test]
+fn test_hybrid_matrix_accepts_pair_list() {
+    // The matrix may come from `mat from-vector` (a pairwise list). Before
+    // `--input-format pair`, `cut hybrid` only accepted PHYLIP and the
+    // pipeline needed an explicit conversion.
+    let temp = Builder::new()
+        .prefix("necom_test_hybrid_pair")
+        .tempdir()
+        .unwrap();
+    let tree_file = temp.path().join("hybrid.nwk");
+    fs::write(&tree_file, "((A:0.1,B:0.1):0.8,(C:0.1,D:0.1):0.8);").unwrap();
+
+    let pairs = "A\tB\t0.2\nA\tC\t1.0\nA\tD\t1.0\nB\tC\t1.0\nB\tD\t1.0\nC\tD\t0.2\n";
+    let pair_file = temp.path().join("hybrid.tsv");
+    fs::write(&pair_file, pairs).unwrap();
+
+    let (stdout, _stderr) = NecomCmd::new()
+        .args(&[
+            "cut",
+            "hybrid",
+            tree_file.to_str().unwrap(),
+            "--matrix",
+            pair_file.to_str().unwrap(),
+            "--input-format",
+            "pair",
+            "--min-size",
+            "2",
+        ])
+        .run();
+
+    let clusters = parse_clusters(&stdout);
+    assert_eq!(clusters.len(), 2, "expected 2 clusters, got: {stdout}");
+    assert_eq!(
+        clusters[0],
+        HashSet::from(["A".to_string(), "B".to_string()])
+    );
+    assert_eq!(
+        clusters[1],
+        HashSet::from(["C".to_string(), "D".to_string()])
+    );
+}

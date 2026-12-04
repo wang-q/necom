@@ -18,15 +18,15 @@ pub fn make_subcommand() -> Command {
         )
         .arg(
             Arg::new("percent")
-                .short('p')
                 .long("percent")
+                .short('p')
                 .action(ArgAction::SetTrue)
                 .help("Print values as percentages"),
         )
         .arg(
             Arg::new("override_root")
-                .short('r')
                 .long("override-root")
+                .short('r')
                 .action(ArgAction::SetTrue)
                 .help("Override the root node label with its support value"),
         )

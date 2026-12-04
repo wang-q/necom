@@ -162,7 +162,7 @@ difference is the **primary subject** and the **scope of metrics**:
 | Cophenetic fit to original matrix           | No                                 | Yes (`--dist`)              |
 | Trait purity / entropy                      | No                                 | Yes (`--traits`)            |
 | Reference tree comparison                   | No                                 | Yes (`--ref`)               |
-| Batch mode (`--input-format long`)          | Yes                                | No                          |
+| Batch mode (`--partition-format long`)          | Yes                                | No                          |
 
 **Rule of thumb**: If the question is "how good is this clustering?", use `eval partition`. If the
 question is "how good is this tree, possibly in the context of some grouping?", use `eval tree`.

@@ -64,7 +64,7 @@ D 1.0 1.0 0.2 0.0
         .arg("eval")
         .arg("partition")
         .arg(partitions_file.path())
-        .arg("--input-format")
+        .arg("--partition-format")
         .arg("long")
         .arg("--matrix")
         .arg(matrix_file.path())
@@ -121,7 +121,7 @@ D 1.0 1.0 0.2 0.0
 fn test_eval_partition_batch_other_cluster_format() -> anyhow::Result<()> {
     // Regression test: previously the batch-mode `--other` was hardcoded to
     // `PartitionFormat::Pair`, so a cluster-format truth file was silently
-    // mis-parsed. With the fix, the user-specified --input-format applies to
+    // mis-parsed. With the fix, the user-specified --partition-format applies to
     // both p1 (Long) and --other (Cluster).
     //
     // Long partition file (4 groups, each is the same partition {A,B},{C,D}):
@@ -147,13 +147,22 @@ g2\t2\tD\n";
         .arg("eval")
         .arg("partition")
         .arg(long_file.path())
-        .arg("--input-format")
+        .arg("--partition-format")
         .arg("long")
         .arg("--other")
         .arg(truth_file.path())
         .output()?;
 
     assert!(output.status.success());
+    // Batch mode defaults `--other` to `cluster`, unlike single mode (which
+    // follows p1). Say which layout is in use rather than leaving the default
+    // implicit: a wrong guess only shows up as a membership mismatch.
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains("reading --other as `cluster` (batch-mode default)"),
+        "expected a note on the --other default, got: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
 
     let stdout = String::from_utf8(output.stdout)?;
     let lines: Vec<&str> = stdout.lines().collect();
@@ -201,7 +210,7 @@ g2\t2\tD\n";
         .arg("eval")
         .arg("partition")
         .arg(long_file.path())
-        .arg("--input-format")
+        .arg("--partition-format")
         .arg("long")
         .arg("--coords")
         .arg(coords_file.path())
@@ -235,7 +244,7 @@ g1\t2\tD\n";
         .arg("eval")
         .arg("partition")
         .arg(long_file.path())
-        .arg("--input-format")
+        .arg("--partition-format")
         .arg("long")
         .arg("--tree")
         .arg(tree_file.path())
@@ -273,7 +282,7 @@ g1\t1\tB\n";
         .arg("eval")
         .arg("partition")
         .arg(long_file.path())
-        .arg("--input-format")
+        .arg("--partition-format")
         .arg("long")
         .arg("--other")
         .arg(truth_file.path())

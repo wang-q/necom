@@ -11,7 +11,7 @@ fn test_eval_partition_perfect_match() -> anyhow::Result<()> {
         .arg("tests/eval/perfect_1.tsv")
         .arg("--other")
         .arg("tests/eval/perfect_2.tsv")
-        .arg("--input-format")
+        .arg("--partition-format")
         .arg("cluster")
         .output()?;
 
@@ -108,7 +108,7 @@ fn test_eval_partition_disjoint() -> anyhow::Result<()> {
         .arg("tests/eval/perfect_1.tsv")
         .arg("--other")
         .arg("tests/eval/disjoint_2.tsv")
-        .arg("--input-format")
+        .arg("--partition-format")
         .arg("cluster")
         .output()?;
 
@@ -138,7 +138,7 @@ fn test_eval_partition_single_vs_singletons() -> anyhow::Result<()> {
         .arg("tests/eval/single_1.tsv")
         .arg("--other")
         .arg("tests/eval/singletons.tsv")
-        .arg("--input-format")
+        .arg("--partition-format")
         .arg("cluster")
         .output()?;
 
@@ -166,7 +166,7 @@ fn test_eval_partition_truth_alias() -> anyhow::Result<()> {
         .arg("tests/eval/perfect_1.tsv")
         .arg("--truth")
         .arg("tests/eval/perfect_2.tsv")
-        .arg("--input-format")
+        .arg("--partition-format")
         .arg("cluster")
         .output()?;
 
@@ -454,7 +454,7 @@ fn test_eval_missing_other_for_external() -> anyhow::Result<()> {
         .arg("eval")
         .arg("partition")
         .arg("tests/eval/perfect_1.tsv")
-        .arg("--input-format")
+        .arg("--partition-format")
         .arg("cluster")
         .output()?;
 
@@ -590,7 +590,7 @@ fn test_eval_partition_outfile_preserved_on_p1_load_failure() -> anyhow::Result<
         .arg("/nonexistent/path/to/p1.tsv")
         .arg("--other")
         .arg("tests/eval/perfect_2.tsv")
-        .arg("--input-format")
+        .arg("--partition-format")
         .arg("cluster")
         .arg("--outfile")
         .arg(out_path)
@@ -626,7 +626,7 @@ fn test_eval_partition_outfile_preserved_on_matrix_load_failure() -> anyhow::Res
         .arg("eval")
         .arg("partition")
         .arg("tests/eval/perfect_1.tsv")
-        .arg("--input-format")
+        .arg("--partition-format")
         .arg("cluster")
         .arg("--matrix")
         .arg(matrix_path)
@@ -658,7 +658,7 @@ fn test_eval_partition_outfile_preserved_on_batch_p1_load_failure() -> anyhow::R
         .arg("eval")
         .arg("partition")
         .arg("/nonexistent/path/to/long.tsv")
-        .arg("--input-format")
+        .arg("--partition-format")
         .arg("long")
         .arg("--other")
         .arg("tests/eval/perfect_2.tsv")
@@ -835,7 +835,7 @@ fn test_eval_partition_batch_matrix_missing_sample() -> anyhow::Result<()> {
         .arg("eval")
         .arg("partition")
         .arg(long_path)
-        .arg("--input-format")
+        .arg("--partition-format")
         .arg("long")
         .arg("--matrix")
         .arg(matrix_path)
@@ -872,7 +872,7 @@ fn test_eval_partition_p1_stdin() -> anyhow::Result<()> {
         .arg("stdin")
         .arg("--other")
         .arg("tests/eval/perfect_2.tsv")
-        .arg("--input-format")
+        .arg("--partition-format")
         .arg("cluster")
         .write_stdin("A\tB\nC\tD\n")
         .output()?;
@@ -899,7 +899,7 @@ fn test_eval_partition_other_stdin() -> anyhow::Result<()> {
         .arg("tests/eval/perfect_1.tsv")
         .arg("--other")
         .arg("stdin")
-        .arg("--input-format")
+        .arg("--partition-format")
         .arg("cluster")
         .write_stdin("A\tB\nC\tD\n")
         .output()?;
@@ -1013,7 +1013,7 @@ g1\t1\tB\n";
         .arg("eval")
         .arg("partition")
         .arg(long_file.path())
-        .arg("--input-format")
+        .arg("--partition-format")
         .arg("long")
         .arg("--other-format")
         .arg("pair")
@@ -1131,5 +1131,32 @@ fn test_eval_partition_rejects_two_targets() -> anyhow::Result<()> {
         "unexpected stderr: {stderr}"
     );
 
+    Ok(())
+}
+
+#[test]
+fn test_eval_partition_warns_when_pair_line_has_extra_columns() -> anyhow::Result<()> {
+    // A cluster-format line read as pair keeps only its first two members.
+    // The metrics still come out looking normal, so the warning is the only
+    // signal that the input layout was probably wrong.
+    let mut p1 = NamedTempFile::new()?;
+    writeln!(p1, "A\tB\tC")?;
+    writeln!(p1, "C\tD\tF")?;
+
+    let output = Command::cargo_bin("necom")?
+        .arg("eval")
+        .arg("partition")
+        .arg(p1.path())
+        .arg("--other")
+        .arg("tests/eval/perfect_2.tsv")
+        .output()?;
+
+    assert!(output.status.success());
+    let stderr = String::from_utf8(output.stderr)?;
+    assert!(
+        stderr.contains("pair format takes 2 columns"),
+        "expected a column-count warning, got stderr: {}",
+        stderr
+    );
     Ok(())
 }

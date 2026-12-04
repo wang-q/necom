@@ -16,7 +16,10 @@ Notes:
 * `--k` must be a positive integer. If it exceeds the number of leaves, a warning is printed and every leaf becomes its own cluster.
 * `--deep` controls the depth used by the `inconsistent` method (default: `2`). It matches SciPy's `d`, so the node itself counts as the first level; values below `2` are rejected (`1` would leave every inconsistency coefficient at zero).
 * `--rep` selects the cluster representative: `root` (default), `first`, or `medoid`.
-* `--support <S>` treats edges with support `< S` as effectively infinite length, forcing a cut at low-support positions. Nodes without explicit support default to `100.0`.
+* `--support <S>` masks edges whose support is below `S` by setting their length to a finite
+  sentinel (`1e20`, not infinity), so an absolute threshold cuts there. Under `--root-dist` the
+  masked side collapses into one cluster instead of the edge merely staying uncut. Nodes without a
+  numeric support count as `100.0`.
 * Distance/height thresholds must be non-negative finite numbers.
 
 Examples:

@@ -27,18 +27,12 @@ pub fn make_subcommand() -> Command {
     Command::new("compare")
         .about("Compares two distance matrices")
         .after_help(include_str!("../../../help/mat/compare.md"))
-        .arg(
-            Arg::new("matrix1")
-                .required(true)
-                .index(1)
-                .help("First PHYLIP matrix or pairwise TSV file"),
-        )
-        .arg(
-            Arg::new("matrix2")
-                .required(true)
-                .index(2)
-                .help("Second PHYLIP matrix or pairwise TSV file"),
-        )
+        .arg(Arg::new("matrix1").required(true).index(1).help(
+            "First matrix: PHYLIP (default) or pairwise TSV with --input-format pair",
+        ))
+        .arg(Arg::new("matrix2").required(true).index(2).help(
+            "Second matrix: PHYLIP (default) or pairwise TSV with --input-format pair",
+        ))
         .arg(crate::libs::args::mat_method_arg(method_help))
         .arg(crate::libs::args::matrix_input_format_arg())
         .arg(crate::libs::args::same_arg("0.0"))

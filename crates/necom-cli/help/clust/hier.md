@@ -2,8 +2,8 @@ Perform agglomerative hierarchical clustering on a distance matrix.
 
 Input:
 
-* A PHYLIP format distance matrix (strict or relaxed).
-* For pairwise list input (`name1\tname2\tdist`), use `necom mat to-phylip` first.
+* A distance matrix: PHYLIP (strict or relaxed) by default, or a pairwise score list (`name1<TAB>name2<TAB>score`) with `--input-format pair`.
+* For `pair`, `--same` / `--missing` fill the diagonal and absent pairs (defaults `0.0` / `1.0`); both are ignored for PHYLIP.
 * Non-finite values (`NaN`, `inf`) are rejected with an error naming the cell, diagonal included.
 
 Output:

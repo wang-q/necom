@@ -3,7 +3,6 @@ use clap::{ArgMatches, Command};
 use std::io::Write;
 
 use necom::clust::{linkage_inplace, to_tree, Linkage};
-use necom::pairmat::NamedMatrix;
 
 /// Build the clap subcommand for hier.
 pub fn make_subcommand() -> Command {
@@ -12,9 +11,12 @@ pub fn make_subcommand() -> Command {
         .visible_alias("hclust")
         .after_help(include_str!("../../../help/clust/hier.md"))
         .arg(crate::libs::args::infile_arg_required_with_help(
-            "Input PHYLIP distance matrix file. [stdin] for standard input",
+            "Input distance matrix: PHYLIP (default) or pairwise TSV with --input-format pair. [stdin] for standard input",
         ))
         .arg(crate::libs::args::clust_method_arg())
+        .arg(crate::libs::args::matrix_input_format_arg())
+        .arg(crate::libs::args::same_arg("0.0"))
+        .arg(crate::libs::args::missing_arg("1.0"))
         .arg(crate::libs::args::outfile_arg())
 }
 /// Execute the hier command.
@@ -32,8 +34,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         .with_context(|| format!("invalid --method '{}'", method_str))?;
 
     // Read matrix
-    let matrix =
-        NamedMatrix::from_relaxed_phylip_reader(crate::libs::io::reader(infile)?)?;
+    let matrix = crate::libs::matrix::read_named_matrix(args, infile)?;
 
     // Perform clustering
     let (names, condensed, _) = matrix.into_parts();

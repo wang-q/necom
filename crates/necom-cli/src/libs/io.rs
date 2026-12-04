@@ -2,15 +2,43 @@
 //!
 //! These own the `"stdin"` / `"stdout"` sentinels: the library accepts only
 //! real paths or explicit readers, so the translation from a user-supplied
-//! argument to a stream lives in the CLI.
+//! argument to a stream lives in the CLI. `-` is accepted as an alias for the
+//! same stream, because that is what the rest of the Unix toolchain writes.
 
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::Path;
 
 use anyhow::Context;
 use necom::phylo::tree::Tree;
+
+/// Is this path the standard input?
+///
+/// `stdin` is the documented sentinel and `-` the conventional one; both are
+/// exact matches, so `STDIN` and `./-` still name real files.
+fn is_stdin(path: &OsStr) -> bool {
+    path == "stdin" || path == "-"
+}
+
+/// Is this path the standard output?
+fn is_stdout(path: &OsStr) -> bool {
+    path == "stdout" || path == "-"
+}
+
+/// Does this argument name the standard input (`stdin` / `-`)?
+///
+/// For call sites that compare flag values rather than open streams, e.g. when
+/// two outputs would clobber each other.
+pub fn is_stdin_arg(path: &str) -> bool {
+    is_stdin(OsStr::new(path))
+}
+
+/// Does this argument name the standard output (`stdout` / `-`)?
+pub fn is_stdout_arg(path: &str) -> bool {
+    is_stdout(OsStr::new(path))
+}
 
 /// Read every tree from a file or stdin; empty input is an error.
 ///
@@ -59,20 +87,23 @@ pub fn read_single_tree(infile: &str) -> anyhow::Result<Tree> {
         .with_context(|| format!("failed to parse '{}'", infile))
 }
 
-/// Ensure that at most one of the given input paths is `stdin`.
+/// Ensure that at most one of the given input paths is the standard input.
 ///
 /// Two stdin inputs would make the second read see EOF and produce a
-/// misleading "empty file" error, so this is rejected up front. The comparison
-/// is exact, matching [`reader`]; `STDIN` is a file name, not the sentinel.
+/// misleading "empty file" error, so this is rejected up front. `stdin` and
+/// `-` are both counted; the comparison is exact, matching [`reader`], so
+/// `STDIN` is a file name, not the sentinel.
 pub fn ensure_single_stdin(paths: &[Option<&str>]) -> anyhow::Result<()> {
-    let stdin_count = paths.iter().filter(|p| **p == Some("stdin")).count();
+    let stdin_count = paths.iter().filter(|p| p.is_some_and(is_stdin_arg)).count();
     if stdin_count > 1 {
-        anyhow::bail!("only one input file may be \"stdin\" per invocation");
+        anyhow::bail!(
+            "only one input file may be the standard input (\"stdin\" or \"-\") per invocation"
+        );
     }
     Ok(())
 }
 
-/// Open a buffered reader for a file, or stdin when `infile` is `"stdin"`.
+/// Open a buffered reader for a file, or stdin when `infile` is `"stdin"` / `"-"`.
 ///
 /// The error names the path. Forty-odd call sites used to add their own
 /// "Failed to open reader for ..." context and the rest added none, so a
@@ -80,7 +111,7 @@ pub fn ensure_single_stdin(paths: &[Option<&str>]) -> anyhow::Result<()> {
 /// often as not. One message, generated here, is the only one.
 pub fn reader<P: AsRef<Path>>(infile: P) -> anyhow::Result<Box<dyn BufRead>> {
     let infile = infile.as_ref();
-    if infile.as_os_str() == "stdin" {
+    if is_stdin(infile.as_os_str()) {
         Ok(Box::new(BufReader::new(io::stdin())))
     } else {
         let file = File::open(infile)
@@ -89,12 +120,12 @@ pub fn reader<P: AsRef<Path>>(infile: P) -> anyhow::Result<Box<dyn BufRead>> {
     }
 }
 
-/// Open a writer for a file, or stdout when `outfile` is `"stdout"`.
+/// Open a writer for a file, or stdout when `outfile` is `"stdout"` / `"-"`.
 ///
 /// Reports the path on failure, for the same reason as [`reader`].
 pub fn writer<P: AsRef<Path>>(outfile: P) -> anyhow::Result<Box<dyn Write>> {
     let outfile = outfile.as_ref();
-    if outfile.as_os_str() == "stdout" {
+    if is_stdout(outfile.as_os_str()) {
         Ok(Box::new(io::stdout()))
     } else {
         let file = File::create(outfile)

@@ -12,10 +12,10 @@ pub fn make_subcommand() -> Command {
         .about("Calculates similarity/distance between vectors")
         .after_help(include_str!("../../../help/mat/from-vector.md"))
         .arg(crate::libs::args::pair_infiles_arg())
-        .arg(crate::libs::args::mode_arg(
+        .arg(crate::libs::args::method_arg(
             "euclid",
             &["euclid", "cosine", "jaccard"],
-            "Mode of calculation",
+            "How to score two vectors: euclid, cosine, or jaccard",
         ))
         .arg(
             Arg::new("binary")
@@ -36,9 +36,9 @@ pub fn make_subcommand() -> Command {
 
 /// Execute the from-vector command.
 pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
-    let opt_mode = args
-        .get_one::<String>("mode")
-        .context("missing required argument: mode")?;
+    let opt_method = args
+        .get_one::<String>("method")
+        .context("missing required argument: method")?;
 
     let is_bin = args.get_flag("binary");
     let is_sim = args.get_flag("sim");
@@ -52,7 +52,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         (false, true) => linalg::ScoreConversion::SimilarityToDissimilarity,
         (true, true) => linalg::ScoreConversion::DistanceToDissimilarity,
     };
-    let mut spec = linalg::VectorScoreSpec::new(opt_mode.parse()?);
+    let mut spec = linalg::VectorScoreSpec::new(opt_method.parse()?);
     spec.conversion = conversion;
 
     let opt_parallel = par::resolve_parallel(args)?;

@@ -7,8 +7,11 @@ pub fn make_subcommand() -> Command {
         .about("Constructs a phylogenetic tree using Neighbor-Joining")
         .after_help(include_str!("../../../help/clust/nj.md"))
         .arg(crate::libs::args::infile_arg_required_with_help(
-            "Input PHYLIP distance matrix file. [stdin] for standard input",
+            "Input distance matrix: PHYLIP (default) or pairwise TSV with --input-format pair. [stdin] for standard input",
         ))
+        .arg(crate::libs::args::matrix_input_format_arg())
+        .arg(crate::libs::args::same_arg("0.0"))
+        .arg(crate::libs::args::missing_arg("1.0"))
         .arg(crate::libs::args::outfile_arg())
 }
 /// Execute the nj command.
@@ -19,9 +22,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
     let outfile = crate::libs::args::get_outfile(args);
 
     // Load matrix
-    let matrix = necom::pairmat::NamedMatrix::from_relaxed_phylip_reader(
-        crate::libs::io::reader(infile)?,
-    )?;
+    let matrix = crate::libs::matrix::read_named_matrix(args, infile)?;
 
     // Build tree
     let tree = necom::clust::nj(&matrix)?;

@@ -18,7 +18,11 @@ Notes:
 * `start` must be at least `1` because the min cluster size must be greater than `0`.
 * `--deep-split` enables more aggressive splitting (default: off).
 * `--max-tree-height` sets the maximum joining height; if omitted, 99% of the tree height is used.
-* `--support <S>` treats edges with support `< S` as effectively infinite length.
+* `--support <S>` masks edges whose support is below `S` by setting their length to a finite
+  sentinel (`1e20`, not infinity). It is not a uniform filter here: the default cut height is 99%
+  of the maximum tree height, and the sentinel raises that maximum too, so the result may be
+  identical to the unfiltered one. Pass `--max-tree-height` to cut against a fixed height instead.
+  Nodes without a numeric support count as `100.0`.
 * The `--format` and `--rep` options are not available in scan mode.
 * The output `Group` column is labeled `dynamic-tree=<min-size>`.
 

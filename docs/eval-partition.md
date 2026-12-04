@@ -34,6 +34,20 @@ for `necom eval partition`. For command-line options and usage examples, see
 This design allows evaluation tools to exist independently of clustering algorithms, supporting
 clustering results from any source.
 
+## Input Formats
+
+`--partition-format` selects the layout of `p1` (default: `pair`). `--input-format` belongs to
+`mat`, where `pair` means a three-column score list; the partition reader has its own flag.
+
+| Value | Layout | Notes |
+| --- | --- | --- |
+| `pair` (default) | `representative<TAB>member`, one line per member | Extra columns are ignored with a warning, so a cluster-format file read as pair keeps only its first two members per line. |
+| `cluster` | One cluster per line, members separated by whitespace | The first member is the representative. This is the layout `clust` and `cut` write with `--format cluster`, so pass `--partition-format cluster` when feeding that output back. |
+| `long` | `Group<TAB>ClusterID<TAB>SampleID` | Batch output of `necom cut scan-simple` / `necom cut scan-dynamic`; one result row per `Group`. |
+
+`--other` is read with `--other-format`; when that option is omitted it follows `--partition-format` in
+single mode and defaults to `cluster` in batch mode.
+
 ## Input Validation
 
 `necom eval partition` validates inputs before computing metrics to avoid silent failures:
@@ -58,7 +72,7 @@ clustering results from any source.
   `davies_bouldin`.
 - **Coordinate-based internal evaluation**: `davies_bouldin`, `calinski_harabasz`, `pbm`,
   `ball_hall`, `xie_beni`, `wemmert_gancarski`.
-- **Batch mode** (`--input-format long`): one row per `Group`, with the `Group` column preserved as
+- **Batch mode** (`--partition-format long`): one row per `Group`, with the `Group` column preserved as
   the first column.
 - A metric that cannot be computed is emitted as `NA`, never as an invented number. This covers
   degenerate cases such as a partition with fewer than two clusters (`silhouette`, `dunn`,

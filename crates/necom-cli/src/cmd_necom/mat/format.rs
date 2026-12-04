@@ -7,7 +7,7 @@ pub fn make_subcommand() -> Command {
         .about("Converts between different PHYLIP matrix formats")
         .after_help(include_str!("../../../help/mat/format.md"))
         .arg(crate::libs::args::infile_arg_required_with_help(
-            "Input PHYLIP matrix or pairwise TSV file",
+            "Input matrix: PHYLIP (default) or pairwise TSV with --input-format pair",
         ))
         .arg(crate::libs::args::mat_format_arg())
         .arg(crate::libs::args::matrix_input_format_arg())

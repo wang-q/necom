@@ -11,7 +11,7 @@ Notes:
 * For unnamed internal nodes, use `--lca` with two or more comma-separated names, e.g. `--lca A,B` or `--lca A,B,C`.
 * Use `--string` / `-s` to add a free-form string stored under the `string` property.
 * Visualization options:
-    * `--color`, `--label`, and `--comment-text` (`--comment`) each take one argument.
+    * `--color`, `--label`, and `--comment-text` each take one argument.
     * `--dot`, `--bar`, `--rec`, and `--tri` take zero or one argument. When no value is supplied they use their default color (see below); any other value is passed through as the color directly.
 * Defaults when no color is given:
     * `--dot` / `--bar`: `black`
@@ -36,7 +36,7 @@ Notes:
     * `ElectricBlue` (142,236,245)
     * `Aquamarine` (152,245,225)
     * `Celadon` (185,251,192)
-* `--remove` / `-r` <REGEX> scans all nodes and removes whole property entries whose serialized `key=value` (or bare `key`) matches the regex.
+* `--remove` / `-R` <REGEX> scans all nodes and removes whole property entries whose serialized `key=value` (or bare `key`) matches the regex.
 
 Examples:
 

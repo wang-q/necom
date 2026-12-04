@@ -12,6 +12,7 @@
 - [Evaluation](eval.md)
 - [Partition Evaluation Deep Dive](eval-partition.md)
 - [Pipelines](pl.md)
+- [Command-Line Conventions](cli.md)
 - [File Formats](formats.md)
 
 # Library

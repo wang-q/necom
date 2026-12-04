@@ -33,6 +33,7 @@ Notes:
 
 * `strict` mode truncates names to 10 bytes and formats distances to 6 decimal places, which can cause precision loss.
 * If truncation would make two names identical, `strict` mode fails with an error instead of writing ambiguous rows; use `full` or `lower` for such names.
+* `--matrix-format` selects the layout; `--input-format` selects how the input is read (PHYLIP or pair TSV). The two are separate because a `pair` file has no layout of its own.
 * `full` and `lower` preserve original names without truncation.
 * `full` and `lower` preserve distance values as-is; `strict` may round them to 6 decimal places.
 
@@ -42,7 +43,7 @@ Examples:
    `necom mat format input.phy -o output.phy`
 
 2. Create a lower-triangular matrix
-   `necom mat format input.phy --format lower -o output.phy`
+   `necom mat format input.phy --matrix-format lower -o output.phy`
 
 3. Create a strict PHYLIP matrix
-   `necom mat format input.phy --format strict -o output.phy`
+   `necom mat format input.phy --matrix-format strict -o output.phy`

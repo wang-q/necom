@@ -152,7 +152,7 @@ fn command_comment() {
 
     // 2. Run necom nwk comment stdin ... --dot with input from step 1
     let (stdout, _) = NecomCmd::new()
-        .args(&["nwk", "comment", "stdin", "-l", "A,B", "--dot"])
+        .args(&["nwk", "comment", "stdin", "--lca", "A,B", "--dot"])
         .stdin(color_stdout)
         .run();
 
@@ -204,6 +204,34 @@ fn command_to_dot() {
     assert!(stdout.contains("node [shape=box];"));
     assert!(stdout.contains("Hominidae"));
     assert!(stdout.contains("->"));
+}
+
+#[test]
+fn command_to_dot_takes_first_tree_and_warns() {
+    // One DOT file holds one graph: a second tree used to be appended as a
+    // second `digraph`, which Graphviz rejects or silently truncates.
+    let (stdout, stderr) = NecomCmd::new()
+        .args(&["nwk", "to-dot", "stdin"])
+        .stdin("(A,B);\n(C,D);\n")
+        .run();
+
+    assert_eq!(
+        stdout.matches("digraph").count(),
+        1,
+        "expected one graph, got: {}",
+        stdout
+    );
+    assert!(stdout.contains("\"A\""), "first tree expected: {}", stdout);
+    assert!(
+        !stdout.contains("\"C\""),
+        "second tree must be dropped: {}",
+        stdout
+    );
+    assert!(
+        stderr.contains("only the first will be processed"),
+        "expected a multi-tree warning, got: {}",
+        stderr
+    );
 }
 
 #[test]
@@ -417,14 +445,24 @@ fn command_to_tex_style_short_flag_and_alias() {
         ])
         .run();
     let (stdout_short, _) = NecomCmd::new()
-        .args(&["nwk", "to-tex", "tests/newick/hg38.7way.nwk", "-s"])
+        .args(&[
+            "nwk",
+            "to-tex",
+            "tests/newick/hg38.7way.nwk",
+            "--no-default-style",
+        ])
         .run();
     assert_eq!(stdout_long, stdout_short);
     assert!(stdout_short.contains("Fira Sans"));
     assert!(!stdout_short.contains("NotoSans"));
 
     let (stdout_alias, _) = NecomCmd::new()
-        .args(&["nwk", "to-tex", "tests/newick/hg38.7way.nwk", "--style"])
+        .args(&[
+            "nwk",
+            "to-tex",
+            "tests/newick/hg38.7way.nwk",
+            "--no-default-style",
+        ])
         .run();
     assert_eq!(stdout_long, stdout_alias);
 }

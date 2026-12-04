@@ -9,12 +9,12 @@ pub fn make_subcommand() -> Command {
         .after_help(include_str!("../../../help/nwk/replace.md"))
         .arg(crate::libs::args::infile_arg_required())
         .arg(crate::libs::args::replace_tsv_arg())
-        .arg(crate::libs::args::internal_arg())
-        .arg(crate::libs::args::leaf_arg())
-        .arg(crate::libs::args::mode_arg(
+        .arg(crate::libs::args::no_internal_arg())
+        .arg(crate::libs::args::no_leaf_arg())
+        .arg(crate::libs::args::method_arg(
             "label",
             &["label", "taxid", "species", "asis"],
-            "Where we place the replaces",
+            "Where the replacement is placed: label, taxid, species, or asis (see Notes)",
         ))
         .arg(crate::libs::args::outfile_arg())
 }
@@ -28,19 +28,19 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
         Some(infile.as_str()),
         args.get_one::<String>("replace_tsv").map(String::as_str),
     ])?;
-    let mode = args
-        .get_one::<String>("mode")
-        .ok_or_else(|| anyhow::anyhow!("missing required argument: mode"))?;
-    let annotation_mode = match mode.as_str() {
+    let method = args
+        .get_one::<String>("method")
+        .ok_or_else(|| anyhow::anyhow!("missing required argument: method"))?;
+    let annotation_mode = match method.as_str() {
         "label" => AnnotationMode::Label,
         "taxid" => AnnotationMode::TaxId,
         "species" => AnnotationMode::Species,
         "asis" => AnnotationMode::AsIs,
-        other => anyhow::bail!("unknown property mode: {}", other),
+        other => anyhow::bail!("unknown property method: {}", other),
     };
 
-    let skip_internal = args.get_flag("internal");
-    let skip_leaf = args.get_flag("leaf");
+    let skip_internal = args.get_flag("no_internal");
+    let skip_leaf = args.get_flag("no_leaf");
 
     let rfile = args
         .get_one::<String>("replace_tsv")

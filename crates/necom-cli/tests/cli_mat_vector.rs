@@ -19,7 +19,7 @@ fn command_mat_from_vector() {
             "mat",
             "from-vector",
             fixture("vector.tsv").to_str().unwrap(),
-            "--mode",
+            "--method",
             "jaccard",
             "--binary",
         ])
@@ -46,7 +46,7 @@ fn command_mat_from_vector_cross_compare() {
             "from-vector",
             tmp1.path().to_str().unwrap(),
             tmp2.path().to_str().unwrap(),
-            "--mode",
+            "--method",
             "jaccard",
             "--binary",
         ])
@@ -67,7 +67,7 @@ fn command_mat_from_vector_length_mismatch() {
     let path = tmp.path().to_str().unwrap().to_string();
 
     let (_, stderr) = NecomCmd::new()
-        .args(&["mat", "from-vector", &path, "--mode", "euclid"])
+        .args(&["mat", "from-vector", &path, "--method", "euclid"])
         .run_fail();
 
     assert!(
@@ -87,7 +87,7 @@ fn command_mat_from_vector_parallel_zero() {
             "mat",
             "from-vector",
             path,
-            "--mode",
+            "--method",
             "jaccard",
             "--binary",
             "-p",
@@ -112,7 +112,7 @@ fn command_mat_from_vector_parallel_two() {
             "mat",
             "from-vector",
             path,
-            "--mode",
+            "--method",
             "jaccard",
             "--binary",
             "-p",
@@ -125,7 +125,7 @@ fn command_mat_from_vector_parallel_two() {
             "mat",
             "from-vector",
             path,
-            "--mode",
+            "--method",
             "jaccard",
             "--binary",
             "-p",
@@ -155,7 +155,7 @@ fn command_mat_from_vector_bad_outfile() {
             "mat",
             "from-vector",
             path,
-            "--mode",
+            "--method",
             "jaccard",
             "--binary",
             "-o",

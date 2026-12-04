@@ -21,7 +21,9 @@ command (see [`docs/cut.md`](cut.md)).
 ### Input by command type
 
 - **Tree-building commands** (`hier`, `nj`, `upgma`): accept a PHYLIP distance matrix (strict or
-  relaxed). Smaller values mean higher similarity.
+  relaxed) by default, or a pairwise distance list (`name1\tname2\tdist`) with
+  `--input-format pair` plus `--same` / `--missing` for the diagonal and absent pairs. Smaller
+  values mean higher similarity.
 - **Flat clustering commands**:
     - `mcl` and `cc`: accept pairwise **similarities** in TSV format (`name1\tname2\tscore`);
       higher is better.
@@ -135,7 +137,7 @@ Tree-building commands always output a Newick tree.
       `DBIndex`.
     - With `--opt-eps`: a clustering partition in `cluster` or `pair` format, using the same
       conventions as `necom clust dbscan`.
-- **Required**: `--scan <start,end,step>`.
+- **Required**: `--range <start,end,step>` (the same flag as `necom cut scan-*`).
 - **Options**:
     - `--min-points <N>` or `--min-pct <P>`: same semantics as `necom clust dbscan`.
     - `--opt-eps {silhouette|max-clusters|min-noise}`: select the best `eps` and output its
@@ -150,7 +152,7 @@ Tree-building commands always output a Newick tree.
   printed as `NA`.
 - **Performance**: Scanning costs `steps × O(N²)`; reduce the range or step count for large
   matrices.
-- **Note**: The explicit `end` value of `--scan` is always included, even if the step size does not
+- **Note**: The explicit `end` value of `--range` is always included, even if the step size does not
   divide the interval evenly, and a range is rejected before any clustering runs when it would exceed
   the scan cap.
 
@@ -165,7 +167,8 @@ Tree-building commands always output a Newick tree.
 - **Use cases**: Phylogenetic analysis assuming a **molecular clock** (ultrametric).
 - **Advantages**: Produces a hierarchical structure with branch heights carrying clear distance
   meaning.
-- **Input**: PHYLIP distance matrix (strict or relaxed).
+- **Input**: PHYLIP distance matrix (strict or relaxed), or a pairwise distance list with
+  `--input-format pair`.
 - **Output**: Newick tree.
 - **Note**: For input that violates the ultrametric assumption, branch lengths are clamped to 0 so
   the output remains a valid Newick tree.
@@ -181,7 +184,8 @@ Tree-building commands always output a Newick tree.
 - **Use cases**: General additive distances (no molecular-clock assumption); evolutionary tree
   construction.
 - **Advantages**: Fast; robust to different evolutionary rates.
-- **Input**: PHYLIP distance matrix (strict or relaxed).
+- **Input**: PHYLIP distance matrix (strict or relaxed), or a pairwise distance list with
+  `--input-format pair`.
 - **Output**: Newick tree rooted at the midpoint of the final edge.
 - **Note**: For non-additive distances, negative branch lengths are clamped to 0 so the output
   remains a valid Newick tree.
@@ -202,7 +206,8 @@ Tree-building commands always output a Newick tree.
   groupings at different granularities.
 - **Advantages**: Supports multiple linkage methods; the default NN-chain implementation achieves
   $O(N^2)$ time for reducible methods.
-- **Input**: PHYLIP distance matrix (strict or relaxed).
+- **Input**: PHYLIP distance matrix (strict or relaxed), or a pairwise distance list with
+  `--input-format pair`.
 - **Output**: Newick tree.
 - **Details**: [Hierarchical Clustering Details](#hierarchical-clustering-details)
 
@@ -477,7 +482,7 @@ necom clust hier matrix.phy --method ward > tree.nwk
 # 2. Scan thresholds, save to a file, and evaluate internal metrics (Silhouette)
 # necom cut scan-simple outputs a long table; write it to a file for eval partition
 necom cut scan-simple tree.nwk --height --range 0,1.0,0.05 > partitions.tsv
-necom eval partition partitions.tsv --input-format long --matrix matrix.phy > evaluation.tsv
+necom eval partition partitions.tsv --partition-format long --matrix matrix.phy > evaluation.tsv
 
 # 3. Analyze evaluation.tsv to choose the best threshold (e.g., maximum Silhouette)
 # Assume the best threshold is 0.45
