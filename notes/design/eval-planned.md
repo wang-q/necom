@@ -8,7 +8,7 @@
 > **代码现状订正（2026-07）**：本文档已根据 `src/` 实际代码核对。关键订正：
 > `compute_avg_clade_distances` 实际位于 `phylo/tree/balance.rs`（`stat.rs` 仅 re-export）；
 > 代码库**不存在**簇内最大两两距离（`max_clade`）的 O(N) 算法，`stat.rs::diameter` 为全树双 BFS；
-> `get_distance`/`node_distance` 位于 `query.rs`，`distance.rs` 是 CLI 输出辅助。详见 §5。
+> `distance`/`node_distance` 位于 `query.rs`，`distance.rs` 是 CLI 输出辅助。详见 §5。
 
 ## 1. 背景与动机
 
@@ -148,7 +148,7 @@ necom eval <subcommand>
 *无需外部信息，仅基于输入树的边长和拓扑。*
 
 设树上任意两个叶子的距离为 `d(x, y)`，由 [query.rs](../../crates/necom/src/phylo/tree/query.rs)
-`get_distance` 或 [query.rs](../../crates/necom/src/phylo/tree/query.rs)`node_distance` 计算。
+`distance` 或 [query.rs](../../crates/necom/src/phylo/tree/query.rs)`node_distance` 计算。
 
 **关键复杂度约束 — clade vs 任意 partition**：
 
@@ -348,13 +348,13 @@ necom eval tree tree.nwk --dist matrix.phy --metrics cophenet > fit.tsv
   `compute_avg_clade_distances`（[balance.rs](../../crates/necom/src/phylo/tree/balance.rs)）
   的 O(N) 自底向上聚合，`stat.rs` 仅 re-export。当前唯一消费者是
   [cut/clade.rs](../../crates/necom/src/cut/clade.rs)（即 `necom cut` 的底层）。
-- **`phylo/tree/query.rs`**：叶子间距离（`get_distance`/`node_distance`，
+- **`phylo/tree/query.rs`**：叶子间距离（`distance`/`node_distance`，
   [query.rs](../../crates/necom/src/phylo/tree/query.rs)）、LCA、`is_monophyletic`/
   `is_clade`（[query.rs](../../crates/necom/src/phylo/tree/query.rs)）。
 - **`phylo/tree/stat.rs`**：树统计（`diameter` 全树双 BFS、`compute_node_heights`、
   `TreeSummary` 等）。**注意**：`stat.rs::diameter` 不是簇内直径。
 - **`phylo/tree/distance.rs`**：CLI 输出辅助（`dist_root`/`dist_pairwise`/`dist_phylip` 等），
-  **不是**叶子间距离 API。早期草案将其与 `Tree::get_distance` 混淆，已订正。
+  **不是**叶子间距离 API。早期草案将其与 `Tree::distance` 混淆，已订正。
 - **`feature.rs`**：`FeatureVector` 基础设施，供基于坐标的指标复用。
 
 ### 5.1 实现备注（`eval tree`）
@@ -386,7 +386,7 @@ necom eval tree tree.nwk --dist matrix.phy --metrics cophenet > fit.tsv
   `TreeDistance::new(tree)` 包装 `Tree::node_distance` 并实现 `DistanceMatrix` trait。现有实现已遵循
   sklearn 单例 `s(x)=0` 约定。`--samples` 采样为 Phase 1 新增工作。
 - **`tree_medoid`**：[query.rs](../../crates/necom/src/phylo/tree/query.rs) 提供
-  `tree_medoid(tree, ids) -> Option<usize>`，O(N²) 调用 `get_distance`。已被 `necom cut --rep medoid`
+  `tree_medoid(tree, ids) -> Option<usize>`，O(N²) 调用 `distance`。已被 `necom cut --rep medoid`
   复用（通过 [cut/partition.rs](../../crates/necom/src/cut/partition.rs)`find_representative`）。
   `eval tree` 可进一步复用于 representative 选择或 Medoid-based 聚类评估。
 - **性能策略**：

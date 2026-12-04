@@ -169,20 +169,20 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 
 - **依赖声明**：`[workspace.dependencies]` 只是版本表，条目要经 `foo.workspace = true` 才进入某个 crate 的依赖图。只有**两个以上 crate 都声明**的依赖放这里（如 `log`、`tempfile`），只被一个 crate 用的直接写在该 crate 的 `[dependencies]` 里——否则读依赖要翻两个文件。改完用 `cargo tree -p <crate> --depth 1` 复核归属。
 - **`crates/necom/`** — 核心算法库。
-  - **`src/lib.rs`** — 库入口，声明 `pub mod clust / cut / error / eval / feature / linalg / pairmat / phylo / scan;`。下游直接 `use necom::clust::...`。`clust` / `cut` / `eval` / `pairmat` / `phylo::tree` 的**子模块私有**，公开符号只在根 re-export（`cut::scan` 是唯一例外，按模块 doc 声明保留深路径；`MAX_SCAN_STEPS` 定义在 `necom::scan`，`cut::scan` 只是兼容 re-export）。`scan` 是顶层模块，不依赖 `cut` / `clust`——`clust` 反向依赖 `cut` 的环就是靠它断掉的。
+  - **`src/lib.rs`** — 库入口，声明 `pub mod clust / cut / error / eval / feature / linalg / pairmat / phylo / scan;`。下游直接 `use necom::clust::...`。`clust` / `cut` / `eval` / `pairmat` 的**子模块私有**，公开符号只在根 re-export（`cut::scan` 是唯一例外，按模块 doc 声明保留深路径；`MAX_SCAN_STEPS` 定义在 `necom::scan`，`cut::scan` 只是兼容 re-export）。`phylo` 与 `phylo::tree` 的子模块反过来是**公开 API**——`tree/mod.rs` 的模块 doc 明确承诺不会在没有弃用窗口的情况下转私有，CLI 也直接调 `phylo::tree::ops::…`；`phylo` 里唯一的私有子模块是 `split`，只在根 re-export `Split`。`scan` 是顶层模块，不依赖 `cut` / `clust`——`clust` 反向依赖 `cut` 的环就是靠它断掉的。
   - **`src/` 下的模块** — 库的全部实现，没有中间层目录；新增模块要同时加进 `lib.rs` 的 `pub mod` 列表与 crate 文档的模块表：
-    - **`clust/`** — 聚类与建树。`hier.rs`（NN-chain 层次聚类）、`dbscan.rs`、`mcl.rs`、`k_medoids.rs` + `medoid.rs`、`nj.rs`、`upgma.rs`、`format.rs`；`mod.rs` 里的 `connected_components` 实现 `cc`。
+    - **`clust/`** — 聚类与建树。`hier.rs`（NN-chain 层次聚类）、`dbscan.rs`、`scan_dbscan.rs`（`scan-dbscan` 的 eps 扫描与指标表）、`mcl.rs`、`k_medoids.rs` + `medoid.rs`、`nj.rs`、`upgma.rs`、`format.rs`；`mod.rs` 里的 `connected_components` 实现 `cc`。
     - **`cut/`** — 树切分。`method.rs`（`Method` 与名称表）、`simple.rs`、`dynamic.rs`、`hybrid.rs`、`scan.rs`、`inconsistent.rs`、`clade.rs`、`link.rs`、`partition.rs`（分区表示与输出）。
     - **`error.rs`** — 全库唯一的 `Error` 与 `Result<T>`，由 `lib.rs` 在根 re-export；公开函数只返回它，错误用具体变体构造，不拼字符串（`phylo/error.rs` 的 `TreeError` 是唯一的底层语法错误类型，经 `Error::Parse` 上抛）。
     - **`eval/`** — 评估指标。`pairwise.rs`（`evaluate` / `Metrics`：ARI、AMI、V-Measure）、`distance.rs`（silhouette、dunn、c-index、gamma、tau）、`coordinates.rs`（Davies-Bouldin、Calinski-Harabasz、PBM、Xie-Beni、Wemmert-Gancarski）、`partition.rs`（分区加载与格式）、`format.rs`（指标名与行输出）。
-    - **`phylo/`** — 系统发育核心。`node.rs` / `parser.rs`（Newick）/ `error.rs` / `taxonomy.rs` / `cmp.rs`（`TreeComparison`，Robinson-Foulds 等）；`tree/` 下 `ops.rs` / `algo.rs`（节点操作与算法）、`traversal.rs` / `query.rs`（遍历与 LCA/路径/距离/单系性）、`stat.rs` / `balance.rs` / `distance.rs` / `support.rs`、`io/`（`newick.rs`、`dot.rs`、`svg.rs`、`forest.rs`、`visual.rs`、`util.rs`）。
+    - **`phylo/`** — 系统发育核心。`node.rs` / `parser.rs`（Newick）/ `error.rs` / `taxonomy.rs` / `condense.rs`（分类学压缩，`pl condense` 的库侧）/ `cmp.rs`（`TreeComparison`，Robinson-Foulds 等）/ `split.rs`（`Split` 二分划分；模块私有，仅在根 re-export）；`tree/` 下 `ops.rs` / `algo.rs`（节点操作与算法）、`traversal.rs` / `query.rs`（遍历与 LCA/路径/距离/单系性）、`stat.rs` / `balance.rs` / `distance.rs` / `support.rs`、`io/`（`newick.rs`、`dot.rs`、`svg.rs`、`forest.rs`、`visual.rs`、`util.rs`）。
     - **`pairmat/`** — 配对距离矩阵。`named.rs`（`NamedMatrix`）、`condensed.rs`、`output.rs`、`scoring.rs`、`transform.rs`。
     - **`feature.rs`** — `FeatureVector`，`mat from-vector` 与 `eval` 坐标指标共用的输入类型。
     - **`linalg.rs`** — 线性代数与距离辅助。
 - **`crates/necom-cli/`** — 命令行工具。
   - **`src/necom.rs`** — bin 入口（`[[bin]] name = "necom"`），负责 `clap` 解析与分发。
   - **`src/cmd_necom/`** — 命令实现：`clust`、`cut`、`eval`、`mat`、`nwk`、`pl`，每个文件只做参数解析 → 调用库 → 输出。
-  - **`src/libs/`** — CLI 内部的共享工具，不属任何命令族：`args.rs`（跨子命令的 `clap::Arg` 构建器）、`io.rs`（用户路径与 `"stdin"` / `"stdout"` 到流的转换）、`par.rs`（写线程 + rayon 池 + 成对迭代，`mat from-vector` 用）、`err.rs`（`anyhow::Error` → `necom::Error` 的唯一转换点，给要求回调返回 typed error 的库入口用）、`paths.rs`（路径工具）。依赖 `rayon` / `crossbeam-channel`，不进 `crates/necom/`。
+  - **`src/libs/`** — CLI 内部的共享工具，不属任何命令族：`args.rs`（跨子命令的 `clap::Arg` 构建器）、`io.rs`（用户路径与 `"stdin"` / `"stdout"` 到流的转换）、`matrix.rs`（`mat` 四个命令的 PHYLIP / pair 输入分派，及被忽略 flag 的警告）、`par.rs`（写线程 + rayon 池 + 成对迭代，`mat from-vector` 用）、`err.rs`（`anyhow::Error` → `necom::Error` 的唯一转换点，给要求回调返回 typed error 的库入口用）、`paths.rs`（路径工具）。`par.rs` 依赖 `rayon` / `crossbeam-channel`，不进 `crates/necom/`。
   - **`src/assets/template.tex`** — `nwk to-tex` 的 LaTeX 模板。
   - **`help/`** — 每个子命令的 `--help` after_help 文本（`include_str!` 内嵌）。**唯一手写源**，随 crate 一起发布；`docs/help/` 是构建时生成的镜像。
   - **`tests/`** — 集成测试与测试数据。

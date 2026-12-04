@@ -40,17 +40,23 @@ crates/necom/src/phylo/
 │   ├── algo.rs         # 高级算法 (Sort, etc.)
 │   └── tests.rs        # 内部集成测试
 ├── cmp.rs              # 树比较 (RF, WRF, KF 距离)
+├── condense.rs         # 分类学驱动的树压缩 (pl condense 的库侧实现)
 ├── parser.rs           # Newick 解析器 (基于 Nom)
+├── split.rs            # 二分划分 (Split；模块私有，仅在根 re-export)
+├── taxonomy.rs         # 分类学表格解析 (read_taxonomy / TaxonomyTable)
 └── error.rs            # 错误定义 (TreeError)
 ```
 
 ### 1.2 核心数据结构
 
-采用**Arena (Vector-backed)**模式：所有节点存储在 `Vec<Node>` 中，使用 `usize` 索引代替指针。
+采用**Arena (Vector-backed)**模式：所有节点存储在 `Vec<Node>` 中，用包装了下标的 `NodeId` 代替指针。
 
 ```rust
 // crates/necom/src/phylo/node.rs
-pub type NodeId = usize;
+// `NodeId` 是包装 arena 下标的 newtype：没有 `From<usize>`，只能由树发放
+// （`add_node` / `node_by_name` …），读回下标用 `NodeId::index()`。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct NodeId(usize);
 
 pub struct Node {
     // 字段均为 pub(crate)：外部通过 id()/parent()/children()/name()/length() 等读取，
@@ -76,7 +82,7 @@ pub struct Tree {
 ### 1.3 设计特点
 
 - **Arena 内存布局**: 节点紧凑存储在 `Vec` 中，缓存局部性好。
-- **索引引用**: 通过 `NodeId` (usize) 维护关系，避免 Rust 所有权问题。
+- **索引引用**: 通过 `NodeId`（包装 `usize` 下标的 newtype）维护关系，避免 Rust 所有权问题；newtype 让它不会和叶子下标、行号、cluster id 混用。
 - **邻接表**: 每个节点直接持有 `Vec<NodeId>` 子节点列表，遍历快速。
 - **NHX 支持**: 注释解析为 `BTreeMap<String, String>`，原生支持 NHX 格式键值对。
 - **注释限制**: 普通 `[...]` 注释支持嵌套方括号与 `\]` 转义；首个未转义且未嵌套的 `]`
@@ -116,10 +122,10 @@ graph TD
 graph LR
     Input[Newick string/file] -->|Tree::from_newick_multi| Parser[parser.rs<br/>parse_subtree / label / length / comment]
     Parser -->|构建 arena| Tree[Tree<br/>Vec&lt;Node&gt; + root]
-    Tree -->|reroot_at / prune / collapse| Ops[tree/ops.rs]
-    Tree -->|get_lca / get_distance / is_monophyletic| Query[tree/query.rs]
+    Tree -->|reroot_at / prune_where / collapse_node| Ops[tree/ops.rs]
+    Tree -->|lca / distance / is_monophyletic| Query[tree/query.rs]
     Tree -->|robinson_foulds / weighted_robinson_foulds / kuhner_felsenstein| Cmp[phylo/cmp.rs]
-    Tree -->|compute_all_bitsets / count_clades / annotate_support| Support[tree/support.rs]
+    Tree -->|build_leaf_map / count_clades / annotate_support| Support[tree/support.rs]
     Tree -->|tree_summary / cherries / sackin / colless| Stat[tree/stat.rs + balance.rs]
     Tree -->|to_newick / to_newick_with_format| Newick[tree/io/newick.rs]
     Tree -->|to_svg| SVG[tree/io/svg.rs]
@@ -264,34 +270,36 @@ graph LR
 - **树结构**:
     - `Tree::new()`: 创建空树。
     - `Tree::add_node()`, `Tree::add_child()`: 构建树结构。
-    - `Tree::get_node()`, `Tree::get_root()`: 访问节点。
+    - `Tree::node()`, `Tree::root()`: 访问节点。
     - `Tree::len()`: 节点总数（每次 O(n) 统计非软删除节点）。
 - **解析**:
     - `Tree::from_newick()`: 解析 Newick 字符串 (支持引号、注释、科学计数法)。
-    - `Tree::from_file()`: 从文件读取并解析 Newick。
+    - `Tree::from_reader()` / `Tree::from_file()`: 读取全部树，返回 `Vec<Tree>`。
+    - `Tree::from_reader_single()`: 要求恰好一棵树；`from_reader_allow_empty()`: 空输入算零棵树。
 - **序列化**:
     - `to_newick()`: 紧凑格式输出 (Tree 方法)。
     - `to_newick_with_format()`: 支持缩进的格式化输出 (Tree 方法)。
     - `to_newick_subtree()`: 序列化指定子树 (既是 Tree 方法，也通过 `io::to_newick_subtree()` 暴露)。
-    - `to_dot()`: 输出 Graphviz DOT 格式 (Tree 方法)。
-    - `to_svg()`: 输出 SVG 矢量图格式 (Tree 方法)。
-    - `to_forest()`: 输出 LaTeX Forest 代码 (自由函数，通过 `io::to_forest()` 调用)。
+    - `to_dot()`: 输出 Graphviz DOT 格式 (Tree 方法与 `tree::to_dot()` 自由函数)。
+    - `to_svg()`: 输出 SVG 矢量图格式 (Tree 方法收 `SvgOptions`，自由函数 `tree::to_svg()` 同签名)。
+    - `to_forest()`: 输出 LaTeX Forest 代码 (Tree 方法收页面高度，自由函数 `tree::to_forest(tree, height)`)。
 - **遍历**:
-    - `preorder`, `postorder`: 深度优先遍历，返回 `Vec<NodeId>`。
-    - `levelorder`: 广度优先遍历，返回 `Vec<NodeId>`。
+    - `preorder(start)`, `postorder(start)`: 从 `start` 深度优先遍历，返回 `Vec<NodeId>`；`start` 可以是任意节点，不限根。
+    - `levelorder(start)`: 广度优先遍历，返回 `Vec<NodeId>`。
 - **查询**:
-    - `get_leaves()`: 获取所有叶子节点。
-    - `get_path_from_root()`: 获取根到节点的路径。
-    - `get_common_ancestor()` (LCA): 两个节点的最近公共祖先。
-    - `get_lca()`: 多个节点的最近公共祖先（`&[NodeId]`），`nwk --lca` 的多名字支持使用它。
-    - `get_distance()`: 计算节点间距离 (加权/拓扑)。
-    - `node_distance()`: 计算节点间距离；单位按整棵树一次性决定（见上文 `has_branch_lengths`），
-      同一棵树里不会出现部分加权、部分拓扑的情况。缺失长度的边按 `0.0` 参与加权。
-    - `get_subtree()`: 获取子树节点集合。
-    - `find_nodes()`, `get_node_by_name()`: 查找节点。
-    - 按名查找以第一次出现为准；存在重复节点名时，`get_node_by_name` 返回第一个匹配，`get_name_id`/
+    - `leaves()`: 获取所有叶子节点；`leaf_names()`: 叶子名（未命名者为 `None`）。
+    - `path_from_root()`: 获取根到节点的路径（节点不可达时报错）。
+    - `common_ancestor(a, b)` (LCA): 两个节点的最近公共祖先。
+    - `lca(&[NodeId])`: 多个节点的最近公共祖先，`nwk --lca` 的多名字支持使用它。
+    - `distance()`: 计算节点间距离，返回 `(加权距离, 拓扑距离)`；缺失长度按 `0.0` 参与加权。
+    - `node_distance()`: 只返回距离；单位按整棵树一次性决定（见上文 `has_branch_lengths`），
+      同一棵树里不会出现部分加权、部分拓扑的情况。循环里改用 `node_distance_in(.., Weighting)`，
+      先 `Weighting::for_tree` 选一次单位再复用。
+    - `subtree()`: 获取子树节点集合；`extract_subtree()`: 取出为独立 `Tree`。
+    - `find_nodes(predicate)`, `node_by_name()`: 查找节点。
+    - 按名查找以第一次出现为准；存在重复节点名时，`node_by_name` 返回第一个匹配，`name_id()` /
       `BTreeMap` likewise 记录第一个匹配的 ID。
-    - `get_height()`: 计算节点高度 (到最远叶子的距离)。
+    - `height(id, Weighting)`: 计算节点高度 (到最远叶子的距离)。
     - `is_monophyletic()`: 判断是否为单系群（数学定义：空集返回 false，单个节点返回 true）。
     - `is_clade()`: 判断是否为演化支；要求至少两个节点且构成单系群。
 - **修改**:
@@ -299,7 +307,9 @@ graph LR
     - `prune_where()`: 剪枝 (删除匹配节点及其子孙)。
     - `algo::prune_nodes()`: 批量删除节点并清理后续产生的叶子内部节点与 degree-2 节点；返回前自动
       `compact()`，外部 `NodeId` 失效。
-    - `remove_node()`: 软删除单个节点。
+    - `remove_node()`: 删除该节点**及其整棵子树**（只打软删除标记）。
+    - `detach_node()`: 把该节点连同子树从父节点摘下，不删除；子树仍在 arena 里，
+      `len()` 仍计入，但从根遍历不到。
     - `collapse_node()`: 压缩节点 (合并边长)。
     - `compact()`: 物理删除软删除节点并重构树；调用后所有外部持有的 `NodeId` 均失效。
     - `algo::optimal_leaf_order()`: 最优叶子排序 (OLO, Bar-Joseph et al. 2001)，基于距离矩阵动态规划
@@ -308,15 +318,14 @@ graph LR
 ### 统计与计算
 
 - `is_binary()`: 检查是否为二叉树。
-- `get_leaf_names()`: 获取所有叶子节点的名称列表。
-- `get_splits()`: 获取树的二分 (Bipartitions/Splits) 集合，是计算 RF 距离的基础。
-- `diameter()`: 树的直径 (最远叶子间距离)。
-- `robinson_foulds()`: 计算两棵树的 Robinson-Foulds 距离 (拓扑差异)。
-- `weighted_robinson_foulds()`: 加权 RF 距离。
-- `kuhner_felsenstein()`: Kuhner-Felsenstein 距离。
-- `cherries()` (自由函数，`balance.rs`/`stat.rs`): 计算 Cherry 数量。
-- `colless()` (自由函数，`balance.rs`/`stat.rs`): Colless 平衡指数。
-- `sackin()` (自由函数，`balance.rs`/`stat.rs`): Sackin 平衡指数。
+- `TreeComparison::splits(&leaf_map)`: 获取树的二分 (Bipartitions/Splits) 集合，是计算 RF 距离的基础。
+- `diameter()`: 树的直径，等价于 `diameter_weighted()`；按边数算用 `diameter_unweighted()`。
+- `TreeComparison::robinson_foulds()`: 计算两棵树的 Robinson-Foulds 距离 (拓扑差异)。
+- `TreeComparison::weighted_robinson_foulds()`: 加权 RF 距离。
+- `TreeComparison::kuhner_felsenstein()`: Kuhner-Felsenstein 距离。
+- `cherries()` (自由函数，`balance.rs` 实现、`stat.rs` 转发): 计算 Cherry 数量。
+- `colless()` (同上): Colless 平衡指数。
+- `sackin()` (同上): Sackin 平衡指数。
 
 ### 未实现
 

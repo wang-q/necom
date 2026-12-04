@@ -7,112 +7,91 @@ Each entry gives the new contract; the full surface is in `docs/library.md`.
 
 ### Breaking Changes
 
-*   `NodeId` is a newtype over the arena index (`id.index()`), with no
-    `From<usize>`.
-*   Accessors lost the `get_` prefix (`Tree::root`, `leaf_names`,
-    `NamedMatrix::index_of`, ...), return `Option` when they can find nothing,
-    and return borrowed slices (`names`, `diags`). `MatrixView::get` / `get_or`
-    and `NamedMatrix::get_by_name` keep theirs.
-*   Flags that select a computation are enums (`Weighting`, `SortOrder`); flags
-    that switch one behaviour stay `bool`. Option groups are structs or typed
-    enums (`StripTopology`, `SvgOptions`, `TransformSpec`, `ClusterFormat`,
-    `VectorScoreSpec`), and every public enum and option struct is
-    `#[non_exhaustive]`.
-*   Output order is part of the contract: `Partition::assignment` /
-    `clusters`, `Coordinates::data`, and the `compute_*` helpers return
-    `BTreeMap`.
-*   `Node` and `Partition` are read-only from outside; mutation goes through
-    `Tree::set_node_*` and `Partition::from_assignment`.
-*   `remove_node` always deletes the subtree (`Tree::detach_node` detaches it),
-    and `DistanceMatrix` requires `Send + Sync`.
-*   Fallible functions return `necom::Result<T>` over one `#[non_exhaustive]`
-    `necom::Error` instead of `anyhow::Error`: `Display` is the whole report,
-    `source()` is `None`, and `Error::Parse` keeps `TreeError` reachable.
-*   `Mcl::perform_clustering` returns `MclOutcome { clusters, iterations,
-    converged }`; `KMedoids::new` returns `Result<Self>` and rejects `k`,
-    `max_iter`, or `runs` below 1.
-*   `MatrixFormat::Strict` no longer writes the sequence-count line, which a
-    strict reader had been taking as a data row.
-*   `format_flat_clusters_with_rep` takes `clust::FlatRepMode` (`first` or
-    `medoid`) instead of a string, so the library has one spelling for the
-    representative mode. The CLI already restricted `--rep` to those values
-    through clap, so its parsing is unchanged.
-*   `Cluster`, `TreeSummary`, `MclOutcome`, and `ScanRow` are
-    `#[non_exhaustive]`, so fields can be added without another break.
+*   Workspace split: `necom` holds the algorithms, `necom-cli` the tool, and the
+    library drops `rayon` / `crossbeam-channel`. Modules are flat
+    (`necom::clust`, ...) with private submodules — `cut::scan` is the
+    documented exception — and the linkage method is `Linkage`.
+*   One error type: fallible functions return `necom::Result<T>` over a single
+    `#[non_exhaustive] Error` whose `Display` is the whole report and whose
+    `source()` is `None`; `Error::Parse` still reaches `TreeError`, and `anyhow`
+    is gone from the library.
+*   Types over loose parameters: `NodeId` is a newtype with no `From<usize>`;
+    accessors drop `get_` and return `Option` / borrowed slices (`MatrixView::get`
+    / `get_or` and `NamedMatrix::get_by_name` keep theirs); computation-selecting
+    flags are enums (`Weighting`, `SortOrder`), option groups are structs or
+    typed enums, every public enum and option struct is `#[non_exhaustive]`, and
+    `format_flat_clusters_with_rep` takes `clust::FlatRepMode` instead of a
+    string.
+*   Output and ownership are contract: `Partition::assignment` / `clusters`,
+    `Coordinates::data` and the `compute_*` helpers return `BTreeMap`;
+    `Node` / `Partition` are read-only from outside (`Tree::set_node_*`,
+    `Partition::from_assignment`); `remove_node` deletes the subtree while
+    `Tree::detach_node` detaches it; `MatrixFormat::Strict` no longer writes the
+    count line a strict reader took as a data row.
+*   Results instead of partial state: `Mcl::perform_clustering` returns
+    `MclOutcome { clusters, iterations, converged }`, `KMedoids::new` returns
+    `Result<Self>` and rejects `k` / `max_iter` / `runs` below 1, and
+    `DistanceMatrix` requires `Send + Sync`. `Cluster`, `TreeSummary`,
+    `MclOutcome` and `ScanRow` are `#[non_exhaustive]`.
 
 ### Changed
 
-*   Workspace split: `necom` holds the algorithms, `necom-cli` the tool.
-    Console plumbing moved out, so the library drops `rayon` and
-    `crossbeam-channel`.
-*   Flat module layout: `necom::libs::clust::hier` is now `necom::clust`, with
-    private submodules (`cut::scan` is the documented exception). Cut entry
-    points share a prefix, and the linkage method is `Linkage`.
-*   Thresholds, depths, and scan ranges are validated in the library before any
-    output opens, so the CLI and a library call fail the same way. `clust
-    k-medoids` (`--k`, `--runs`, `--max-iter`), `clust mcl` (`--max-iter`), and
-    `clust dbscan` (`--min-points`) dropped their copies of the same bounds, so
-    the message is the library's (`k must be at least 1`) rather than the CLI's
-    (`--k must be greater than 0`).
-*   A tree uses one distance unit throughout — branch lengths when some
-    non-root edge has one, edge count otherwise — so `nwk distance` and the
-    `eval` metrics agree.
-*   `pl condense` runs entirely in the library: every input tree is written
-    back (a multi-tree input no longer drops the trees a group did not match)
-    and the output is always compact Newick.
-*   `Mcl` splits its prune limit, its matrix sparse floor (`1e-5`), and its
-    convergence tolerance into three values. `--prune 0` used to double as a
-    bitwise-equality tolerance, so every run exhausted `--max-iter` silently;
-    `clust mcl` now warns when that happens.
+*   Validation lives in the library: thresholds, depths and scan ranges are
+    checked before any output opens, so the CLI and a direct library call fail
+    the same way. `clust k-medoids` (`--k`, `--runs`, `--max-iter`), `clust mcl`
+    (`--max-iter`) and `clust dbscan` (`--min-points`) dropped their copies of
+    the same bounds, so the message is the library's (`k must be at least 1`).
+*   Non-finite data is rejected where it enters: loading a matrix names the pair
+    (`matrix cell ('A', 'B') is not finite: NaN`), and the pair loaders reject a
+    non-finite `same` / `missing` instead of copying it into unset cells.
+    `mat transform` can still write `NaN` / `Inf`; its output is terminal, since
+    no reader accepts it.
+*   A tree uses one distance unit — branch lengths when some non-root edge has
+    one, edge count otherwise — so `nwk distance` and the `eval` metrics agree.
+*   `pl condense` runs entirely in the library and writes every input tree back
+    (a multi-tree input no longer drops the trees a group did not match), always
+    as compact Newick.
+*   `Mcl` splits its prune limit, sparse floor (`1e-5`) and convergence
+    tolerance. `--prune 0` used to double as a bitwise-equality tolerance, so
+    every run exhausted `--max-iter` silently; `clust mcl` now warns.
 *   `cut scan-dynamic` and `cut scan-simple -k` share `scan::CountRange` /
     `run_count_scan`, with integer labels and no `usize -> f64 -> usize` round
     trip; `scan::MAX_SCAN_STEPS` caps every sweep, counting the appended `end`.
+    `-o` and `--stats-out` naming one file is rejected before either is created.
 *   `nwk distance --mode phylip` synthesizes `#<id>` labels for unnamed nodes
     instead of rejecting them, and rejects names containing whitespace.
-*   Loading a distance matrix rejects non-finite cells with an error naming the
-    pair (`matrix cell ('A', 'B') is not finite: NaN`) instead of failing later
-    inside a clustering algorithm. `mat transform` can still write `NaN` /
-    `Inf`; its output is terminal, since no `necom` reader accepts it.
-*   The pair loaders reject a non-finite `same` / `missing` default, which used
-    to be copied into every unset cell. The cluster formatters return `String`,
-    and SIMD kernels use `wide` instead of nightly `portable_simd`.
-*   `cut scan-simple` and `cut scan-dynamic` reject `-o` and `--stats-out`
-    pointing at the same file before either is created, so the partition table
-    cannot silently replace the statistics.
-*   `eval compare` reports leaf-set mismatches with labels from the library
-    (`tree 2 in first input file ...`), and `eval partition --tree` reports
-    `expected exactly one tree, found N`.
+*   Smaller cleanups: cluster formatters return `String`, SIMD kernels use
+    `wide` instead of nightly `portable_simd`, and `eval` reports leaf-set and
+    tree-count mismatches with library labels.
 
 ### Added
 
-*   `eval::evaluate_overlap` and the sample-set checks a metric assumes
-    (`ensure_aligned`, `ensure_covered`, `retain_reference`).
-*   The missing tree and cut pieces: `Tree::{set_node_length, detach_node,
-    to_forest, from_reader_single, from_reader_allow_empty}`,
-    `cut::{validate_method, partition_to_labels}`, the `LeafDist*` cut methods,
-    and `DynamicTreeOptions::validate` / `HybridOptions::validate`.
-*   `phylo::{condense_by_taxonomy, CondensedGroup, read_replacement_table,
-    read_taxonomy_from_path}`, `phylo::tree::format_nhx`,
-    `phylo::tree::distance::phylip_id_map`, and
-    `phylo::tree::support::{prepare_replicates, ensure_leaf_set,
-    count_clades_checked}`.
-*   `scan::{ScanRange, CountRange, MAX_SCAN_STEPS}`, `cut::scan::run_count_scan`,
-    and `pairmat::write_pair_scores` with `NonFiniteToken::{Na, Error}`.
-*   `cut::MethodKind` (`ALL`, `name`, `from_name`, `with_value`) and
-    `Method::{kind, name}`, so method names and their flag spelling have one
-    source.
-*   `pairmat::{format_score_table, write_pair_row, SCORE_TABLE_HEADER}`,
-    `eval::ensure_non_empty`, `phylo::tree::support::leaf_map_for_trees`, and
-    `phylo::tree::distance::label_id_map`.
-*   `mat compare`, `mat format`, and `mat subset` accept `--input-format pair`
-    with `--same` / `--missing`; `pl condense` gained `--map-out`, and `cut
-    scan-simple` / `cut scan-dynamic` gained `-o` for the partition table, which
-    used to be rejected as an unknown argument (it coexists with `--stats-out`).
-*   `CondensedMatrix` implements `MatrixView<f32>`; `EpsCriterion` gained
-    `name`, `FromStr`, `Display`, and `ALL`; `TaxonomyTable` exposes `ranks`.
-*   Documentation as part of the contract: a runnable example per module,
-    `# Errors` on every fallible public function, `Debug` on every public type.
-    An advisory `semver` CI job compares the surface against the last tag.
+*   Evaluation helpers: `eval::evaluate_overlap`, `ensure_aligned`,
+    `ensure_covered`, `retain_reference`, `ensure_non_empty`.
+*   Tree and cut pieces: `Tree::{set_node_length, detach_node, to_forest,
+    from_reader_single, from_reader_allow_empty}`, `cut::{validate_method,
+    partition_to_labels}`, the `LeafDist*` methods, and
+    `DynamicTreeOptions::validate` / `HybridOptions::validate`.
+*   Taxonomy, distance and support: `phylo::{condense_by_taxonomy,
+    CondensedGroup, read_replacement_table, read_taxonomy_from_path}`,
+    `tree::format_nhx`, `distance::{phylip_id_map, label_id_map}`, and
+    `support::{prepare_replicates, ensure_leaf_set, count_clades_checked,
+    leaf_map_for_trees}`.
+*   Scan and score output: `scan::{ScanRange, CountRange, MAX_SCAN_STEPS}`,
+    `cut::scan::run_count_scan`, `pairmat::{write_pair_scores,
+    format_score_table, write_pair_row, SCORE_TABLE_HEADER}`, and
+    `NonFiniteToken::{Na, Error}`.
+*   One spelling for method names: `cut::MethodKind` (`ALL`, `name`, `from_name`,
+    `with_value`) and `Method::{kind, name}`.
+*   CLI surface: `mat {compare,format,subset} --input-format pair` with `--same`
+    / `--missing`, `pl condense --map-out`, and `cut scan-*` `-o` for the
+    partition table (previously rejected as unknown; it coexists with
+    `--stats-out`).
+*   Assorted: `CondensedMatrix` implements `MatrixView<f32>`, `EpsCriterion`
+    gained `name` / `FromStr` / `Display` / `ALL`, and `TaxonomyTable::ranks`.
+*   Documentation as contract: a runnable example per module, `# Errors` on
+    every fallible public function, `Debug` on every public type, and an
+    advisory `semver` CI job comparing the surface against the last tag.
 
 ### Fixed
 
@@ -120,16 +99,15 @@ Each entry gives the new contract; the full surface is in `docs/library.md`.
     error without a position no longer prints an empty snippet line.
 *   `CondensedMatrix::new` / `from_vec` compute `N * (N - 1) / 2` with
     `checked_mul`; a size above `2^32` used to wrap in release builds.
-*   CLI file-open failures name the path (`cannot open missing.nwk for
-    reading`) instead of a bare `No such file or directory`.
-*   `Tree::condense_subtree` keeps the condensed clade where its members were;
-    it appended the node, so `to_svg`, `to_dot`, `to_tex`, and `nwk sort` saw a
-    reordered tree.
-*   `eval::run_batch` writes the header only after every group has been scored.
-*   An invalid `cut scan-*` range is rejected while parsing `--range`, before
-    either output opens, so it no longer creates or truncates `--stats-out`.
-*   `Coordinates::from_path` and `load_partition` report the path in
-    `Error::Io`, like the other path loaders.
+*   Outputs wait for validation: `eval::run_batch` writes its header only after
+    every group is scored, and an invalid `cut scan-*` range is rejected while
+    parsing `--range` instead of creating or truncating `--stats-out`.
+*   Paths reach the error: CLI file-open failures say `cannot open missing.nwk
+    for reading`, and `Coordinates::from_path` / `load_partition` report the
+    path in `Error::Io`.
+*   `Tree::condense_subtree` keeps the condensed clade where its members were
+    (it appended the node, so `to_svg`, `to_dot`, `to_tex` and `nwk sort` saw a
+    reordered tree).
 *   `linalg::{euclidean_distance, dot_product}` and `cut::apply_support_filter`
     document their sharp edges: mismatched lengths give a meaningless result,
     and two cut methods treat a sentinel support as finite.
