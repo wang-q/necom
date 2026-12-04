@@ -128,3 +128,6 @@ coverage.*
 
 # Temporary git log and diff files
 git*.txt
+
+# Local CodeBuddy settings: machine-specific permissions, never shared
+/.codebuddy/settings.local.json

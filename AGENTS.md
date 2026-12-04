@@ -115,7 +115,7 @@
 - 默认不主动 `git commit` / `git push`，只有用户明确要求时才提交。
 - 不写反向兼容的 shim（rename `_vars`、re-export 旧类型等）。
 - 不提交临时的规划 / 草稿文件：一次性的 TODO、排期、审核笔记只服务当前对话，留在工作区供参考，不进 git。
-- 不碰版本号与发版机制：不改 `Cargo.toml` 的 `version`、不改 CHANGELOG 的版本标题、不改 `release.toml`、不建议"应该发哪个版本"、不动 tag。版本号与 tag 由用户用 `cargo release` 统一处理，tag 形如 `necom-v<version>` / `necom-cli-v<version>` 是预期结果，不需修正。除非用户在本轮对话中明确要求，否则连提醒都不必。
+- 不碰版本号与发版机制：不改 `Cargo.toml` 的 `version`、不改 CHANGELOG 的版本标题、不改 `release.toml`、不建议"应该发哪个版本"、不动 tag。版本号与 tag 由用户用 `cargo release` 统一处理，tag 形如 `v<version>`（两个 crate 共用，见 `release.toml` 的 `tag-name`）是预期结果，不需修正。除非用户在本轮对话中明确要求，否则连提醒都不必。
 
 ## 项目概览
 

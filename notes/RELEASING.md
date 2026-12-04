@@ -31,6 +31,8 @@ cargo release patch --execute
 * 把 `CHANGELOG.md` 的 `## Unreleased` 段改成新版本号，并在顶部开一个新的空 `Unreleased`；
 * 提交、打 `v<version>` tag、推送这两者。
 
+`v<version>` 是两个 crate 共用的唯一 tag：`release.toml` 的 `tag-name = "v{{version}}"` 覆盖了 cargo-release 的默认命名。没有这条配置时，位于 `crates/` 下的 crate 会被标成 `necom-v<version>` 与 `necom-cli-v<version>` 两个 tag。
+
 去掉 `--execute` 就只打印 diff、不落盘：
 
 ```bash

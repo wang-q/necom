@@ -9,6 +9,12 @@
 #
 # Publishing is deliberately *not* done here. See notes/RELEASING.md.
 publish = false
+# One tag for the whole workspace. Both crates inherit the same version, so a
+# shared tag name makes cargo-release create it once and skip the duplicate.
+# Without this, a crate outside the repository root is tagged
+# `<crate>-v<version>`, producing one tag per crate.
+shared-version = true
+tag-name = "v{{version}}"
 pre-release-replacements = [
     { file = "../../README.md", search = "Current release: [a-z0-9\\.-]+", replace = "Current release: {{version}}" },
     { file = "../../CHANGELOG.md", search = "Unreleased", replace = "{{version}}" },
