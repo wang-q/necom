@@ -19,14 +19,14 @@ regex.workspace = true
 log.workspace = true
 rand.workspace = true
 nom = "8.0.0"
-petgraph = "0.7.1"
+petgraph = "0.8.3"
 indexmap = "2.13.0"
 fixedbitset = "0.5.7"
 wide = "1.6"
 
 [dev-dependencies]
 tempfile.workspace = true
-criterion = "0.5.1"
+criterion = "0.8.2"
 
 [[bench]]
 name = "hier_benchmark"
