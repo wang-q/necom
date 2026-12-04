@@ -148,6 +148,8 @@ for tree in &trees {
 `linkage()` accepts anything implementing `MatrixView<f32>`, including a
 `CondensedMatrix`. `linkage_inplace()` takes a `CondensedMatrix` by value and
 reuses its buffer instead of copying it, which matters for large matrices.
+Both return `Result`: they reject a non-finite distance, since a `NaN` or
+infinite cell has no nearest neighbour to merge against.
 
 The clustering constructors validate their parameters: `Dbscan::new`,
 `Mcl::new`, and `KMedoids::new` return `Result` and reject non-positive sizes.
@@ -185,7 +187,7 @@ fn main() -> necom::Result<()> {
     let matrix = NamedMatrix::from_relaxed_phylip("dist.phy")?;
     let (names, condensed, _) = matrix.into_parts();
 
-    let steps = linkage_inplace(condensed, Linkage::Ward);
+    let steps = linkage_inplace(condensed, Linkage::Ward)?;
     let tree = to_tree(&steps, &names)?;
 
     println!("{}", tree.to_newick());

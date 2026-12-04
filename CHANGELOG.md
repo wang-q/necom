@@ -30,9 +30,10 @@ Each entry gives the new contract; the full surface is in `docs/library.md`.
     count line a strict reader took as a data row.
 *   Results instead of partial state: `Mcl::perform_clustering` returns
     `MclOutcome { clusters, iterations, converged }`, `KMedoids::new` returns
-    `Result<Self>` and rejects `k` / `max_iter` / `runs` below 1, and
-    `DistanceMatrix` requires `Send + Sync`. `Cluster`, `TreeSummary`,
-    `MclOutcome` and `ScanRow` are `#[non_exhaustive]`.
+    `Result<Self>` and rejects `k` / `max_iter` / `runs` below 1,
+    `linkage_inplace` returns `Result<Vec<Step>>` so a matrix it cannot rank is
+    reported instead of clustered, and `DistanceMatrix` requires `Send + Sync`.
+    `Cluster`, `TreeSummary`, `MclOutcome` and `ScanRow` are `#[non_exhaustive]`.
 
 ### Changed
 
@@ -44,8 +45,10 @@ Each entry gives the new contract; the full surface is in `docs/library.md`.
 *   Non-finite data is rejected where it enters: loading a matrix names the pair
     (`matrix cell ('A', 'B') is not finite: NaN`), and the pair loaders reject a
     non-finite `same` / `missing` instead of copying it into unset cells.
-    `mat transform` can still write `NaN` / `Inf`; its output is terminal, since
-    no reader accepts it.
+    `linkage` / `linkage_inplace` apply the same rule to a matrix they are
+    handed — `CondensedMatrix` stores any `f32`, and a cell with no nearest
+    neighbour used to end up merging a cluster with itself. `mat transform` can
+    still write `NaN` / `Inf`; its output is terminal, since no reader accepts it.
 *   A tree uses one distance unit — branch lengths when some non-root edge has
     one, edge count otherwise — so `nwk distance` and the `eval` metrics agree.
 *   `pl condense` runs entirely in the library and writes every input tree back

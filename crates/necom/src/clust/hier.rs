@@ -3,7 +3,8 @@
 //! Two implementations share the same step output: the primitive O(N^3) loop
 //! and the nearest-neighbor chain O(N^2) loop. The chain version keeps a few
 //! `expect`s for invariants of its own ("the chain is non-empty after a
-//! refill", "the last two entries are a reciprocal nearest-neighbor pair").
+//! refill", "a cluster has a neighbour before the final merge", "the last two
+//! entries are a reciprocal nearest-neighbor pair").
 //! They are unreachable from outside: the chain length is derived from the
 //! condensed buffer, and that buffer only exists through
 //! [`CondensedMatrix`], whose constructor rejects a value count that does not
@@ -151,6 +152,11 @@ pub enum Algorithm {
 /// Rejects a `MatrixView` whose `size()` makes the condensed length
 /// `n * (n - 1) / 2` overflow `usize`; no allocatable matrix reaches that, but
 /// the check is what makes the arithmetic total instead of wrapping.
+///
+/// Rejects a non-finite cell, naming it. `CondensedMatrix` accepts any `f32`
+/// and `mat transform` relies on that to carry `NaN`, but clustering cannot
+/// rank a `NaN` or infinite distance: with no nearest neighbour to merge
+/// against, the chain used to pair a cluster with itself.
 pub fn linkage<M>(matrix: &M, method: Linkage) -> Result<Vec<Step>>
 where
     M: MatrixView<f32>,
@@ -190,14 +196,23 @@ where
     }
     let mut condensed = CondensedMatrix::from_vec(n, data)?;
 
-    Ok(linkage_core(&mut condensed, method, algo))
+    linkage_core(&mut condensed, method, algo)
 }
 
 /// Perform hierarchical clustering in-place (consuming the distance matrix).
 ///
 /// This avoids cloning the distance matrix, saving memory.
 /// The input matrix will be modified (distances updated during merging).
-pub fn linkage_inplace(mut matrix: CondensedMatrix, method: Linkage) -> Vec<Step> {
+///
+/// # Errors
+///
+/// Rejects a non-finite cell (see [`linkage`]): `CondensedMatrix` stores any
+/// `f32`, and a `NaN` or infinite distance has no nearest neighbour, so the
+/// chain would have nothing to merge against.
+pub fn linkage_inplace(
+    mut matrix: CondensedMatrix,
+    method: Linkage,
+) -> Result<Vec<Step>> {
     linkage_core(&mut matrix, method, Algorithm::Auto)
 }
 
@@ -207,12 +222,36 @@ fn cell(size: usize, row: usize, col: usize) -> usize {
     condensed_index(size, row.min(col), row.max(col))
 }
 
+/// Reject a matrix the linkage algorithms cannot rank.
+///
+/// `CondensedMatrix` stores any `f32` — `mat transform` relies on that to carry
+/// `NaN` through — so the finite check belongs here, at the consumer, not in
+/// the container. `NamedMatrix` enforces the same rule on read
+/// (`ensure_named_cells_finite`); this covers callers that build a
+/// `CondensedMatrix` directly.
+fn ensure_finite(matrix: &CondensedMatrix) -> Result<()> {
+    let n = matrix.size();
+    for i in 0..n {
+        for j in (i + 1)..n {
+            let value = matrix.get_or(i, j);
+            if !value.is_finite() {
+                return Err(Error::InvalidParameter(format!(
+                    "matrix cell ({i}, {j}) is not finite: {value}"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
 fn linkage_core(
     condensed: &mut CondensedMatrix,
     method: Linkage,
     algo: Algorithm,
-) -> Vec<Step> {
-    match algo {
+) -> Result<Vec<Step>> {
+    // One check covers both algorithms and both public entry points.
+    ensure_finite(condensed)?;
+    Ok(match algo {
         Algorithm::Primitive => linkage_primitive(condensed, method),
         // NN-chain is only valid for reducible methods. Centroid and Median do
         // not satisfy reducibility, so fall back to the primitive algorithm.
@@ -227,7 +266,7 @@ fn linkage_core(
             // NN-chain O(N^2) for reducible metrics
             _ => linkage_nn_chain(condensed, method),
         },
-    }
+    })
 }
 
 /// Nearest-neighbor chain algorithm for hierarchical clustering.
@@ -285,28 +324,36 @@ fn linkage_nn_chain(condensed: &mut CondensedMatrix, method: Linkage) -> Vec<Ste
             }
         }
 
-        // Extend the chain from the top element
-        // Find NN of chain.last(). The chain is guaranteed non-empty by the
-        // refill above, so this expect is a program-invariant guard.
+        // Extend the chain from the top element: find the nearest neighbour of
+        // `k`, excluding `k` itself. `nn` starts empty and takes the first other
+        // active cluster, so it can never come back as `k`. Seeding it with `k`
+        // instead let a distance that no `<` comparison can beat — `NaN`, or
+        // `inf` against the `INFINITY` seed — leave `nn == k`, and the next
+        // iteration then "merged" `k` with itself (`cluster1 == cluster2`).
         let k = chain
             .last()
             .copied()
             .expect("chain should not be empty after refill");
         let mut min_dist = f32::INFINITY;
-        let mut nn = k; // Default to self if no other active found (shouldn't happen if >1 active)
+        let mut nn: Option<usize> = None;
 
         for (i, &a) in active.iter().enumerate() {
             if i == k || !a {
                 continue;
             }
             let d = condensed.data()[cell(n, k, i)];
-            // Strict inequality < keeps the chain stable; when distances are equal
-            // break ties deterministically by choosing the smaller index.
-            if d < min_dist || (d == min_dist && i < nn) {
+            // Strict `<` keeps the chain stable. Candidates are visited in
+            // increasing index order and a tie never replaces the incumbent, so
+            // equal distances deterministically resolve to the smaller index.
+            if nn.is_none() || d < min_dist {
                 min_dist = d;
-                nn = i;
+                nn = Some(i);
             }
         }
+
+        // Fewer than `n - 1` merges done means at least two clusters are still
+        // active, so `k` always has another cluster to point at.
+        let nn = nn.expect("a cluster with no neighbour before the final merge");
 
         // Check if NN(k) is already the previous element in chain (Reciprocal NN)
         if chain.len() >= 2 && nn == chain[chain.len() - 2] {
@@ -697,6 +744,66 @@ mod tests {
             err.to_string().contains("does not fit in a usize"),
             "unexpected error: {err}"
         );
+    }
+
+    /// `CondensedMatrix` stores any `f32`, so a `NaN` or infinite distance
+    /// reaches `linkage` unless it is rejected here. Before the check, the
+    /// chain's nearest-neighbour seed (`min_dist = INFINITY`, `nn = self`) let
+    /// such a cell produce a step whose two children were the same cluster:
+    /// `Step { cluster1: 5, cluster2: 5, distance: inf, size: 6 }` for a
+    /// 4-item matrix.
+    #[test]
+    fn test_linkage_rejects_non_finite_cells() {
+        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let mut m = CondensedMatrix::new(3);
+            m.set(0, 1, 1.0).unwrap();
+            m.set(0, 2, bad).unwrap();
+            m.set(1, 2, 2.0).unwrap();
+
+            let err = linkage(&m, Linkage::Average)
+                .expect_err("must reject a non-finite cell");
+            let msg = err.to_string();
+            assert!(
+                msg.contains("matrix cell (0, 2)") && msg.contains("not finite"),
+                "unexpected error for {bad}: {msg}"
+            );
+
+            let err = linkage_inplace(m, Linkage::Average)
+                .expect_err("in-place path must reject a non-finite cell too");
+            assert!(
+                err.to_string().contains("matrix cell (0, 2)"),
+                "unexpected error for {bad}: {err}"
+            );
+        }
+    }
+
+    /// Finite input can still overflow to infinite distances once Ward,
+    /// Centroid, and Median square them, so the chain's "a cluster always has a
+    /// neighbour" invariant must hold for input that passes the finite check.
+    /// Every step must merge two distinct clusters and account for every item.
+    #[test]
+    fn test_nn_chain_never_merges_a_cluster_with_itself() {
+        let mut m = CondensedMatrix::new(4);
+        m.set(0, 1, 1.0).unwrap();
+        m.set(0, 2, 1e20).unwrap();
+        m.set(0, 3, 1e20).unwrap();
+        m.set(1, 2, 1e20).unwrap();
+        m.set(1, 3, 1e20).unwrap();
+        m.set(2, 3, 1e20).unwrap();
+
+        let steps = linkage_inplace(m, Linkage::Ward).expect("input is finite");
+        assert_eq!(steps.len(), 3);
+        for step in &steps {
+            assert_ne!(
+                step.cluster1, step.cluster2,
+                "a cluster must not merge with itself: {step:?}"
+            );
+        }
+        // Every merge adds exactly one item, so the sizes are 2, 3, 4 whatever
+        // order `sort_and_relabel` puts them in.
+        let mut sizes: Vec<usize> = steps.iter().map(|s| s.size).collect();
+        sizes.sort_unstable();
+        assert_eq!(sizes, [2, 3, 4]);
     }
 
     #[test]

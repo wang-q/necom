@@ -37,7 +37,7 @@ pub fn execute(args: &ArgMatches) -> anyhow::Result<()> {
 
     // Perform clustering
     let (names, condensed, _) = matrix.into_parts();
-    let steps = linkage_inplace(condensed, method);
+    let steps = linkage_inplace(condensed, method)?;
 
     // Convert to tree
     let tree = to_tree(&steps, &names)?;
