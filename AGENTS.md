@@ -99,7 +99,7 @@
 
 ## 硬性要求
 
-- **完成判据**：`cargo fmt`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace` 三者 clean 才算完成。
+- **完成判据**：`cargo fmt`、`cargo clippy --workspace --all-targets -- -D warnings`、`cargo test --workspace`、`RUSTDOCFLAGS="-D warnings" cargo doc -p necom --no-deps` 四者 clean 才算完成。最后一条对应 CI 的 lint job：文档里的 intra-doc link 写错（比如链到未导出的子模块 `crate::eval::format`）在 `clippy` 里完全看不出来，只会在 `cargo doc` 时变成 `unresolved link`，而 CI 是 `-D warnings`，于是 PR 红在最后一步。
 - 公共 API（`pub fn` / `pub struct` / `pub enum` / `pub trait`）写一行英文 doc comment；trait 定义或复杂不变量可例外。
 - 库（`crates/necom`）的公开函数返回 `crate::error::Result<T>`，错误用 `Error` 的具体变体构造，不拼字符串；CLI（`crates/necom-cli`）仍用 `anyhow::Result` / `anyhow::bail!`，面向终端的错误不需要 typed。
 - 不写冗余注释 — 函数名和类型签名已经说明行为时不要画蛇添足。
@@ -157,7 +157,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
   ```
 
   路径必须是 Windows 形式（`C:\...`）；Git Bash 里 `$PWD` 展开成 `/c/...`，Windows 程序不认，会静默回落 `%LOCALAPPDATA%\Temp` 继续失败。
-- CI（`.github/workflows/build.yml`）覆盖：三平台（Linux/macOS/Windows）`cargo test --locked -- --test-threads=1`、`cargo fmt --all --check` + `clippy -D warnings`、以及 MSRV 检查（版本见 `Cargo.toml` 的 `rust-version`）。`publish.yml` 在 `v*` tag 上先跑测试再打包三平台二进制。
+- CI（`.github/workflows/build.yml`）覆盖：三平台（Linux/macOS/Windows）`cargo test --locked -- --test-threads=1`、`cargo fmt --all --check` + `clippy -D warnings`、`RUSTDOCFLAGS="-D warnings" cargo doc --locked -p necom --no-deps`（断链即红）、以及 MSRV 检查（版本见 `Cargo.toml` 的 `rust-version`）。`publish.yml` 在 `v*` tag 上先跑测试再打包三平台二进制。
 - `Cargo.lock` **提交进仓库**（workspace 产出二进制）；CI 全部命令带 `--locked`，本地要复现 CI 结果时也加 `--locked`，改依赖后必须同步提交 lock，否则 CI 直接失败。
 - CI 的 `setup-rust-toolchain@v2` **默认**把 `build.warnings` 设为 `deny`（任何警告都让 job 失败，且不失效缓存，所以几十秒内就红）。本项目显式设成 `build-warnings: warn`：`build.warnings` 覆盖**所有** crate，依赖的 future-incompat 通知（如 `proc-macro-error2`）我们改不了，不该拦 CI；自己代码的严格性由 lint job 的 `clippy -- -D warnings` 保证。依赖这类通知时的处理：`cargo report future-incompatibilities` 找到源头，升级到去掉该依赖的版本。
 - 文档：`bash scripts/build-docs.sh` 先把 `README.md` 同步成 `docs/README.md`，再 `mdbook build`；本地预览用 `mdbook serve`。
@@ -304,7 +304,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
 
 - 主分支为 `master`（CI 与 README badge 均指向 `master`）。
 - **默认不主动 commit / push**，除非用户明确要求。
-- 提交前：`cargo fmt` + `cargo clippy --workspace --all-targets -- -D warnings` + `cargo test --workspace`，再 `git status` 检查无 `target/`、`.screenshots/`、临时文件。
+- 提交前：`cargo fmt` + `cargo clippy --workspace --all-targets -- -D warnings` + `cargo test --workspace` + `RUSTDOCFLAGS="-D warnings" cargo doc -p necom --no-deps`，再 `git status` 检查无 `target/`、`.screenshots/`、临时文件。改了 doc comment 时最后一条必跑——CI 的 lint job 会因一个写错的链接整条变红。
 - 提交信息英文，聚焦"为什么"，一条提交只做一件事。
 - 换行统一 LF（`.gitattributes`：`* text=auto` + `* eol=lf`）。
 - 不改写 Git 历史、不 force-push，除非用户明确要求。

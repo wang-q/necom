@@ -343,10 +343,10 @@ pub const SCORE_TABLE_HEADER: &str = "Method\tScore\n";
 /// Render the `mat compare` score table: header plus one `method\tscore` row.
 ///
 /// Non-finite scores are written as `NA`, and finite ones with six decimals.
-/// That is the same scalar convention as
-/// [`crate::eval::format::format_metrics_row`]; the two cannot share code
-/// because that one takes `f64` values and lives above `pairmat`, while this
-/// takes the `f32` scores the comparison functions return.
+/// That is the same scalar convention as the `eval` module's
+/// [`format_metrics_row`](crate::eval::format_metrics_row); the two cannot
+/// share code because that one takes `f64` values and lives above `pairmat`,
+/// while this takes the `f32` scores the comparison functions return.
 pub fn format_score_table(rows: &[(&str, f32)]) -> String {
     let mut out = String::with_capacity(SCORE_TABLE_HEADER.len() + rows.len() * 16);
     out.push_str(SCORE_TABLE_HEADER);
