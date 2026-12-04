@@ -50,6 +50,12 @@
 | 28 | 先写表头再逐行算，失败就留半截文件 | 分层与契约 | 本项目 |
 | 29 | 批量模式的错误不带上组名，等于没报 | 分层与契约 | 本项目 |
 | 30 | 扫描区间的上限要数展开后的阈值，不是步数 | 分层与契约 | 本项目 |
+| 31 | `Vec::remove(i)` 越界 panic，`get(i)` 挡不住 | 错误与 API | 本项目 |
+| 32 | 反查 condensed 索引：浮点开方加截断，在上限附近算错行 | 错误与 API | 本项目 |
+| 33 | 换错误变体 = 换用户可见文案 | 错误与 API | 本项目 |
+| 34 | 同一个"缺失"有两种拼写，走两条完全不同的路径 | 文档与仓库 | 本项目 |
+| 35 | clap 的 `default_value` 让 `contains_id` 恒真 | 分层与契约 | 本项目 |
+| 36 | 读入入口变严格后，下游"空输入算成功"的分支成了死代码 | 分层与契约 | 本项目 |
 
 ## A. 测试与验证
 
@@ -228,6 +234,48 @@ debug 直接 panic，release **不回绕成 panic，而是回绕成一个小整�
 **回归**：`pairmat::tests::test_condensed_cell_count_is_checked` 与
 `test_condensed_matrix_new_panics_instead_of_wrapping`。`AGENTS.md` 里这条规则写成了
 "用 `checked_*`，范例看 `condensed_len`"。
+
+### item 31 — `Vec::remove(i)` 越界 panic，`get(i)` 挡不住
+
+**现象**：`format_clusters` 要把代表成员挪到首列，写的是 `names.remove(rep_idx)`。`rep_idx` 来自
+公开字段 `Cluster::rep_index`，调用方事后再 `members.pop()` 一下就越界，库直接 panic——
+而它本该只是输出顺序难看一点。
+
+**根因**：`get(i)` 拿到 `Some` 只证明"这个下标能读"，`remove(i)` 要的是"这个下标能删"；
+两者之间只要 `len` 变过就不等价。更常见的错误写法是
+`if names.get(rep_idx).is_some() { names.remove(rep_idx) }`——`get` 的返回值被丢掉，等于没判。
+
+**修法**：先判边界（`i < len`）再删，越界时保留原顺序——不重排也就没有"第一个成员可换"。
+凡是"字段 `pub`、不变量靠调用方维持"的结构体，输出函数一律按不可信输入写。
+
+**回归**：`cut/partition.rs` 的越界用例：`rep_index` 指到 `members.len()` 之后，断言不 panic 且顺序不变。
+
+### item 32 — 反查 condensed 索引：浮点开方加截断，在上限附近算错行
+
+**现象**：`ScoringMatrix` 的键是"上三角 + 对角"的线性索引，要把某个键还原成 `(i, j)`。
+第一版写成 `((-1.0 + (8 * k + 1) as f64).sqrt() / 2.0) as usize`，小矩阵全对。
+
+**根因**：两处都不可靠。`8 * k + 1` 在 `usize` 里接近上限时先回绕；`f64::sqrt` 的舍入会把结果推到
+整数边界的另一侧，`as usize` 静默截断到隔壁行。与 item 8 的 `condensed_len` 是同一族问题，
+方向相反（一个是正算长度，一个是反解下标）。
+
+**修法**：`u128` 承载 `8k + 1`，用整数 `isqrt()` 开方，再整除还原 `i`。
+
+**回归**：单测覆盖 `k = 0`、每行首末格、`size(size + 1) / 2 - 1`。
+
+### item 33 — 换错误变体 = 换用户可见文案
+
+**现象**：把 `ensure_aligned` 的错误从 `InvalidParameter` 换成 `InputMismatch`，理由只是"两处对齐
+检查该用同一个变体"。代码 diff 一行，CLI 的 stderr 却少了 `invalid parameter: ` 前缀——
+两个变体的 `Display` 模板不同，而 CLI 打印的就是 `Display`。
+
+**根因**：变体不只是分类，它同时决定 `Display` 的前缀与字段顺序。测试普遍断言
+`contains("...")` 只查句子中段，于是"变体对齐"在测试里看起来全绿。
+
+**修法**：换变体前打开 `error.rs` 看两个分支的 `Display`，把"用户看到的整行会变"当成行为变更
+登记（CHANGELOG、`# Errors`）；只查中段的断言补一条整行断言，否则下次换变体照样无声。
+
+**回归**：CLI 侧断言 stderr 的用例读一遍"够不够整行"；库侧 doc 里写变体名的地方同步改。
 
 ## C. 发布与打包
 
@@ -439,6 +487,23 @@ TMP="$(cygpath -w target/tmp)" TEMP="$(cygpath -w target/tmp)" cargo test --work
 
 **出处**：helixplay `docs/LESSONS.md` §15。
 
+### item 34 — 同一个"缺失"有两种拼写，走两条完全不同的路径
+
+**现象**：pair-scores 输入里 `NA` 与 `NaN` 看着都是"缺失"。`NA` 是 `parse::<f32>()` 失败 →
+当畸形行跳过 + 警告 → 回落到 `--missing` 的默认值；`NaN` 是合法的 `f32`，直接进矩阵，
+只在校验时才被拒。文档里一句"非有限值回读会报错"把两条路写成了一条。
+
+**根因**：两者在词法层就分道了——一个解析失败，一个解析成功但值非有限。宽容与拒绝的分界线
+不在"看起来像缺失"，而在 `parse` 是否成功。
+
+**修法**：写格式文档时分两句写：`NA` 是有损的宽容路径（跳过 + 默认值兜底），
+`NaN` / `Inf` 是错误。改其中一条时别顺手把另一条也改掉。
+
+**回归**：`test_write_pair_scores_na_token_is_documented_as_lossy` 锁着 `NA` 的宽容语义；
+`docs/formats.md` 的 Malformed rows 段两条路径各一句。另注：`mat to-pair` 现在仍用
+`NonFiniteToken::Na` 写出，那只为让文件对下游工具可解析——CLI 的输入已在读入侧被拒，
+这条分支当前走不到，别把它当成"NA 还能产生"的证据。
+
 ## F. 结构与依赖
 
 ### item 22 — 什么时候才配开一个新 crate `[借自 helixplay]`
@@ -522,3 +587,33 @@ epsilon（`step` 的倍数）判断，宁可把最后一点替换成 `end`，也
 
 **回归**：`range_rejects_more_than_the_cap`、`end_is_kept_when_the_remainder_is_below_the_epsilon`、
 `last_grid_point_snaps_to_end_instead_of_duplicating_it`。
+
+### item 35 — clap 的 `default_value` 让 `contains_id` 恒真
+
+**现象**：`pl condense` 要让 `--map-out <path>` 隐含 `--map`。判断写成
+`args.contains_id("map_out")` 之后，没给 `--map-out` 的调用也被当成"给了"——默认路径永远被覆盖。
+
+**根因**：`contains_id` 问的是"matcher 里有没有这个 id"，不是"用户写没写"。`default_value`
+在解析阶段就把值填进 matcher，两件事从此分不开。
+
+**修法**：需要区分"用户是否显式给出"的参数不设 `default_value`；默认值在执行里用
+`get_one(..).map(..).unwrap_or(默认)` 兜，`contains_id` 才恢复原意。
+
+**回归**：`cli_pl_condense.rs` 里"只给 `--map` 时仍写 CWD 的 `condensed.tsv`"那条用例——
+`contains_id` 恒真时它是唯一会红的。
+
+### item 36 — 读入入口变严格后，下游"空输入算成功"的分支成了死代码
+
+**现象**：`libs::io::read_trees` 从宽容改成"空输入报错"（对齐库的 `from_reader`）之后，
+`nwk label` / `nwk subtree` 里还留着 `if trees.is_empty() { return Ok(()) }`。
+
+**根因**：宽容分支写的时候是入口契约的一部分。入口换了契约，调用点不会编译报错，
+只会变成永不执行——而它还在对外宣称"空输入算成功"，下一个人照着它写就与库的行为矛盾。
+
+**修法**：改入口语义时 grep 所有 `is_empty()` / `len() == 0` 的早退分支，逐条问"入口还允许这种
+输入吗"，不允许就删。命名一起理：入口名里的修饰词要标出**放宽了什么**
+（`read_trees_allow_empty`），严格版用无修饰的名字；反过来（名字叫 `read_all_trees` 却是严格的）
+会诱导误用。
+
+**回归**：空文件用例断言非 0 退出——锁的是入口行为，不是分支；`io.rs` 的 doc 首行写明每个入口
+对空输入的处置。

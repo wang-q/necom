@@ -79,12 +79,13 @@
 
 - `crates/necom/src/` 下的各模块（`clust/`、`cut/`、`eval/`、`pairmat/`、`phylo/`、`feature.rs`、`linalg.rs`）是算法、数据结构、格式 I/O、共享工具的归宿。
 - `cmd_necom/` 仅负责：CLI 参数解析、参数转换、调用 `necom::*`、输出格式化。
-- **表格格式的归属**：有文档化列布局的表格输出（`eval` 的指标表、`cut` 的分区表、`mat` 的矩阵格式）属库的格式 I/O，库负责表头与列内容；`cmd_necom/` 的「输出格式化」指选 writer、决定写 stdout 还是文件、打印进度与日志，不重写列的拼装与数值格式。
+- **表格格式的归属**：有文档化列布局的表格输出（`eval` 的指标表、`cut` 的分区表、`mat` 的矩阵格式）属库的格式 I/O，库负责表头与列内容；`cmd_necom/` 的「输出格式化」指选 writer、决定写 stdout 还是文件、打印进度与日志，不重写列的拼装与数值格式。逐行写出的表格（边算边写、行数随输入规模平方增长）用逐行接口，不把整表收集成 `Vec` 再格式化——`eval::format` 的 `tree_pair_header` / `format_tree_pair_row` 与 `pairmat::write_pair_row` 是范例。
 - 并发/流式输出这类管道设施（线程池、写线程、channel）属 CLI 层，放 `src/libs/par.rs`，不进库——库不该为它引入 `rayon` 与 `crossbeam-channel`。
 - 相对路径解析、路径转 UTF-8 字符串（`absolute_path` / `path_to_str` / `current_exe_string`）属 CLI 层，放 `src/libs/paths.rs`——库收到的是可直接使用的路径。
 - 单命令专用的复杂逻辑也放库里的对应模块，即使当前只有一个消费者。
 - 命令文件中内联的算法/业务逻辑应回迁到库。
 - **校验的唯一来源是库**：库已提供 `XOptions::validate()`、`ensure_*` 或返回 `Result` 的构造器时，CLI 只负责 flag 文案与批量上下文（`Error::context`），不得再实现同一判据。反例：`--same` / `--missing` 的有限性一度只在 CLI 的 4 个命令里查、另外 3 个命令里漏掉。
+  **例外**：库的泛型约束表达不了判据时，CLI 的收紧可以保留，但调用点必须注释写明库为什么拦不住。范例：`clust dbscan` / `clust scan-dbscan` 的 `--eps` 有限性检查——`Dbscan<T: PartialOrd>` 能比较零但表达不了 `is_finite`，`--eps inf` 会过库校验并匹配所有点。
 - CLI 参数构建器（`clap::Arg` 定义）出现两次即提取到 `src/libs/args.rs`，保证跨子命令的选项名称、短标志、帮助文本、默认值一致。
 
 判断标准：涉及算法、数据结构、复杂流程控制的代码属 `crates/necom/src/`；只是 `clap` 参数 → 调用 → 打印的代码属 `cmd_necom/`。
@@ -269,7 +270,7 @@ cargo bench -p necom --bench hier_benchmark    # criterion 基准（harness = fa
   - **`dependencies.md`**：依赖与 `Cargo.lock` 策略（为什么提交 lock、升级节奏、何时改回不入库）。
   - **`lessons.md`**：踩过的坑与量出来的判据，按 `item N` 追加不重排，带"来源"标注区分本项目与兄弟项目。改到相关模块前扫一遍索引。
   - **`RELEASING.md`**：发版手册（中文，命令与输出保持原文），放在 `notes/` 顶层、不进 mdBook。
-  - **已冻结**：`phylo.md`（`phylo` 架构规范）、`clust-impl.md`（`clust` 内存布局与算法）、`denied.md`（跨命令已决策不实现的功能）。
+  - **已冻结**：`phylo.md`（`phylo` 架构规范）、`clust-impl.md`（`clust` 内存布局与算法）、`denied.md`（已决策不实现的功能、不引入的统一开关，以及特意保留的重复实现）。
   - **草稿**：`eval-planned.md`（尚未实现的 `eval tree` / `eval quartet` 设计稿；`partition` / `compare` / `replicate` 已实现）、`eval-boot.md`（bootstrap p-value 设计稿）。
 - 提新功能前先看 `notes/design/denied.md`，避免重复讨论已否决的方案。
 - `notes/design/` 下新增笔记要登记到 `notes/design/README.md` 的对应分区。

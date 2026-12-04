@@ -8,7 +8,7 @@
 
 - **[phylo.md](phylo.md)** — `phylo` 架构规范：Arena (vector-backed) 数据结构、模块边界、遍历/查询/距离/拓扑比较的算法约定。
 - **[clust-impl.md](clust-impl.md)** — `clust` 实现分析：三种内存布局策略、NN-chain vs Primitive 算法、Ward/Centroid 平方距离优化、In-place 接口。
-- **[denied.md](denied.md)** — 跨命令已决策不实现的功能清单（集中记录，避免未来反复讨论）。
+- **[denied.md](denied.md)** — 已决策不做的事：拒绝的功能、不引入的统一开关、特意保留的重复实现（集中记录，避免未来反复讨论）。
 
 ## 草稿
 
