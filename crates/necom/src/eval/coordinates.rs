@@ -2,7 +2,6 @@ use super::LabelMap;
 use crate::error::{Error, Result};
 use crate::feature::FeatureVector;
 use std::collections::{BTreeMap, HashMap};
-use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
@@ -151,13 +150,119 @@ impl Coordinates {
     /// Returns an error if the file cannot be opened or read, or for any reason
     /// listed on [`Coordinates::from_reader`].
     pub fn from_path<P: AsRef<Path>>(path: P) -> Result<Self> {
-        let path = path.as_ref();
-        let file = File::open(path).map_err(|source| Error::Io {
-            path: Some(path.to_path_buf()),
-            source,
-        })?;
+        let file = crate::error::open(path.as_ref())?;
         Self::from_reader(BufReader::new(file))
     }
+}
+
+/// One cluster's centroid and its members.
+///
+/// Every centroid-based index below starts from this pair; [`cluster_stats`]
+/// builds it once so the grouping and averaging code is written once rather
+/// than six times.
+struct ClusterStat<'a> {
+    members: Vec<&'a String>,
+    centroid: Vec<f64>,
+}
+
+impl ClusterStat<'_> {
+    /// Sum of distances from the members to their own centroid.
+    fn sum_distance(&self, coords: &Coordinates) -> Option<f64> {
+        self.members
+            .iter()
+            .map(|item| {
+                coords
+                    .data
+                    .get(*item)
+                    .map(|vec| euclidean_dist(vec, &self.centroid))
+            })
+            .sum()
+    }
+
+    /// Sum of squared distances from the members to their own centroid.
+    fn sum_sq_distance(&self, coords: &Coordinates) -> Option<f64> {
+        self.members
+            .iter()
+            .map(|item| {
+                coords
+                    .data
+                    .get(*item)
+                    .map(|vec| euclidean_dist(vec, &self.centroid).powi(2))
+            })
+            .sum()
+    }
+
+    /// Mean distance from the members to their own centroid (the scatter).
+    fn mean_intra_distance(&self, coords: &Coordinates) -> Option<f64> {
+        if self.members.is_empty() {
+            return None;
+        }
+        Some(self.sum_distance(coords)? / self.members.len() as f64)
+    }
+}
+
+/// Mean of `members`.
+fn centroid_of(members: &[&String], coords: &Coordinates) -> Option<Vec<f64>> {
+    if members.is_empty() {
+        return None;
+    }
+    let mut centroid = vec![0.0; coords.dim];
+    for item in members {
+        let vec = coords.data.get(*item)?;
+        for (d, val) in vec.iter().enumerate() {
+            centroid[d] += val;
+        }
+    }
+    let n = members.len() as f64;
+    for val in centroid.iter_mut() {
+        *val /= n;
+    }
+    Some(centroid)
+}
+
+/// Group `partition` by cluster and compute every cluster's centroid.
+///
+/// `None` when a partition sample is missing from `coords`: each index treats
+/// that as "not reportable" rather than scoring a partial partition.
+fn cluster_stats<'a>(
+    partition: &'a LabelMap,
+    coords: &Coordinates,
+) -> Option<Vec<ClusterStat<'a>>> {
+    let mut groups: HashMap<u32, Vec<&String>> = HashMap::new();
+    for (item, &cluster_id) in partition {
+        if !coords.data.contains_key(item) {
+            return None;
+        }
+        groups.entry(cluster_id).or_default().push(item);
+    }
+    groups
+        .into_values()
+        .map(|members| {
+            let centroid = centroid_of(&members, coords)?;
+            Some(ClusterStat { members, centroid })
+        })
+        .collect()
+}
+
+/// Centroid of every item in `partition`, in the partition's own iteration
+/// order so the sum matches a single pass over the partition.
+fn global_centroid(partition: &LabelMap, coords: &Coordinates) -> Option<Vec<f64>> {
+    let n = partition.len();
+    if n == 0 {
+        return None;
+    }
+    let mut sum = vec![0.0; coords.dim];
+    for item in partition.keys() {
+        let vec = coords.data.get(item)?;
+        for (d, val) in vec.iter().enumerate() {
+            sum[d] += val;
+        }
+    }
+    let n = n as f64;
+    for val in sum.iter_mut() {
+        *val /= n;
+    }
+    Some(sum)
 }
 
 /// Calculate Davies-Bouldin Index
@@ -172,59 +277,19 @@ impl Coordinates {
 /// undefined), or when two cluster centroids coincide while their scatter is
 /// non-zero (the ratio diverges).
 pub fn davies_bouldin_score(partition: &LabelMap, coords: &Coordinates) -> Option<f64> {
-    // 1. Group items by cluster
-    let mut clusters: HashMap<u32, Vec<&String>> = HashMap::new();
-    for (item, &cluster_id) in partition {
-        if !coords.data.contains_key(item) {
-            return None;
-        }
-        clusters.entry(cluster_id).or_default().push(item);
-    }
-
-    let n_clusters = clusters.len();
-    if n_clusters < 2 {
+    let stats = cluster_stats(partition, coords)?;
+    if stats.len() < 2 {
         // The index is undefined for fewer than two clusters.
         return None;
     }
 
-    // 2. Calculate Centroids and Scatter (Average Intra-cluster Distance)
-    struct ClusterStat {
-        centroid: Vec<f64>,
-        scatter: f64,
-    }
+    // Scatter is used by every (i, j) pair, so compute it once per cluster
+    // rather than once per comparison.
+    let scatters: Vec<f64> = stats
+        .iter()
+        .map(|stat| stat.mean_intra_distance(coords))
+        .collect::<Option<Vec<_>>>()?;
 
-    let mut stats: Vec<ClusterStat> = Vec::with_capacity(n_clusters);
-
-    for members in clusters.values() {
-        let n_members = members.len();
-        if n_members == 0 {
-            continue;
-        }
-
-        // Calculate Centroid
-        let mut centroid = vec![0.0; coords.dim];
-        for item in members {
-            let vec = coords.data.get(*item)?;
-            for (d, val) in vec.iter().enumerate() {
-                centroid[d] += val;
-            }
-        }
-        for val in centroid.iter_mut() {
-            *val /= n_members as f64;
-        }
-
-        // Calculate Scatter (Average distance to centroid)
-        let mut sum_dist = 0.0;
-        for item in members {
-            let vec = coords.data.get(*item)?;
-            sum_dist += euclidean_dist(vec, &centroid);
-        }
-        let scatter = sum_dist / n_members as f64;
-
-        stats.push(ClusterStat { centroid, scatter });
-    }
-
-    // 3. Calculate DB Index
     // DB = 1/k * sum_{i} max_{j!=i} ( (s_i + s_j) / d(c_i, c_j) )
     let mut total_db = 0.0;
 
@@ -242,13 +307,13 @@ pub fn davies_bouldin_score(partition: &LabelMap, coords: &Coordinates) -> Optio
             // clusters are also perfectly compact (scatter zero), in which case
             // the ratio is a well-defined 0.
             let r_ij = if dist_centroids == 0.0 {
-                if stat_i.scatter + stat_j.scatter == 0.0 {
+                if scatters[i] + scatters[j] == 0.0 {
                     0.0
                 } else {
                     return None;
                 }
             } else {
-                (stat_i.scatter + stat_j.scatter) / dist_centroids
+                (scatters[i] + scatters[j]) / dist_centroids
             };
 
             if r_ij > max_r {
@@ -282,67 +347,24 @@ pub fn calinski_harabasz_score(
     partition: &LabelMap,
     coords: &Coordinates,
 ) -> Option<f64> {
-    // 1. Group items by cluster
-    let mut clusters: HashMap<u32, Vec<&String>> = HashMap::new();
-    let mut all_items = Vec::new();
-    for (item, &cluster_id) in partition {
-        if !coords.data.contains_key(item) {
-            return None;
-        }
-        clusters.entry(cluster_id).or_default().push(item);
-        all_items.push(item);
-    }
-
-    let n_clusters = clusters.len();
-    let n_samples = all_items.len();
+    let stats = cluster_stats(partition, coords)?;
+    let n_clusters = stats.len();
+    let n_samples = partition.len();
 
     if n_clusters < 2 || n_samples <= n_clusters {
         return None;
     }
 
-    // 2. Calculate Global Centroid
-    let mut global_centroid = vec![0.0; coords.dim];
-    for item in &all_items {
-        let vec = coords.data.get(*item)?;
-        for (d, val) in vec.iter().enumerate() {
-            global_centroid[d] += val;
-        }
-    }
-    for val in global_centroid.iter_mut() {
-        *val /= n_samples as f64;
-    }
+    let global = global_centroid(partition, coords)?;
 
-    // 3. Calculate BGSS and WGSS
+    // BGSS = sum_k n_k * ||C_k - C||^2, WGSS = sum_k sum_{x in C_k} ||x - C_k||^2
     let mut bgss = 0.0;
     let mut wgss = 0.0;
 
-    for members in clusters.values() {
-        let n_members = members.len();
-        if n_members == 0 {
-            continue;
-        }
-
-        // Cluster Centroid
-        let mut cluster_centroid = vec![0.0; coords.dim];
-        for item in members {
-            let vec = coords.data.get(*item)?;
-            for (d, val) in vec.iter().enumerate() {
-                cluster_centroid[d] += val;
-            }
-        }
-        for val in cluster_centroid.iter_mut() {
-            *val /= n_members as f64;
-        }
-
-        // BGSS contribution: n_k * ||C_k - C||^2
-        let dist_to_global = euclidean_dist(&cluster_centroid, &global_centroid);
-        bgss += n_members as f64 * dist_to_global.powi(2);
-
-        // WGSS contribution: sum ||x - C_k||^2
-        for item in members {
-            let vec = coords.data.get(*item)?;
-            wgss += euclidean_dist(vec, &cluster_centroid).powi(2);
-        }
+    for stat in &stats {
+        let n_members = stat.members.len() as f64;
+        bgss += n_members * euclidean_dist(&stat.centroid, &global).powi(2);
+        wgss += stat.sum_sq_distance(coords)?;
     }
 
     if wgss == 0.0 {
@@ -373,72 +395,27 @@ pub fn calinski_harabasz_score(
 /// missing from `coords`, when there are fewer than two clusters or not enough
 /// samples, or when the within-cluster scatter is zero (the ratio diverges).
 pub fn pbm_score(partition: &LabelMap, coords: &Coordinates) -> Option<f64> {
-    // 1. Group items by cluster
-    let mut clusters: HashMap<u32, Vec<&String>> = HashMap::new();
-    let mut all_items = Vec::new();
-    for (item, &cluster_id) in partition {
-        if !coords.data.contains_key(item) {
-            return None;
-        }
-        clusters.entry(cluster_id).or_default().push(item);
-        all_items.push(item);
-    }
-
-    let k = clusters.len();
-    let n_samples = all_items.len();
+    let stats = cluster_stats(partition, coords)?;
+    let k = stats.len();
+    let n_samples = partition.len();
 
     if k < 2 || n_samples <= k {
         return None;
     }
 
-    // 2. Calculate Global Centroid
-    let mut global_centroid = vec![0.0; coords.dim];
-    for item in &all_items {
-        let vec = coords.data.get(*item)?;
-        for (d, val) in vec.iter().enumerate() {
-            global_centroid[d] += val;
-        }
-    }
-    for val in global_centroid.iter_mut() {
-        *val /= n_samples as f64;
-    }
+    let global = global_centroid(partition, coords)?;
 
-    // 3. Calculate E_T (Total Scatter)
+    // E_T: sum of distances from every point to the global centroid.
     let mut e_t = 0.0;
-    for item in &all_items {
-        let vec = coords.data.get(*item)?;
-        e_t += euclidean_dist(vec, &global_centroid);
+    for item in partition.keys() {
+        let vec = coords.data.get(item)?;
+        e_t += euclidean_dist(vec, &global);
     }
 
-    // 4. Calculate E_W and Centroids
+    // E_W: sum of distances from every point to its own centroid.
     let mut e_w = 0.0;
-    let mut centroids: Vec<Vec<f64>> = Vec::with_capacity(k);
-
-    for members in clusters.values() {
-        let n_members = members.len();
-        if n_members == 0 {
-            continue;
-        }
-
-        // Cluster Centroid
-        let mut cluster_centroid = vec![0.0; coords.dim];
-        for item in members {
-            let vec = coords.data.get(*item)?;
-            for (d, val) in vec.iter().enumerate() {
-                cluster_centroid[d] += val;
-            }
-        }
-        for val in cluster_centroid.iter_mut() {
-            *val /= n_members as f64;
-        }
-
-        // E_W contribution
-        for item in members {
-            let vec = coords.data.get(*item)?;
-            e_w += euclidean_dist(vec, &cluster_centroid);
-        }
-
-        centroids.push(cluster_centroid);
+    for stat in &stats {
+        e_w += stat.sum_distance(coords)?;
     }
 
     if e_w == 0.0 {
@@ -446,11 +423,11 @@ pub fn pbm_score(partition: &LabelMap, coords: &Coordinates) -> Option<f64> {
         return None;
     }
 
-    // 5. Calculate D_B (Max distance between centroids)
+    // D_B: max distance between cluster centroids.
     let mut d_b = 0.0;
-    for i in 0..centroids.len() {
-        for j in i + 1..centroids.len() {
-            let d = euclidean_dist(&centroids[i], &centroids[j]);
+    for i in 0..stats.len() {
+        for j in (i + 1)..stats.len() {
+            let d = euclidean_dist(&stats[i].centroid, &stats[j].centroid);
             if d > d_b {
                 d_b = d;
             }
@@ -473,48 +450,17 @@ pub fn pbm_score(partition: &LabelMap, coords: &Coordinates) -> Option<f64> {
 /// Returns `None` when a partition sample is missing from `coords` or when the
 /// partition is empty (there is no mean to take).
 pub fn ball_hall_score(partition: &LabelMap, coords: &Coordinates) -> Option<f64> {
-    // 1. Group items by cluster
-    let mut clusters: HashMap<u32, Vec<&String>> = HashMap::new();
-    for (item, &cluster_id) in partition {
-        if !coords.data.contains_key(item) {
-            return None;
-        }
-        clusters.entry(cluster_id).or_default().push(item);
-    }
-
-    let k = clusters.len();
+    let stats = cluster_stats(partition, coords)?;
+    let k = stats.len();
     if k == 0 {
         return None;
     }
 
+    // Mean of the mean squared dispersion of each cluster.
     let mut sum_mean_dispersion = 0.0;
-
-    for members in clusters.values() {
-        let n_members = members.len();
-        if n_members == 0 {
-            continue;
-        }
-
-        // Cluster Centroid
-        let mut cluster_centroid = vec![0.0; coords.dim];
-        for item in members {
-            let vec = coords.data.get(*item)?;
-            for (d, val) in vec.iter().enumerate() {
-                cluster_centroid[d] += val;
-            }
-        }
-        for val in cluster_centroid.iter_mut() {
-            *val /= n_members as f64;
-        }
-
-        // Sum of squared distances
-        let mut sum_sq_dist = 0.0;
-        for item in members {
-            let vec = coords.data.get(*item)?;
-            sum_sq_dist += euclidean_dist(vec, &cluster_centroid).powi(2);
-        }
-
-        sum_mean_dispersion += sum_sq_dist / n_members as f64;
+    for stat in &stats {
+        let n_members = stat.members.len() as f64;
+        sum_mean_dispersion += stat.sum_sq_distance(coords)? / n_members;
     }
 
     Some(sum_mean_dispersion / k as f64)
@@ -543,60 +489,24 @@ fn euclidean_dist(v1: &[f64], v2: &[f64]) -> f64 {
 /// missing from `coords`, when there are fewer than two clusters or not enough
 /// samples, or when two centroids coincide (the denominator is zero).
 pub fn xie_beni_score(partition: &LabelMap, coords: &Coordinates) -> Option<f64> {
-    // 1. Group items by cluster
-    let mut clusters: HashMap<u32, Vec<&String>> = HashMap::new();
-    let mut all_items = Vec::new();
-    for (item, &cluster_id) in partition {
-        if !coords.data.contains_key(item) {
-            return None;
-        }
-        clusters.entry(cluster_id).or_default().push(item);
-        all_items.push(item);
-    }
-
-    let k = clusters.len();
-    let n_samples = all_items.len();
+    let stats = cluster_stats(partition, coords)?;
+    let k = stats.len();
+    let n_samples = partition.len();
 
     if k < 2 || n_samples <= k {
         return None;
     }
 
-    // 2. Calculate WGSS and Centroids
     let mut wgss = 0.0;
-    let mut centroids: Vec<Vec<f64>> = Vec::with_capacity(k);
-
-    for members in clusters.values() {
-        let n_members = members.len();
-        if n_members == 0 {
-            continue;
-        }
-
-        // Cluster Centroid
-        let mut cluster_centroid = vec![0.0; coords.dim];
-        for item in members {
-            let vec = coords.data.get(*item)?;
-            for (d, val) in vec.iter().enumerate() {
-                cluster_centroid[d] += val;
-            }
-        }
-        for val in cluster_centroid.iter_mut() {
-            *val /= n_members as f64;
-        }
-
-        // WGSS contribution
-        for item in members {
-            let vec = coords.data.get(*item)?;
-            wgss += euclidean_dist(vec, &cluster_centroid).powi(2);
-        }
-
-        centroids.push(cluster_centroid);
+    for stat in &stats {
+        wgss += stat.sum_sq_distance(coords)?;
     }
 
-    // 3. Calculate Min Squared Distance between Centroids
+    // Minimum squared distance between two centroids (the separation term).
     let mut min_sq_dist = f64::INFINITY;
-    for i in 0..centroids.len() {
-        for j in i + 1..centroids.len() {
-            let d2 = euclidean_dist(&centroids[i], &centroids[j]).powi(2);
+    for i in 0..stats.len() {
+        for j in (i + 1)..stats.len() {
+            let d2 = euclidean_dist(&stats[i].centroid, &stats[j].centroid).powi(2);
             if d2 < min_sq_dist {
                 min_sq_dist = d2;
             }
@@ -626,65 +536,30 @@ pub fn wemmert_gancarski_score(
     partition: &LabelMap,
     coords: &Coordinates,
 ) -> Option<f64> {
-    // 1. Group items by cluster
-    let mut clusters: HashMap<u32, Vec<&String>> = HashMap::new();
-    let mut all_items = Vec::new();
-    for (item, &cluster_id) in partition {
-        if !coords.data.contains_key(item) {
-            return None;
-        }
-        clusters.entry(cluster_id).or_default().push(item);
-        all_items.push(item);
-    }
-
-    let k = clusters.len();
-    let n_samples = all_items.len();
+    let stats = cluster_stats(partition, coords)?;
+    let k = stats.len();
+    let n_samples = partition.len();
 
     if k < 2 || n_samples <= k {
         return None;
     }
 
-    // 2. Calculate Centroids
-    // Each entry pairs the centroid with the member list it was built from, so
-    // step 3 never has to look a cluster up again by id.
-    let mut centroids: Vec<(Vec<f64>, &Vec<&String>)> = Vec::with_capacity(k);
-
-    for members in clusters.values() {
-        let n_members = members.len();
-        if n_members == 0 {
-            continue;
-        }
-        let mut cluster_centroid = vec![0.0; coords.dim];
-        for item in members {
-            let vec = coords.data.get(*item)?;
-            for (d, val) in vec.iter().enumerate() {
-                cluster_centroid[d] += val;
-            }
-        }
-        for val in cluster_centroid.iter_mut() {
-            *val /= n_members as f64;
-        }
-        centroids.push((cluster_centroid, members));
-    }
-
-    // 3. Calculate J
     let mut weighted_j_sum = 0.0;
 
-    for (idx, (current_centroid, members)) in centroids.iter().enumerate() {
-        let n_members = members.len();
+    for (idx, stat) in stats.iter().enumerate() {
+        let n_members = stat.members.len();
         let mut sum_r = 0.0;
 
-        for item in members.iter() {
+        for item in &stat.members {
             let vec = coords.data.get(*item)?;
-            let dist_intra = euclidean_dist(vec, current_centroid);
+            let dist_intra = euclidean_dist(vec, &stat.centroid);
 
-            // Find min dist to other centroids
             let mut min_dist_inter = f64::INFINITY;
-            for (other_idx, (other_centroid, _)) in centroids.iter().enumerate() {
+            for (other_idx, other) in stats.iter().enumerate() {
                 if idx == other_idx {
                     continue;
                 }
-                let d = euclidean_dist(vec, other_centroid);
+                let d = euclidean_dist(vec, &other.centroid);
                 if d < min_dist_inter {
                     min_dist_inter = d;
                 }
